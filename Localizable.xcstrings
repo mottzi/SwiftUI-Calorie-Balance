@@ -9178,6 +9178,41 @@
         }
       }
     },
+    "Open sharing settings" : {
+      "comment" : "VoiceOver hint for a button on the Sharing person screen.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einstellungen zum Teilen öffnen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open sharing settings"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir ajustes de uso compartido"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir les réglages du partage"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开共享设置"
+          }
+        }
+      }
+    },
     "Open Sharing in Count.kcal to review a request." : {
       "comment" : "Calorie card sharing.",
       "localizations" : {

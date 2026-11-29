@@ -3,6 +3,18 @@ import SwiftUI
 /// One person's sender-rendered cards and contextual sharing controls.
 struct SharingPersonDetail: View {
 
+    private enum Sheet: Identifiable {
+        case permissions(SharingConnection)
+        case request
+
+        var id: String {
+            switch self {
+            case .permissions: "permissions"
+            case .request: "request"
+            }
+        }
+    }
+
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var scheme
 
@@ -10,10 +22,7 @@ struct SharingPersonDetail: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var mode = GraphMode.now
-    @State private var showsPermissions = false
-    @State private var showsRequest = false
-    @State private var confirmsRemoval = false
-    @State private var confirmsPause = false
+    @State private var presentedSheet: Sheet?
 
     let runtime: SharingRuntime
     let coordinator: SharingCoordinator
@@ -22,6 +31,8 @@ struct SharingPersonDetail: View {
     private var connection: SharingConnection? { coordinator.connections.first { $0.id == connectionID } }
 
     private var peerName: String { connection?.peer(of: coordinator.identity?.id ?? "")?.displayName ?? "" }
+
+    private var streak: CalorieCardSnapshot.StreakSummary? { coordinator.streak(connectionID: connectionID) }
 
     private var snapshots: [SharedSnapshotEnvelope] {
         let today = coordinator.snapshots(connectionID: connectionID, scope: .today)
@@ -46,7 +57,7 @@ struct SharingPersonDetail: View {
                         ContentUnavailableView {
                             Label(connection.requestTitle, systemImage: "person.crop.circle.badge.clock")
                         } actions: {
-                            Button("Review request") { showsRequest = true }
+                            Button("Review request") { presentedSheet = .request }
                                 .buttonStyle(.borderedProminent)
                         }
                     } else if snapshots.isEmpty {
@@ -56,7 +67,7 @@ struct SharingPersonDetail: View {
                             Text(waitingGuidance(connection))
                         } actions: {
                             if connection.scopes.isEmpty && connection.proposal == nil {
-                                Button("Request to resume") { showsPermissions = true }
+                                Button("Request to resume", action: showPermissions)
                                     .buttonStyle(.bordered)
                                     .controlSize(.large)
                             }
@@ -80,53 +91,76 @@ struct SharingPersonDetail: View {
         }
         .softTopScrollEdge()
         .background(pageBackground.ignoresSafeArea())
-        .navigationTitle("")
+        .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if #available(iOS 26, *) {
-                leadingToolbarTitle.sharedBackgroundVisibility(.hidden)
-                trailingToolbarItems.sharedBackgroundVisibility(.visible)
+                if connection != nil {
+                    ToolbarItem(placement: .title) {
+                        Button(action: showPermissions) {
+                            HStack(spacing: 4) {
+                                navigationTitle.font(.headline).lineLimit(1)
+                                Image(systemName: "chevron.down")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
+                            }
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(navigationTitle)
+                        .accessibilityHint("Open sharing settings")
+                    }
+                }
+                if let updatedAt = coordinator.summaryUpdatedAt(connectionID: connectionID) {
+                    ToolbarItem(placement: .subtitle) {
+                        updateSubtitle(date: updatedAt)
+                            .lineLimit(1)
+                            .allowsHitTesting(false)
+                    }
+                }
+                if let streak {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        SharingStreakBadge(streak: streak)
+                    }
+                    .sharedBackgroundVisibility(.visible)
+                }
             } else {
                 leadingToolbarTitle
                 trailingToolbarItems
             }
         }
-        .sheet(isPresented: $showsPermissions) {
-            if let connection { SharingPermissionsView(runtime: runtime, coordinator: coordinator, connection: connection) }
-        }
-        .sheet(isPresented: $showsRequest) {
-            SharingRequestConsentView(runtime: runtime, coordinator: coordinator, connectionID: connectionID)
-        }
-        .alert("Remove \(peerName)?", isPresented: $confirmsRemoval) {
-            Button("Cancel", role: .cancel) { }
-            Button("Remove person", role: .destructive) {
-                if runtime.applyPermissionChange(on: coordinator, {
-                    try coordinator.enqueueRemoval(connectionID: connectionID)
-                }) { dismiss() }
+        .sheet(item: $presentedSheet, onDismiss: {
+            if connection == nil { dismiss() }
+        }) { sheet in
+            switch sheet {
+            case .permissions(let connection):
+                SharingPermissionsView(runtime: runtime, coordinator: coordinator, connection: connection)
+            case .request:
+                SharingRequestConsentView(runtime: runtime, coordinator: coordinator, connectionID: connectionID)
             }
-        } message: {
-            Text("Sharing ends for both of you. Reconnecting needs a new invitation. Removing iCloud access may take longer. Saved copies cannot be erased.")
-        }
-        .alert("Pause sharing with \(peerName)?", isPresented: $confirmsPause) {
-            Button("Cancel", role: .cancel) { }
-            Button("Pause sharing", role: .destructive) {
-                runtime.applyPermissionChange(on: coordinator) {
-                    try coordinator.enqueueScopeChange(connectionID: connectionID, to: [])
-                }
-            }
-        } message: {
-            Text("Sharing pauses for both of you. Resuming needs the other person's agreement. Removing iCloud access may take longer. Saved copies cannot be erased.")
         }
         .onChange(of: snapshots.first(where: { $0.scope == .today })?.snapshot.senderLocalDate) {
             mode = .now
         }
-        .onChange(of: connection == nil) { if connection == nil { dismiss() } }
+        .onChange(of: connection == nil) { _, isMissing in
+            guard isMissing else { return }
+            if presentedSheet == nil { dismiss() }
+            else { presentedSheet = nil }
+        }
         .modifier(StreakAnimationScope())
     }
 
 }
 
 extension SharingPersonDetail {
+
+    private var navigationTitle: Text {
+        if #available(iOS 26, *) {
+            return peerName.isEmpty ? Text("Sharing") : Text(verbatim: peerName)
+        }
+        return Text("")
+    }
 
     private var leadingToolbarTitle: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
@@ -135,10 +169,7 @@ extension SharingPersonDetail {
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
                 if let updatedAt = coordinator.summaryUpdatedAt(connectionID: connectionID) {
-                    SharingUpdateLabel(date: updatedAt)
-                        .font(.caption)
-                        .foregroundStyle(isMissingToday ? Color.red : Color.secondary)
-                        .accessibilityValue(isMissingToday ? Text("No update yet today") : Text(""))
+                    updateSubtitle(date: updatedAt)
                 }
             }
             .lineLimit(1)
@@ -149,25 +180,10 @@ extension SharingPersonDetail {
 
     private var trailingToolbarItems: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
-            if let streak = coordinator.streak(connectionID: connectionID) {
+            if let streak {
                 SharingStreakBadge(streak: streak)
             }
-            Menu {
-                Button {
-                    showsPermissions = true
-                } label: {
-                    Label("Settings", systemImage: "slider.horizontal.3")
-                }
-                if connection?.proposal?.recipientID == coordinator.identity?.id {
-                    Button("Review request", systemImage: "envelope") { showsRequest = true }
-                }
-                if connection?.scopes.isEmpty == false {
-                    Button("Pause", systemImage: "pause.circle") { confirmsPause = true }
-                }
-                Button("Remove", systemImage: "person.crop.circle.badge.minus", role: .destructive) {
-                    confirmsRemoval = true
-                }
-            } label: {
+            Button(action: showPermissions) {
                 Image(systemName: "gearshape.fill")
                     .foregroundStyle(Color("TextColor"))
                     .fontWeight(.medium)
@@ -175,6 +191,17 @@ extension SharingPersonDetail {
             .accessibilityLabel("Settings")
             .disabled(connection == nil)
         }
+    }
+
+    private func updateSubtitle(date: Date) -> some View {
+        SharingUpdateLabel(date: date)
+            .font(.caption)
+            .foregroundStyle(isMissingToday ? Color.red : Color.secondary)
+            .accessibilityValue(isMissingToday ? Text("No update yet today") : Text(""))
+    }
+
+    private func showPermissions() {
+        if let connection { presentedSheet = .permissions(connection) }
     }
 
     private var pageBackground: Color {
@@ -275,12 +302,21 @@ struct SharingPendingRemovalView: View {
 /// Scope drafts distinguish immediate reductions from requested additions.
 private struct SharingPermissionsView: View {
 
+    private enum Sheet: String, Identifiable {
+        case disclosure, request
+
+        var id: Self { self }
+    }
+
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var draft: SharingPermissionDraft
-    @State private var showsDisclosure = false
+    @State private var presentedSheet: Sheet?
     @State private var confirmsChanges = false
+    @State private var confirmsPause = false
+    @State private var confirmsRemoval = false
     @State private var contentHeight: CGFloat = 300
     @State private var navigationHeight: CGFloat = 0
 
@@ -346,60 +382,24 @@ private struct SharingPermissionsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    if let connection, let proposal = connection.proposal,
-                       proposal.recipientID != coordinator.identity?.id {
-                        SharingPendingRequestSettings(
-                            runtime: runtime, coordinator: coordinator, connection: connection,
-                            proposal: proposal, peerName: peerName,
-                            onCancelled: resetDraft
-                        )
-                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Share with each other")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 16)
-                            .accessibilityAddTraits(.isHeader)
-                        VStack(spacing: 0) {
-                            Toggle(isOn: $draft.today) { permissionLabel("Today", scope: .today) }
-                                .padding(.horizontal, 16)
-                                .frame(minHeight: 44)
-                            Divider().padding(.leading, 16)
-                            Toggle(isOn: $draft.history) { permissionLabel("Previous 6 Days", scope: .history) }
-                                .padding(.horizontal, 16)
-                                .frame(minHeight: 44)
-                            Divider().padding(.leading, 16)
-                            Toggle(isOn: $draft.goals) {
-                                permissionLabel("Goal status & streak", scope: .goals)
-                            }
-                                .padding(.horizontal, 16)
-                                .frame(minHeight: 44)
+                    actionButtons
+                    if let connection, let proposal = connection.proposal {
+                        if proposal.recipientID == coordinator.identity?.id {
+                            Button("Review request", systemImage: "envelope") { presentedSheet = .request }
+                                .buttonStyle(.bordered)
+                                .controlSize(.large)
+                                .frame(maxWidth: .infinity)
+                        } else {
+                            SharingPendingRequestSettings(
+                                runtime: runtime, coordinator: coordinator, connection: connection,
+                                proposal: proposal, peerName: peerName,
+                                onCancelled: resetDraft
+                            )
+                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
                         }
-                        .padding(.vertical, 4)
-                        .background(.background.secondary, in: .rect(cornerRadius: 24))
-                        Group {
-                            if draft.isEdited && !isStale {
-                                editConsequence
-                            } else {
-                                if draft.goals && !draft.today && !draft.history {
-                                    Text("Only your full streak is shared.")
-                                } else if draft.goals {
-                                    Text("Include goal results for shared days and your full streak. Your numeric goal target stays private.")
-                                }
-                                if originalScopes.isEmpty {
-                                    Text("Sharing is paused")
-                                } else if let connection, !connection.scopes.isEmpty,
-                                          let startedAt = connection.sharingStartedAt {
-                                    SharingDurationView(peerName: peerName, startedAt: startedAt)
-                                }
-                            }
-                        }
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 16)
                     }
-                    Button("How sharing works", systemImage: "info.circle") { showsDisclosure = true }
+                    permissionOptions
+                    Button("How sharing works", systemImage: "info.circle") { presentedSheet = .disclosure }
                         .font(.subheadline)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .buttonStyle(.borderless)
@@ -454,13 +454,117 @@ private struct SharingPermissionsView: View {
             } message: {
                 editConsequence
             }
-            .sheet(isPresented: $showsDisclosure) { SharingDisclosureView() }
+            .sheet(item: $presentedSheet) { sheet in
+                switch sheet {
+                case .disclosure:
+                    SharingDisclosureView()
+                case .request:
+                    SharingRequestConsentView(runtime: runtime, coordinator: coordinator, connectionID: connectionID)
+                }
+            }
         }
         .presentationDetents([.height(contentHeight + navigationHeight)])
         .presentationDragIndicator(.visible)
         .onAppear { runtime.clearError() }
         .onChange(of: connection) {
             if !draft.isEdited { resetDraft() }
+        }
+    }
+
+    private var actionButtons: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                stackedActions
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    SharingActionRow {
+                        pauseAction
+                        removeAction
+                    }
+                    .buttonStyle(SharingPermissionActionStyle())
+
+                    stackedActions
+                }
+            }
+        }
+        .alert("Pause sharing with \(peerName)?", isPresented: $confirmsPause) {
+            Button("Cancel", role: .cancel) { }
+            Button("Pause sharing", role: .destructive) { pause() }
+        } message: {
+            Text("Sharing pauses for both of you. Resuming needs the other person's agreement. Removing iCloud access may take longer. Saved copies cannot be erased.")
+        }
+        .alert("Remove \(peerName)?", isPresented: $confirmsRemoval) {
+            Button("Cancel", role: .cancel) { }
+            Button("Remove person", role: .destructive) { remove() }
+        } message: {
+            Text("Sharing ends for both of you. Reconnecting needs a new invitation. Removing iCloud access may take longer. Saved copies cannot be erased.")
+        }
+    }
+
+    private var stackedActions: some View {
+        VStack(spacing: 0) {
+            pauseAction
+            Divider().padding(.leading, 12)
+            removeAction
+        }
+        .buttonStyle(SharingPermissionActionStyle(stacked: true))
+        .background(.background.secondary, in: .rect(cornerRadius: 24))
+    }
+
+    private var pauseAction: some View {
+        Button("Pause") { confirmsPause = true }
+            .disabled(connection?.scopes.isEmpty != false)
+    }
+
+    private var removeAction: some View {
+        Button("Remove", role: .destructive) { confirmsRemoval = true }
+            .disabled(connection == nil)
+    }
+
+    private var permissionOptions: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Share with each other")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 16)
+                .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) {
+                Toggle(isOn: $draft.today) { permissionLabel("Today", scope: .today) }
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                Divider().padding(.leading, 16)
+                Toggle(isOn: $draft.history) { permissionLabel("Previous 6 Days", scope: .history) }
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                Divider().padding(.leading, 16)
+                Toggle(isOn: $draft.goals) {
+                    permissionLabel("Goal status & streak", scope: .goals)
+                }
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+            }
+            .padding(.vertical, 4)
+            .background(.background.secondary, in: .rect(cornerRadius: 24))
+            Group {
+                if draft.isEdited && !isStale {
+                    editConsequence
+                } else {
+                    if draft.goals && !draft.today && !draft.history {
+                        Text("Only your full streak is shared.")
+                    } else if draft.goals {
+                        Text("Include goal results for shared days and your full streak. Your numeric goal target stays private.")
+                    }
+                    if originalScopes.isEmpty {
+                        Text("Sharing is paused")
+                    } else if let connection, !connection.scopes.isEmpty,
+                              let startedAt = connection.sharingStartedAt {
+                        SharingDurationView(peerName: peerName, startedAt: startedAt)
+                    }
+                }
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 16)
         }
     }
 
@@ -478,6 +582,61 @@ private struct SharingPermissionsView: View {
         guard let connection else { return }
         draft = SharingPermissionDraft(connection: connection, accountID: coordinator.identity?.id)
         runtime.clearError()
+    }
+
+}
+
+/// A row gives both action buttons equal space and fits the wider label.
+private struct SharingActionRow: Layout {
+
+    private let gap: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let minimumWidth = (sizes.map(\.width).max() ?? 0) * CGFloat(subviews.count) + spacing(for: subviews)
+        let width = proposal.width.flatMap { $0.isFinite ? max($0, minimumWidth) : nil } ?? minimumWidth
+        return CGSize(width: width, height: sizes.map(\.height).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
+        let width = max(0, bounds.width - spacing(for: subviews)) / CGFloat(subviews.count)
+        for (index, subview) in subviews.enumerated() {
+            let centerX = bounds.minX + CGFloat(index) * (width + gap) + width / 2
+            subview.place(at: CGPoint(x: centerX, y: bounds.midY), anchor: .center,
+                          proposal: ProposedViewSize(width: width, height: bounds.height))
+        }
+    }
+
+    private func spacing(for subviews: Subviews) -> CGFloat {
+        gap * CGFloat(max(0, subviews.count - 1))
+    }
+
+}
+
+/// Shares the typography and touch target between the individual and grouped buttons.
+private struct SharingPermissionActionStyle: ButtonStyle {
+
+    @Environment(\.isEnabled) private var isEnabled
+
+    var stacked = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let tint: Color = configuration.role == .destructive ? .red : .accentColor
+        configuration.label
+            .font(.body.weight(.semibold))
+            .foregroundStyle(isEnabled ? tint : Color.secondary)
+            .lineLimit(stacked ? nil : 1)
+            .multilineTextAlignment(stacked ? .leading : .center)
+            .fixedSize(horizontal: !stacked, vertical: true)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: stacked ? .leading : .center)
+            .background {
+                if !stacked { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.background.secondary) }
+            }
+            .contentShape(.rect)
+            .opacity(configuration.isPressed ? 0.6 : 1)
     }
 
 }
@@ -541,6 +700,20 @@ private struct SharingPendingRequestSettings: View {
 }
 
 extension SharingPermissionsView {
+
+    private func pause() {
+        if runtime.applyPermissionChange(on: coordinator, {
+            try coordinator.enqueueScopeChange(connectionID: connectionID, to: [])
+        }) {
+            resetDraft()
+        }
+    }
+
+    private func remove() {
+        runtime.applyPermissionChange(on: coordinator) {
+            try coordinator.enqueueRemoval(connectionID: connectionID)
+        }
+    }
 
     /// Rebase the draft with its own persisted edit before the request is rendered.
     private func apply() {
