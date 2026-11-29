@@ -99,18 +99,13 @@ struct CalorieCardContent: View {
                     .padding(.top, 2)
             }
 
-            CalorieBarGraph(
+            CalorieCardBarGraph(
                 energy: energy,
-                configuration: CalorieBarConfiguration(
-                    rowSpacing: scheme == .light ? 1 : 2,
-                    showsLabels: !dynamicType.isAccessibilitySize && !isLoading,
-                    usesContrastLabelBackground: labelBackground != nil,
-                    labelBackgroundColor: labelBackground ?? .clear,
-                    animatesNumericValues: animateNumericValues
-                ),
-                palette: barPalette
+                palette: CalorieGraphPalette(burned: burnedColor, consumed: consumedColor, empty: graphEmptyColor),
+                showsLabels: !dynamicType.isAccessibilitySize && !isLoading,
+                labelBackground: labelBackground,
+                animatesNumericValues: animateNumericValues
             )
-                .padding(.bottom, scheme == .light ? 1 : 0)
                 .opacity(isLoading ? 0 : 1)
                 .overlay {
                     if isLoading {
@@ -136,11 +131,35 @@ struct CalorieCardContent: View {
 
 }
 
-extension CalorieCardContent {
+/// The dashboard bars, sized by the card or sharing row that contains them.
+struct CalorieCardBarGraph: View {
+
+    @Environment(\.colorScheme) private var scheme
+
+    let energy: EnergyBalance
+    let palette: CalorieGraphPalette
+    let showsLabels: Bool
+    var labelBackground: Color?
+    var animatesNumericValues = false
+
+    var body: some View {
+        CalorieBarGraph(
+            energy: energy,
+            configuration: CalorieBarConfiguration(
+                rowSpacing: scheme == .light ? 1 : 2,
+                showsLabels: showsLabels,
+                usesContrastLabelBackground: labelBackground != nil,
+                labelBackgroundColor: labelBackground ?? .clear,
+                animatesNumericValues: animatesNumericValues
+            ),
+            palette: barPalette
+        )
+        .padding(.bottom, scheme == .light ? 1 : 0)
+    }
 
     /// Applies the current appearance's empty-space opacity to the graph colors.
     private var barPalette: CalorieGraphPalette {
-        var palette = CalorieGraphPalette(burned: burnedColor, consumed: consumedColor, empty: graphEmptyColor)
+        var palette = self.palette
         palette.empty.opacity = scheme == .light ? 0.4 : 1
         return palette
     }
