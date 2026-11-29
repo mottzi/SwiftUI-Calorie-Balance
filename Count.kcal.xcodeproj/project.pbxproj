@@ -10,6 +10,7 @@
 		A01120260000000000000004 /* SharingSentInvitationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A01120260000000000000003 /* SharingSentInvitationsView.swift */; };
 		A01120260000000000000002 /* SharingPermissionDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = A01120260000000000000001 /* SharingPermissionDraft.swift */; };
 		C08E16B50000000000000001 /* StreakAnimationScope.swift in Sources */ = {isa = PBXBuildFile; fileRef = C08E16B50000000000000002 /* StreakAnimationScope.swift */; };
+		DCB32A7846DF4869B1068B70 /* SharingSummaryGraph.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA77CC150ACD487E85143E33 /* SharingSummaryGraph.swift */; };
 		C08E16B40000000000000001 /* SharingStreakBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = C08E16B40000000000000002 /* SharingStreakBadge.swift */; };
 		C08E16B30000000000000001 /* SharingStreakBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = C08E16B30000000000000002 /* SharingStreakBuilder.swift */; };
 		C08E16B20000000000000001 /* SharingSamplePeople.swift in Sources */ = {isa = PBXBuildFile; fileRef = C08E16B20000000000000002 /* SharingSamplePeople.swift */; };
@@ -417,6 +418,7 @@
 		A01120260000000000000003 /* SharingSentInvitationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharingSentInvitationsView.swift; sourceTree = "<group>"; };
 		A01120260000000000000001 /* SharingPermissionDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharingPermissionDraft.swift; sourceTree = "<group>"; };
 		C08E16B50000000000000002 /* StreakAnimationScope.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreakAnimationScope.swift; sourceTree = "<group>"; };
+		DA77CC150ACD487E85143E33 /* SharingSummaryGraph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharingSummaryGraph.swift; sourceTree = "<group>"; };
 		C08E16B40000000000000002 /* SharingStreakBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharingStreakBadge.swift; sourceTree = "<group>"; };
 		C08E16B30000000000000002 /* SharingStreakBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharingStreakBuilder.swift; sourceTree = "<group>"; };
 		C08E16B20000000000000002 /* SharingSamplePeople.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharingSamplePeople.swift; sourceTree = "<group>"; };
@@ -724,6 +726,7 @@
 				F07120260000000000000001 /* SharingUpdateLabel.swift */,
 				356A6009569E118D382CC5F8 /* SharingPublisherDevice.swift */,
 				41834EB82CE2DB9884AA52E1 /* SharingRuntime.swift */,
+				DA77CC150ACD487E85143E33 /* SharingSummaryGraph.swift */,
 				C08E16B40000000000000002 /* SharingStreakBadge.swift */,
 				C08E16B30000000000000002 /* SharingStreakBuilder.swift */,
 				C08E16B20000000000000002 /* SharingSamplePeople.swift */,
@@ -1478,6 +1481,7 @@
 				F07120260000000000000002 /* SharingUpdateLabel.swift in Sources */,
 				4F8B5ADE76E8510EEDF8DEA3 /* SharingOverviewView.swift in Sources */,
 				13736DCC2EBBE7B67C3AA4B7 /* SharingRuntime.swift in Sources */,
+				DCB32A7846DF4869B1068B70 /* SharingSummaryGraph.swift in Sources */,
 				C08E16B40000000000000001 /* SharingStreakBadge.swift in Sources */,
 				C08E16B30000000000000001 /* SharingStreakBuilder.swift in Sources */,
 				C08E16B20000000000000001 /* SharingSamplePeople.swift in Sources */,

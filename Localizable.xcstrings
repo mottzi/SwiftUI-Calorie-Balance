@@ -13395,6 +13395,35 @@
         }
       }
     },
+    "Show bars" : {
+      "comment" : "VoiceOver action for the graph style button on the Sharing overview.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Balken anzeigen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar barras"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher les barres"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示条形图"
+          }
+        }
+      }
+    },
     "Show current balance" : {
       "comment" : "Apple Watch sharing. Keep wording concise for the watch display.",
       "localizations" : {
@@ -13467,6 +13496,35 @@
     },
     "Show monthly weight graph" : {
 
+    },
+    "Show rings" : {
+      "comment" : "VoiceOver action for the graph style button on the Sharing overview.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ringe anzeigen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar anillos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher les anneaux"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示圆环图"
+          }
+        }
+      }
     },
     "Show the current balance" : {
       "localizations" : {

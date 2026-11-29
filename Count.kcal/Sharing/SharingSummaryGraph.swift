@@ -1,0 +1,180 @@
+import SwiftUI
+
+/// The two calorie tracks share a curved centerline that straightens into the gap between the bars.
+struct SharingSummaryGraph: View, Animatable {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .body) private var barHeight: CGFloat = 24
+    @ScaledMetric(relativeTo: .body) private var goalSymbolSize: CGFloat = 10
+
+    var values: EnergyGraphValues
+    let palette: CalorieGraphPalette
+    let goalReached: Bool?
+    var progress: CGFloat
+
+    fileprivate static let rings = CalorieCircleConfiguration(lineWidth: 6, ringSpacing: 2, segmentGap: 2)
+    static let visibleRingHeightRatio: CGFloat = (1 + cos(rings.openAngle.radians / 2)) / 2
+
+    var animatableData: AnimatablePair<CGFloat, EnergyGraphValues.AnimatableData> {
+        get { AnimatablePair(progress, values.animatableData) }
+        set { (progress, values.animatableData) = (newValue.first, newValue.second) }
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let tracks = SharingTrackGeometry(
+                size: geometry.size, progress: progress, barHeight: barHeight,
+                barOffset: goalReached == nil ? 0 : -(goalSymbolSize + 3) / 2, scheme: scheme
+            )
+            ZStack {
+                ZStack {
+                    track(.burned, geometry: tracks)
+                    track(.consumed, geometry: tracks)
+                }
+                .drawingGroup()
+                .transaction {
+                    // Geometry and calorie values are already interpolated by this view.
+                    $0.animation = nil
+                    $0.disablesAnimations = true
+                }
+                .scaleEffect(x: layoutDirection == .rightToLeft ? -1 : 1, y: 1)
+
+                if let goalReached {
+                    Image(systemName: goalReached ? "checkmark" : "xmark")
+                        .font(.system(size: goalSymbolSize, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .offset(y: tracks.ringOffset + 2 + progress * ((barHeight + 3) / 2 - tracks.ringOffset - 2))
+                        .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                }
+            }
+        }
+    }
+
+    private func track(_ side: EnergyGraphValues.Side, geometry: SharingTrackGeometry) -> some View {
+        let segments = values.segments(for: side)
+        let ranges = CircleRingSegments(
+            boundaries: [0] + segments.map { $0.range.upperBound }, radius: geometry.ringRadius(for: side),
+            cutout: geometry.rings.openAngle.degrees / 360, gapWidth: geometry.rings.segmentGap
+        ).ranges
+        let occupied = segments.last?.range.lowerBound ?? 0
+        let occupiedShape = geometry.band(0...occupied, side: side, roundStart: true, roundEnd: true)
+        return ZStack {
+            ForEach(Array(zip(segments, ranges)), id: \.0.id) { segment, ringRange in
+                let range = geometry.range(from: ringRange, to: segment.range)
+                let shape = geometry.band(range, side: side, roundStart: range.lowerBound == 0, roundEnd: range.upperBound == 1)
+                shape.fill(palette.empty.color)
+                    .opacity(palette.empty.opacity * (scheme == .light ? 1 - 0.6 * geometry.flatness : 1))
+                if segment.id != .empty {
+                    let fill = palette.fill(for: segment.id)
+                    shape.fill(fill.color.gradient)
+                        .brightness(fill.brightness)
+                        .opacity(fill.opacity)
+                        .graphColorAppearance()
+                        .clipShape(occupiedShape)
+                }
+            }
+        }
+    }
+}
+
+/// Each cross section stays perpendicular to the spine so the tracks keep their separation throughout the turn.
+private struct SharingTrackGeometry {
+    let size: CGSize
+    let progress: CGFloat
+    let flatness: CGFloat
+    let rings: CalorieCircleConfiguration
+    let ringOffset: CGFloat
+    private let apexY: CGFloat
+    private let spineRadius: CGFloat
+    private let leading: Bend
+    private let trailing: Bend
+    private let gap: CGFloat
+    private let thickness: CGFloat
+
+    init(size: CGSize, progress: CGFloat, barHeight: CGFloat, barOffset: CGFloat, scheme: ColorScheme) {
+        self.size = size
+        self.progress = progress
+        flatness = min(1, max(0, progress))
+        let diameter = min(size.width, size.height)
+        rings = SharingSummaryGraph.rings.fitted(to: diameter)
+        ringOffset = diameter * (1 - SharingSummaryGraph.visibleRingHeightRatio) / 2
+        spineRadius = diameter / 2 - rings.lineWidth - rings.ringSpacing / 2
+        let rowSpacing: CGFloat = scheme == .light ? 1 : 2
+        let bottomInset: CGFloat = scheme == .light ? 1 : 0
+        let ringApex = ringOffset - spineRadius
+        apexY = size.height / 2 + ringApex + progress * (barOffset - bottomInset / 2 - ringApex)
+        gap = rings.ringSpacing + flatness * (rowSpacing - rings.ringSpacing)
+        let barThickness = (barHeight - bottomInset - rowSpacing) / 2
+        thickness = rings.lineWidth + flatness * (barThickness - rings.lineWidth)
+        // The leading half releases first. The two arcs always meet with the same horizontal tangent.
+        let lead = 0.75 * flatness * (1 - flatness)
+        let halfSweep = .pi - rings.openAngle.radians / 2
+        let outerOffset = gap / 2 + thickness
+        leading = Bend(angle: halfSweep * (1 - progress - lead), halfWidth: size.width / 2, outerOffset: outerOffset)
+        trailing = Bend(angle: halfSweep * (1 - progress + lead), halfWidth: size.width / 2, outerOffset: outerOffset)
+    }
+
+    func ringRadius(for side: EnergyGraphValues.Side) -> CGFloat {
+        spineRadius + (side == .burned ? 1 : -1) * (rings.lineWidth + rings.ringSpacing) / 2
+    }
+
+    func range(from ring: ClosedRange<Double>, to bar: ClosedRange<Double>) -> ClosedRange<CGFloat> {
+        let start = CGFloat(ring.lowerBound) + flatness * CGFloat(bar.lowerBound - ring.lowerBound)
+        let end = CGFloat(ring.upperBound) + flatness * CGFloat(bar.upperBound - ring.upperBound)
+        return start...end
+    }
+
+    func band(_ range: ClosedRange<CGFloat>, side: EnergyGraphValues.Side, roundStart: Bool, roundEnd: Bool) -> Path {
+        let start = range.lowerBound, end = range.upperBound
+        guard end > start, size.width > 0 else { return Path() }
+        let sign: CGFloat = side == .burned ? 1 : -1
+        let inner = sign * gap / 2, outer = inner + sign * thickness
+        let radius = min(CalorieBarConfiguration().cornerRadius * flatness, thickness, size.width * (end - start) / 2)
+        let first = roundStart ? radius : 0, last = roundEnd ? radius : 0
+        var path = Path()
+        path.move(to: point(start, inner))
+        path.addLine(to: point(start, outer - sign * first))
+        path.addQuadCurve(to: point(start + first / size.width, outer), control: point(start, outer))
+        edge(&path, from: start + first / size.width, to: end - last / size.width, offset: outer)
+        path.addQuadCurve(to: point(end, outer - sign * last), control: point(end, outer))
+        path.addLine(to: point(end, inner))
+        edge(&path, from: end, to: start, offset: inner)
+        path.closeSubpath()
+        return path
+    }
+
+    private func edge(_ path: inout Path, from start: CGFloat, to end: CGFloat, offset: CGFloat) {
+        let steps = max(1, Int(ceil(abs(end - start) * (1 - flatness) * 40)))
+        for step in 1...steps {
+            let u = start + (end - start) * CGFloat(step) / CGFloat(steps)
+            path.addLine(to: point(u, offset))
+        }
+    }
+
+    private func point(_ u: CGFloat, _ normalOffset: CGFloat) -> CGPoint {
+        let position = 2 * u - 1
+        let bend = position < 0 ? leading : trailing
+        let angle = position * bend.angle
+        let chord = position * bend.length * Bend.sinc(angle / 2)
+        return CGPoint(x: size.width / 2 + chord * cos(angle / 2) + normalOffset * sin(angle),
+                       y: apexY + chord * sin(angle / 2) - normalOffset * cos(angle))
+    }
+
+    /// Arc length has a finite limit as the curve straightens, including during spring overshoot.
+    private struct Bend {
+        let angle: CGFloat
+        let length: CGFloat
+
+        init(angle: CGFloat, halfWidth: CGFloat, outerOffset: CGFloat) {
+            self.angle = angle
+            let magnitude = abs(angle)
+            let span = magnitude < .pi / 2 ? 1 / Self.sinc(magnitude) : magnitude
+            length = max(0, halfWidth * span - outerOffset * magnitude)
+        }
+
+        static func sinc(_ x: CGFloat) -> CGFloat {
+            abs(x) < 0.0001 ? 1 - x * x / 6 : sin(x) / x
+        }
+    }
+}

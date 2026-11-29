@@ -3,6 +3,10 @@ import UserNotifications
 import Dependencies
 import SQLiteData
 
+private extension EnvironmentValues {
+    @Entry var sharingShowsBarGraphs = false
+}
+
 /// Your card, shared people, and incoming requests.
 struct SharingOverviewView: View {
 
@@ -12,6 +16,7 @@ struct SharingOverviewView: View {
     @State private var entryPass: SharingIncomingPass?
     @State private var showsInvite = false
     @State private var mode = GraphMode.now
+    @AppStorage("sharing.showsBarGraphs") private var showsBarGraphs = false
     @State private var selectedRequest: SharingConnection?
 
     let runtime: SharingRuntime
@@ -47,13 +52,23 @@ struct SharingOverviewView: View {
                     .listSectionSpacing(20)
                 }
             }
+            .environment(\.sharingShowsBarGraphs, showsBarGraphs)
             .modifier(StreakAnimationScope())
             .softTopScrollEdge()
             .listSectionSpacing(30)
             .navigationTitle("Sharing")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        withAnimation(reduceMotion ? nil : .snappy) { showsBarGraphs.toggle() }
+                    } label: {
+                        Image(systemName: showsBarGraphs ? "chart.bar.fill" : "circle.circle")
+                            .foregroundStyle(Color("TextColor"))
+                            .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                    }
+                    .accessibilityLabel(showsBarGraphs ? Text("Show rings") : Text("Show bars"))
+
                     CalorieModeToolbarButton(mode: mode) {
                         withAnimation(reduceMotion ? nil : .snappy) {
                             mode = mode == .now ? .midnight : .now
@@ -704,7 +719,7 @@ struct SharingPublisherChoice: View {
 
 }
 
-/// A person's latest balance, paired with the same energy rings as their full card.
+/// A person's latest balance and calorie graph.
 struct SharingPersonRow: View {
 
     @Environment(\.colorScheme) private var scheme
@@ -742,13 +757,13 @@ struct SharingPersonRow: View {
 
 }
 
-/// The same rings and balance for your own card and another person's card.
+/// The same graph and balance for your own card and another person's card.
 private struct SharingCardSummary: View {
 
+    @Environment(\.sharingShowsBarGraphs) private var showsBarGraphs
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     @EnvironmentObject private var settings: Settings
-    @ScaledMetric(relativeTo: .body) private var goalSymbolSize: CGFloat = 10
 
     let name: String
     let snapshot: CalorieCardSnapshot?
@@ -762,42 +777,14 @@ private struct SharingCardSummary: View {
 
     var body: some View {
         let values = mode == .midnight ? snapshot?.midnight ?? snapshot?.now : snapshot?.now
-        let goalReached = snapshot?.isSupported == true && !settings.hideCalorieStatusIcons
+        let appearance = snapshot.flatMap { $0.isSupported ? $0.appearance : nil }
+        let goalReached = appearance != nil && !settings.hideCalorieStatusIcons
             && values?.energy.isEmpty == false ? values?.visibleGoalReached : nil
         HStack(alignment: .center, spacing: 12) {
-            SharingSummaryColumns(alignsRingArc: true) {
-                if let snapshot, let values, snapshot.isSupported {
-                    CalorieCircleGraph(
-                        energy: values.energy,
-                        configuration: CalorieCircleConfiguration(lineWidth: 6, ringSpacing: 2, segmentGap: 2),
-                        palette: CalorieGraphPalette(
-                            burned: snapshot.appearance.burned.color(in: scheme),
-                            consumed: snapshot.appearance.consumed.color(in: scheme),
-                            empty: snapshot.appearance.graphEmpty.color(in: scheme)
-                        )
-                    )
-                    .overlay {
-                        if let goalReached {
-                            Image(systemName: goalReached ? "checkmark" : "xmark")
-                                .font(.system(size: goalSymbolSize, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                                .offset(y: 2)
-                                .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
-                        }
-                    }
+            SharingSummaryColumns {
+                graph(energy: appearance == nil ? nil : values?.energy, appearance: appearance, goalReached: goalReached)
+                    .opacity(appearance == nil ? 0.65 : 1)
                     .accessibilityHidden(true)
-                } else {
-                    CalorieCircleGraph(
-                        energy: EnergyBalance(active: 0, resting: 0, restingRemaining: 0, consumed: 0),
-                        configuration: CalorieCircleConfiguration(lineWidth: 6, ringSpacing: 2, segmentGap: 2),
-                        palette: CalorieGraphPalette(
-                            burned: .clear, consumed: .clear,
-                            empty: settings.getGraphEmptyColor(scheme)
-                        )
-                    )
-                    .opacity(0.65)
-                    .accessibilityHidden(true)
-                }
             } content: {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(name)
@@ -840,6 +827,20 @@ private struct SharingCardSummary: View {
             goalReached.map { $0 ? Text("Goal reached") : Text("Goal not reached") }
                 ?? (isCheckingToday ? Text("Checking for an update") : Text(""))
         )
+    }
+
+    private func graph(energy: EnergyBalance?, appearance: CalorieCardSnapshot.Appearance?, goalReached: Bool?) -> some View {
+        SharingSummaryGraph(
+            values: EnergyGraphValues(energy ?? EnergyBalance(active: 0, resting: 0, consumed: 0)),
+            palette: CalorieGraphPalette(
+                burned: appearance?.burned.color(in: scheme) ?? .clear,
+                consumed: appearance?.consumed.color(in: scheme) ?? .clear,
+                empty: appearance?.graphEmpty.color(in: scheme) ?? settings.getGraphEmptyColor(scheme)
+            ),
+            goalReached: goalReached,
+            progress: showsBarGraphs ? 1 : 0
+        )
+        .animation(reduceMotion ? nil : .spring(response: 0.60, dampingFraction: 0.84), value: showsBarGraphs)
     }
 
     @ViewBuilder
@@ -885,13 +886,11 @@ private struct SharingSummaryColumns<Graphic: View, Content: View>: View {
     @ScaledMetric(relativeTo: .body) private var ringVisibleHeight: CGFloat = 49
     @ScaledMetric(relativeTo: .body) private var minimumContentHeight: CGFloat = 58
 
-    var alignsRingArc = false
     @ViewBuilder let graphic: Graphic
     @ViewBuilder let content: Content
 
     var body: some View {
-        SharingPersonLayout(layoutDirection: layoutDirection, ringVisibleHeight: ringVisibleHeight,
-                            alignsRingArc: alignsRingArc) {
+        SharingPersonLayout(layoutDirection: layoutDirection, ringVisibleHeight: ringVisibleHeight) {
             if !dynamicType.isAccessibilitySize { graphic }
             content
         }
@@ -905,15 +904,12 @@ private struct SharingPersonLayout: Layout {
 
     let layoutDirection: LayoutDirection
     let ringVisibleHeight: CGFloat
-    let alignsRingArc: Bool
     private let spacing: CGFloat = 16
-    // The 90° opening leaves the bottom of the square unused.
-    private let visibleRingHeightRatio: CGFloat = (1 + sqrt(0.5)) / 2
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let text = subviews.last else { return .zero }
         let ringWidth = subviews.count > 1
-            ? ringVisibleHeight / visibleRingHeightRatio + spacing : 0
+            ? ringVisibleHeight / SharingSummaryGraph.visibleRingHeightRatio + spacing : 0
         let availableWidth = proposal.width.flatMap { $0.isFinite ? max(0, $0 - ringWidth) : nil }
         let textSize = text.sizeThatFits(ProposedViewSize(width: availableWidth, height: nil))
         return CGSize(width: textSize.width + ringWidth,
@@ -923,13 +919,13 @@ private struct SharingPersonLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard let text = subviews.last else { return }
         let diameter = subviews.count > 1
-            ? ringVisibleHeight / visibleRingHeightRatio : 0
+            ? ringVisibleHeight / SharingSummaryGraph.visibleRingHeightRatio : 0
         let ringWidth = subviews.count > 1 ? diameter + spacing : 0
         let isRightToLeft = layoutDirection == .rightToLeft
         if subviews.count > 1 {
             subviews[0].place(
                 at: CGPoint(x: isRightToLeft ? bounds.maxX - diameter / 2 : bounds.minX + diameter / 2,
-                            y: bounds.midY + (alignsRingArc ? (diameter - ringVisibleHeight) / 2 : 0)),
+                            y: bounds.midY),
                 anchor: .center,
                 proposal: ProposedViewSize(width: diameter, height: diameter)
             )
