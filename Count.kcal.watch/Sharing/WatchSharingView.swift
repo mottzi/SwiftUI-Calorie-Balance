@@ -19,7 +19,7 @@ struct WatchSharingView: View {
                         )
                     }
                 }
-                .listStyle(.carousel)
+                .listStyle(.plain)
                 .animation(reduceMotion ? nil : .smooth, value: snapshot.people)
             } else {
                 ContentUnavailableView {
@@ -46,10 +46,9 @@ private struct WatchSharingRow: View {
     var body: some View {
         HStack(spacing: 8) {
             if !dynamicType.isAccessibilitySize {
-                WatchSharingRing(snapshot: person.summary, mode: .now, hidesGoalStatus: hidesGoalStatus)
-                    .frame(width: 36, height: 36)
+                WatchSharingRing(snapshot: person.summary, hidesGoalStatus: hidesGoalStatus)
             }
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 0) {
                 Text(person.name)
                     .font(.headline)
                     .foregroundStyle(person.nameColor?.color(in: .dark) ?? .primary)
@@ -59,9 +58,6 @@ private struct WatchSharingRow: View {
                     Text("Waiting for iPhone").font(.caption2).foregroundStyle(.secondary)
                 } else if let snapshot = person.summary {
                     WatchSharingBalanceText(values: snapshot.now, unit: snapshot.energyUnit.rawValue)
-                        .font(.caption2)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
                     WatchSharingTimestamp(date: snapshot.capturedAt, isMissing: false)
                 } else {
                     Text(person.status).font(.caption2).foregroundStyle(.secondary)
@@ -76,7 +72,6 @@ private struct WatchSharingRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 5)
         .accessibilityElement(children: .combine)
         .accessibilityValue(goalAccessibility)
     }
@@ -181,8 +176,7 @@ private struct WatchSharingEmptyPerson: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            WatchSharingRing(snapshot: nil, mode: .now, hidesGoalStatus: true)
-                .frame(width: 64, height: 64)
+            WatchSharingRing(snapshot: nil, hidesGoalStatus: true, style: .placeholder)
                 .overlay {
                     if person.scopes.isEmpty {
                         Image(systemName: "pause.fill").foregroundStyle(.secondary)
@@ -369,22 +363,16 @@ private struct WatchSharingHistoryRow: View {
     var body: some View {
         HStack(spacing: 8) {
             if !dynamicType.isAccessibilitySize {
-                WatchSharingRing(
-                    snapshot: snapshot, mode: .now, hidesGoalStatus: hidesGoalStatus,
-                    style: .history
-                )
-                .frame(width: 28, height: 28)
-                .offset(y: 2)
+                WatchSharingRing(snapshot: snapshot, hidesGoalStatus: hidesGoalStatus)
             }
             VStack(alignment: .leading, spacing: 0) {
                 Text(snapshot.dayTitle())
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+                    .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
+                    .minimumScaleFactor(dynamicType.isAccessibilitySize ? 1 : 0.8)
                 WatchSharingBalanceText(values: snapshot.now, unit: snapshot.energyUnit.rawValue)
-                    .font(.footnote)
             }
-            .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
-            .minimumScaleFactor(dynamicType.isAccessibilitySize ? 1 : 0.8)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -439,41 +427,40 @@ private struct WatchSharingPauseControl: View {
 
 private struct WatchSharingRing: View {
     enum Style {
-        case summary, history
+        case row, placeholder
     }
 
     let snapshot: CalorieCardSnapshot?
-    let mode: GraphMode
     let hidesGoalStatus: Bool
-    var style: Style = .summary
+    var style: Style = .row
 
     var body: some View {
-        GeometryReader { geometry in
-            let size = min(geometry.size.width, geometry.size.height)
-            let values = mode == .midnight ? snapshot?.midnight ?? snapshot?.now : snapshot?.now
-            let configuration = configuration(for: size)
-            CalorieCircleGraph(
-                energy: values?.energy ?? EnergyBalance(active: 0, resting: 0, consumed: 0),
-                configuration: configuration,
-                palette: .init(burned: snapshot?.appearance.burned.color(in: .dark) ?? .clear,
-                               consumed: snapshot?.appearance.consumed.color(in: .dark) ?? .clear,
-                               empty: snapshot?.appearance.graphEmpty.color(in: .dark) ?? Color(white: 0.28))
-            )
-            .overlay {
-                if !hidesGoalStatus, let values, !values.energy.isEmpty, let reached = values.visibleGoalReached {
-                    let outerRadius = (size - configuration.fitted(to: size).lineWidth) / 2
-                    Image(systemName: reached ? "checkmark" : "xmark")
-                        .font(.system(size: style == .history ? 6 : 10, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .offset(y: style == .history ? outerRadius - 2 : 2)
-                }
+        let size: CGFloat = style == .row ? 28 : 64
+        let values = snapshot?.now
+        let configuration = configuration(for: size)
+        CalorieCircleGraph(
+            energy: values?.energy ?? EnergyBalance(active: 0, resting: 0, consumed: 0),
+            configuration: configuration,
+            palette: .init(burned: snapshot?.appearance.burned.color(in: .dark) ?? .clear,
+                           consumed: snapshot?.appearance.consumed.color(in: .dark) ?? .clear,
+                           empty: snapshot?.appearance.graphEmpty.color(in: .dark) ?? Color(white: 0.28))
+        )
+        .frame(width: size, height: size)
+        .overlay {
+            if !hidesGoalStatus, let values, !values.energy.isEmpty, let reached = values.visibleGoalReached {
+                let outerRadius = (size - configuration.fitted(to: size).lineWidth) / 2
+                Image(systemName: reached ? "checkmark" : "xmark")
+                    .font(.system(size: 6, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .offset(y: outerRadius - 2)
             }
         }
+        .offset(y: style == .row ? 2 : 0)
         .accessibilityHidden(true)
     }
 
     private func configuration(for size: CGFloat) -> CalorieCircleConfiguration {
-        if style == .history {
+        if style == .row {
             var configuration = GraphContext.circle.configuration(for: size, cutout: 0.2)
             configuration.segmentGap = configuration.ringSpacing
             return configuration
@@ -483,12 +470,16 @@ private struct WatchSharingRing: View {
 }
 
 private struct WatchSharingBalanceText: View {
+    @Environment(\.dynamicTypeSize) private var dynamicType
     let values: CalorieCardSnapshot.ModeValues
     let unit: String
 
     var body: some View {
         Text("\(Text(abs(values.balance), format: .number)) \(unit) \(Text(values.balanceTitle).foregroundStyle(.secondary))")
-            .monospacedDigit()
+            .font(.footnote.monospacedDigit())
+            .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
+            .minimumScaleFactor(dynamicType.isAccessibilitySize ? 1 : 0.8)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
