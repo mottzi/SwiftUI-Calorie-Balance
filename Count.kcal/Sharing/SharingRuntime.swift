@@ -251,7 +251,7 @@ final class SharingRuntime {
     }
 
     /// Loads account, invitation, and request state for startup or a visible refresh.
-    private func refreshState(_ request: SharingRefresh = .current) async {
+    private func refreshState(_ request: SharingRefresh = .current, onPass: (@MainActor (SharingIncomingPass) -> Void)? = nil) async {
 
         #if DEBUG
         await refreshSamplePeople()
@@ -263,7 +263,7 @@ final class SharingRuntime {
         startConnectivityObservation()
         cloud?.displayName = displayName
         let previousGrants = readyPublicationGrants
-        await coordinator?.refresh(request)
+        await coordinator?.refresh(request, onPass: onPass)
         Task { await syncProfileName() }
         if !readyPublicationGrants.subtracting(previousGrants).isEmpty {
             schedulePublication(settings: .shared)
@@ -299,11 +299,19 @@ final class SharingRuntime {
     }
 
     /// Views observe the store; this shared policy bounds recovery work while visible.
-    func observeSharingScreen(connectionID: UUID? = nil) async {
+    func observeSharingScreen(connectionID: UUID? = nil, onEntryPass: (@MainActor (SharingIncomingPass) -> Void)? = nil) async {
+        var captureEntry = onEntryPass
+        if let active = coordinator?.incomingPass {
+            captureEntry?(active)
+            captureEntry = nil
+        }
         defer { cloud?.prioritize(connectionID: nil) }
         while !Task.isCancelled {
             cloud?.prioritize(connectionID: connectionID)
-            if isFixture || freshness.shouldRefresh(at: .now) { await refreshState() }
+            if isFixture || freshness.shouldRefresh(at: .now) {
+                await refreshState(onPass: captureEntry)
+            }
+            captureEntry = nil
             if isFixture { return }
             let delay = freshness.nextRefreshDelay(at: .now)
             do { try await Task.sleep(for: .seconds(delay)) } catch { return }

@@ -1,6 +1,16 @@
 import Foundation
 import Observation
 
+/// One incoming refresh, including discovery and reads still owed to individual people.
+@MainActor @Observable
+final class SharingIncomingPass {
+    fileprivate(set) var pendingToday: Set<UUID> = []
+
+    fileprivate func updateEligiblePeople(_ connections: [SharingConnection]) {
+        pendingToday = Set(connections.filter { $0.isReady(.today) }.map(\.id))
+    }
+}
+
 @MainActor @Observable
 /// Account-scoped coordinator for UI state and durable consent work.
 final class SharingCoordinator {
@@ -21,7 +31,8 @@ final class SharingCoordinator {
     private(set) var refreshFailure: Error?
 
     /// Whether a refresh pass is active.
-    private(set) var isRefreshing = false
+    private(set) var incomingPass: SharingIncomingPass?
+    var isRefreshing: Bool { incomingPass != nil }
 
     /// Identifier of this publishing device.
     let deviceID: UUID
@@ -68,26 +79,39 @@ final class SharingCoordinator {
     }
 
     /// Shares active reads and repeats only after an explicit invalidation.
-    func refresh(_ request: SharingRefresh = .current) async {
-
-        if let refreshTask {
+    func refresh(_ request: SharingRefresh = .current, onPass: (@MainActor (SharingIncomingPass) -> Void)? = nil) async {
+        if let refreshTask, let incomingPass {
             if request == .changed { refreshAgain = true }
+            onPass?(incomingPass)
             await refreshTask.value
             return
         }
-        isRefreshing = true
+        let first = SharingIncomingPass()
+        incomingPass = first
+        refreshAgain = false
         let task = Task {
             defer {
-                isRefreshing = false
+                incomingPass = nil
                 refreshTask = nil
             }
-            repeat {
+            var pass = first
+            while true {
+                await performRefresh(pass)
+                guard refreshAgain else { return }
                 refreshAgain = false
-                await performRefresh()
-            } while refreshAgain
+                pass = SharingIncomingPass()
+                incomingPass = pass
+            }
         }
         refreshTask = task
+        onPass?(first)
         await task.value
+    }
+
+    /// Whether this entry pass still owes the signed-in account a Today read for this person.
+    func isCheckingToday(_ connection: SharingConnection, in pass: SharingIncomingPass?) -> Bool {
+        guard let pass, pass === incomingPass, verifiedAccount != nil, connection.isReady(.today) else { return false }
+        return pass.pendingToday.contains(connection.id)
     }
 
     /// Connections that have not been removed.
@@ -117,6 +141,7 @@ final class SharingCoordinator {
                 purgeExpiredCache()
             case .signedOut:
                 confirmedSignOut = true
+                incomingPass?.pendingToday.removeAll()
                 accountEpoch += 1
                 identity = nil
                 state = SharingLocalState()
@@ -124,6 +149,7 @@ final class SharingCoordinator {
                 try store.clearOtherAccounts(keeping: nil)
             case .available(let account):
                 if identity?.id != account.id {
+                    incomingPass?.pendingToday.removeAll()
                     accountEpoch += 1
                     identity = account
                     state = SharingLocalState()
@@ -483,11 +509,13 @@ extension SharingCoordinator {
     }
 
     /// Refreshes the verified account's queued operations and remote state.
-    private func performRefresh() async {
+    private func performRefresh(_ pass: SharingIncomingPass) async {
 
         await verifyAccount()
         guard let account = verifiedAccount else { return }
         let epoch = accountEpoch
+        pass.updateEligiblePeople(connections)
+        defer { pass.pendingToday.removeAll() }
         var firstError: Error?
         do {
             firstError = await flushPending(account: account, epoch: epoch)
@@ -497,6 +525,7 @@ extension SharingCoordinator {
             mergeVerified(remote, account: account)
             if try retireObsoleteGrants(account: account) { refreshAgain = true }
             try persist()
+            pass.updateEligiblePeople(connections)
             var attemptedProvision = false
             for connection in state.connections where !connection.removed {
                 for grant in connection.grants where !grant.readyAccountIDs.contains(account.id) {
@@ -533,10 +562,12 @@ extension SharingCoordinator {
                 let provisioned = try await transport.fetchConnections(for: account)
                 guard isCurrent(account, epoch: epoch) else { return }
                 mergeVerified(provisioned, account: account)
+                pass.updateEligiblePeople(connections)
                 if try retireObsoleteGrants(account: account) { refreshAgain = true }
             }
             for connection in state.connections
                 where !connection.removed && connection.grants.contains(where: { connection.isReady($0.scope) }) {
+                defer { pass.pendingToday.remove(connection.id) }
                 do {
                     let incoming = try await transport.fetchSnapshots(connection: connection, as: account)
                     guard isCurrent(account, epoch: epoch) else { return }

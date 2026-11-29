@@ -9,6 +9,7 @@ struct SharingOverviewView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @State private var entryPass: SharingIncomingPass?
     @State private var showsInvite = false
     @State private var mode = GraphMode.now
     @State private var selectedRequest: SharingConnection?
@@ -32,7 +33,7 @@ struct SharingOverviewView: View {
                 }
                 SharingMeSection(runtime: runtime, mode: mode)
                 if let coordinator = runtime.coordinator {
-                    SharingPeopleSection(runtime: runtime, mode: mode)
+                    SharingPeopleSection(runtime: runtime, mode: mode, entryPass: scenePhase == .active ? entryPass : nil)
                     SharingRequestsSection(selectedRequest: $selectedRequest, runtime: runtime, coordinator: coordinator)
                     Section {
                         Button("Invite", systemImage: "plus.circle.fill") { showsInvite = true }
@@ -67,9 +68,13 @@ struct SharingOverviewView: View {
                 }
             }
             .task(id: scenePhase == .active) {
+                entryPass = nil
                 guard scenePhase == .active else { return }
-                await runtime.observeSharingScreen()
+                await runtime.observeSharingScreen { pass in
+                    if !Task.isCancelled { entryPass = pass }
+                }
             }
+            .onDisappear { entryPass = nil }
         } else {
             ContentUnavailableView("Sharing is available on iPhone", systemImage: "iphone")
                 .navigationTitle("Sharing")
@@ -147,6 +152,7 @@ private struct SharingPeopleSection: View {
 
     let runtime: SharingRuntime
     let mode: GraphMode
+    let entryPass: SharingIncomingPass?
 
     var body: some View {
         let people = runtime.people
@@ -164,7 +170,8 @@ private struct SharingPeopleSection: View {
                     NavigationLink {
                         SharingPersonDetail(runtime: runtime, coordinator: coordinator, connectionID: connection.id)
                     } label: {
-                        SharingPersonRow(connection: connection, coordinator: coordinator, mode: mode)
+                        SharingPersonRow(connection: connection, coordinator: coordinator, mode: mode,
+                                         entryPass: coordinator === runtime.coordinator ? entryPass : nil)
                     }
                     .listRowInsets(SharingSummaryRowMetrics.insets)
                 }
@@ -702,13 +709,17 @@ struct SharingPersonRow: View {
 
     @Environment(\.colorScheme) private var scheme
 
+    @State private var visiblePass: SharingIncomingPass?
+
     let connection: SharingConnection
     let coordinator: SharingCoordinator
     var mode: GraphMode = .now
+    var entryPass: SharingIncomingPass?
 
     var body: some View {
         let snapshot = coordinator.summarySnapshot(connectionID: connection.id)
         let isMissingToday = connection.scopes.contains(.today) && snapshot == nil
+        let checkingPass = isMissingToday && coordinator.isCheckingToday(connection, in: entryPass) ? entryPass : nil
         SharingCardSummary(
             name: connection.peer(of: coordinator.identity?.id ?? "")?.displayName ?? "",
             snapshot: snapshot,
@@ -717,8 +728,16 @@ struct SharingPersonRow: View {
             status: isMissingToday ? "No update yet today" : connection.sharingStatus,
             streak: coordinator.streak(connectionID: connection.id),
             isMissingToday: isMissingToday,
+            isCheckingToday: checkingPass != nil && visiblePass === checkingPass,
             placeholderNameColor: coordinator.senderNameColor(connectionID: connection.id)?.color(in: scheme)
         )
+        .task(id: checkingPass.map(ObjectIdentifier.init)) {
+            visiblePass = nil
+            guard let checkingPass else { return }
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            if !Task.isCancelled { visiblePass = checkingPass }
+        }
+        .onDisappear { visiblePass = nil }
     }
 
 }
@@ -738,6 +757,7 @@ private struct SharingCardSummary: View {
     let status: LocalizedStringResource
     var streak: CalorieCardSnapshot.StreakSummary? = nil
     var isMissingToday = false
+    var isCheckingToday = false
     var placeholderNameColor: Color? = nil
 
     var body: some View {
@@ -793,14 +813,18 @@ private struct SharingCardSummary: View {
                             Text("Card unavailable").font(.body).foregroundStyle(.secondary)
                         }
                     } else {
-                        Text(status)
-                            .font(.body)
-                            .foregroundStyle(.secondary)
+                        checkingLabel(isCheckingToday && updatedAt == nil) {
+                            Text(status)
+                                .font(.body)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     if let updatedAt {
-                        SharingUpdateLabel(date: updatedAt, style: isMissingToday ? .lastShared : .updated)
-                            .font(.caption.weight(.regular))
-                            .foregroundStyle(isMissingToday ? Color.red : Color.secondary)
+                        checkingLabel(isCheckingToday) {
+                            SharingUpdateLabel(date: updatedAt, style: isMissingToday ? .lastShared : .updated)
+                                .font(.caption.weight(.regular))
+                                .foregroundStyle(isMissingToday ? Color.red : Color.secondary)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -812,7 +836,29 @@ private struct SharingCardSummary: View {
         .animation(rowAnimation, value: streak)
         .animation(rowAnimation, value: isMissingToday)
         .accessibilityElement(children: .combine)
-        .accessibilityValue(goalReached.map { $0 ? Text("Goal reached") : Text("Goal not reached") } ?? Text(""))
+        .accessibilityValue(
+            goalReached.map { $0 ? Text("Goal reached") : Text("Goal not reached") }
+                ?? (isCheckingToday ? Text("Checking for an update") : Text(""))
+        )
+    }
+
+    @ViewBuilder
+    private func checkingLabel(_ checking: Bool, @ViewBuilder label: () -> some View) -> some View {
+        if checking {
+            HStack(alignment: .bottom, spacing: 4) {
+                label().fixedSize(horizontal: false, vertical: true)
+                spinner.fixedSize()
+            }
+        } else {
+            label()
+        }
+    }
+
+    private var spinner: some View {
+        ProgressView()
+            .controlSize(.mini)
+            .tint(.secondary)
+            .accessibilityHidden(true)
     }
 
     private var nameColor: Color {
@@ -983,6 +1029,7 @@ struct SharingRowStatesGallery: View {
     @State private var goalMode = GraphMode.now
     @State private var coordinator: SharingCoordinator?
     @State private var fixtureServer: SharingFakeServer?
+    @State private var samplePass: SharingIncomingPass?
     @State private var refreshVersion = 0
     @State private var examples: [Example] = []
     @State private var errorMessage: String?
@@ -1032,7 +1079,7 @@ struct SharingRowStatesGallery: View {
                             Text("Sample row")
                         } label: {
                             SharingPersonRow(connection: example.connection, coordinator: coordinator,
-                                             mode: page == 3 ? goalMode : .now)
+                                             mode: page == 3 ? goalMode : .now, entryPass: samplePass)
                         }
                         .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
                     } header: { Text(verbatim: example.title).textCase(nil) }
@@ -1158,6 +1205,14 @@ struct SharingRowStatesGallery: View {
             self.examples = examples
             self.coordinator = coordinator
             self.fixtureServer = server
+            if page == 1, ProcessInfo.processInfo.arguments.contains("--sharing-row-slow-refresh") {
+                server.pauseNextFetch = true
+                async let refresh: Void = coordinator.refresh { samplePass = $0 }
+                await server.fetchGate.waitUntilSuspended()
+                try? await Task.sleep(for: .seconds(12))
+                server.fetchGate.resume()
+                await refresh
+            }
         } catch { errorMessage = error.localizedDescription }
     }
 

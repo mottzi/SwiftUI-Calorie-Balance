@@ -18,6 +18,39 @@ struct SharingRuntimeTests {
     }
 
     @Test
+    func entryPassTracksOnlyOutstandingTodayReads() async throws {
+        for scope in [SharingScope.today, .history] {
+            let session = try RuntimeSession()
+            defer { session.cleanUp() }
+            _ = try await session.connect(scopes: [scope])
+            await session.alice.refresh()
+            let connection = try #require(session.alice.connections.first)
+            session.server.pauseNextFetch = true
+            let refresh = Task { await session.alice.refresh() }
+            await session.server.fetchGate.waitUntilSuspended()
+            let pass = session.alice.incomingPass
+            #expect(pass != nil)
+            #expect(session.alice.isCheckingToday(connection, in: pass) == (scope == .today))
+
+            var captures = 0
+            let observer = Task {
+                await session.runtime.observeSharingScreen { active in
+                    captures += 1
+                    #expect(active === pass)
+                }
+            }
+            while captures == 0 { await Task.yield() }
+            observer.cancel()
+            session.server.fetchGate.resume()
+            await refresh.value
+            await observer.value
+            #expect(captures == 1)
+            #expect(pass?.pendingToday.isEmpty == true)
+            #expect(!session.alice.isCheckingToday(connection, in: pass))
+        }
+    }
+
+    @Test
     func pendingWatchPauseChangesObservedInputsBeforeSnapshotIsBuilt() async throws {
         let session = try RuntimeSession()
         defer { session.cleanUp() }
