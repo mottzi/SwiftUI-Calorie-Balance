@@ -353,20 +353,26 @@ private final class SharingOwnCard {
     }
 
     func snapshot(settings: Settings) -> CalorieCardSnapshot? {
-        CalorieCardSnapshotBuilder.build(from: day, settings: settings)
+        CalorieCardSnapshotBuilder.buildForTodayDisplay(from: day, settings: settings)
     }
 
-    func refresh() async {
+    func refreshMeasurements() async {
+        guard !Task.isCancelled else { return }
         if !Calendar.current.isDateInToday(day.id) {
             day = HealthInterface(.empty(for: .now), repository: repository, settings: settings)
         }
         await day.updateMetrics(animated: false)
+    }
+
+    func refreshStreak() async {
         @Dependency(\.defaultDatabase) var database
-        guard let choices = try? await database.read({ try StoredDayChoice.fetchAll($0) }) else {
+        let choices = try? await database.read { try StoredDayChoice.fetchAll($0) }
+        guard !Task.isCancelled else { return }
+        guard let choices else {
             streakTracker.reset()
             return
         }
-        streakTracker.updateDayChoices(AppDatabase.choices(choices, sampleData: day.sample.isSampleData))
+        streakTracker.updateDayChoices(AppDatabase.choices(choices, sampleData: repository.usesSampleMeasurements))
         await streakTracker.updateStreaks()
     }
 
@@ -377,27 +383,47 @@ private struct SharingOwnCardLoading: ViewModifier {
 
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var settings: Settings
-    @State private var calendarDay = Calendar.current.startOfDay(for: .now)
+    @State private var calendarDay = CalendarDay()
 
     let card: SharingOwnCard
 
     func body(content: Content) -> some View {
-        content
-            .task(id: RefreshKey(active: scenePhase == .active, day: calendarDay,
+        let refresh = RefreshKey(active: scenePhase == .active, day: calendarDay,
                                  policy: HealthSnapshotPolicy(settings: settings),
                                  revision: HealthRepository.shared.revision,
-                                 hiddenGoalStatus: settings.hideCalorieStatusIcons)) {
-                guard scenePhase == .active else { return }
-                await card.refresh()
+                                 hiddenGoalStatus: settings.hideCalorieStatusIcons)
+        content
+            .task(id: MeasurementRefreshKey(refresh: refresh, revision: HealthRepository.shared.measurementRevision)) {
+                guard refresh.active else { return }
+                await card.refreshMeasurements()
+            }
+            .task(id: refresh) {
+                guard refresh.active else { return }
+                await card.refreshStreak()
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
-                calendarDay = Calendar.current.startOfDay(for: .now)
+                calendarDay = CalendarDay()
             }
+    }
+
+    private struct CalendarDay: Equatable {
+        let start: Date
+        let timeZone: TimeZone
+
+        init(calendar: Calendar = .current) {
+            start = calendar.startOfDay(for: .now)
+            timeZone = calendar.timeZone
+        }
+    }
+
+    private struct MeasurementRefreshKey: Equatable {
+        let refresh: RefreshKey
+        let revision: Int
     }
 
     private struct RefreshKey: Equatable {
         let active: Bool
-        let day: Date
+        let day: CalendarDay
         let policy: HealthSnapshotPolicy
         let revision: String
         let hiddenGoalStatus: Bool

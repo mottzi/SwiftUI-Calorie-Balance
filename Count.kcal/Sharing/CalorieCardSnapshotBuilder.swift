@@ -4,10 +4,11 @@ import SwiftUI
 enum CalorieCardSnapshotBuilder {
 
     @MainActor
-    /// Builds a snapshot only if the day's loaded values match the current health policy.
-    static func build(from day: HealthInterface, settings: Settings, calendar: Calendar = .current) -> CalorieCardSnapshot?
-    {
-        guard day.hasCurrentSnapshot else { return nil }
+    /// Shows the latest policy-compatible sample for Today while new measurements load.
+    static func buildForTodayDisplay(
+        from day: HealthInterface, settings: Settings, now: Date = .now, calendar: Calendar = .current
+    ) -> CalorieCardSnapshot? {
+        guard calendar.isDate(day.id, inSameDayAs: now), day.hasDisplayableSnapshot else { return nil }
         return build(sample: day.sample, settings: settings, calendar: calendar)
     }
 

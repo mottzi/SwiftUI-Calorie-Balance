@@ -123,6 +123,7 @@ struct SharingSnapshotTests {
             settings.energyUnit = .kJ
             #expect(day.hasLoadedSnapshot)
             #expect(!day.hasCurrentSnapshot)
+            #expect(CalorieCardSnapshotBuilder.buildForTodayDisplay(from: day, settings: settings) == nil)
             #expect(day.sample.lastDataSync == oldCapture)
             await day.updateMetrics(animated: false)
             #expect(day.hasCurrentSnapshot)
@@ -130,6 +131,7 @@ struct SharingSnapshotTests {
             settings.customCalPassive = 1500
             settings.dataSource = .custom
             #expect(!day.hasCurrentSnapshot)
+            #expect(CalorieCardSnapshotBuilder.buildForTodayDisplay(from: day, settings: settings) == nil)
             await day.updateMetrics(animated: false)
             #expect(day.hasCurrentSnapshot)
             settings.customCalActive = 600

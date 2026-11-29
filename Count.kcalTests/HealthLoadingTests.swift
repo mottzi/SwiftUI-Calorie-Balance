@@ -23,6 +23,39 @@ struct HealthLoadingTests {
         #expect(await source.foodReads == 2)
     }
 
+    @MainActor @Test(.timeLimit(.minutes(1)))
+    func ownSharingCardKeepsItsSnapshotDuringMeasurementRefresh() async throws {
+        let source = RefreshHealthSource()
+        let repository = HealthRepository(source: source)
+        let now = Date.now
+        let day = HealthInterface(.empty(for: now), repository: repository)
+        let settings = Settings.shared
+        #expect(CalorieCardSnapshotBuilder.buildForTodayDisplay(from: day, settings: settings, now: now) == nil)
+        await day.updateMetrics(animated: false)
+        let original = try #require(CalorieCardSnapshotBuilder.buildForTodayDisplay(from: day, settings: settings, now: now))
+
+        let tomorrow = try #require(Calendar.current.date(byAdding: .day, value: 1, to: now))
+        #expect(CalorieCardSnapshotBuilder.buildForTodayDisplay(from: day, settings: settings, now: tomorrow) == nil)
+
+        await source.setFood(2000)
+        await source.holdFoodReads()
+        repository.invalidateMeasurements()
+        let refresh = Task { await day.updateMetrics(animated: false) }
+        await source.waitForFoodReads(2)
+        #expect(!day.hasCurrentSnapshot)
+        let retained = CalorieCardSnapshotBuilder.buildForTodayDisplay(from: day, settings: settings, now: now)
+        #expect(retained?.now == original.now)
+        #expect(retained?.midnight == original.midnight)
+        #expect(retained?.capturedAt == original.capturedAt)
+        #expect(retained?.energyUnit == original.energyUnit)
+
+        await source.finishFoodRead(0)
+        await refresh.value
+        let updated = CalorieCardSnapshotBuilder.buildForTodayDisplay(from: day, settings: settings, now: now)
+        #expect(day.hasCurrentSnapshot)
+        #expect(updated?.now.energy.consumed == 2000)
+    }
+
     @MainActor @Test func invalidationRefreshesCachedCalendarDaysWithoutForce() async {
         let source = RefreshHealthSource()
         let repository = HealthRepository(source: source)
@@ -410,6 +443,7 @@ struct HealthLoadingTests {
         await streak.updateStreaks()
         #expect(day.sample.isUnavailable)
         #expect(!day.hasLoadedSnapshot)
+        #expect(CalorieCardSnapshotBuilder.buildForTodayDisplay(from: day, settings: .shared) == nil)
         #expect(day.sample.lastDataSync == nil)
         #expect(!streak.hasLoadedCount)
         await source.fail(nil)

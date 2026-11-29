@@ -15,6 +15,9 @@ final class HealthInterface: Identifiable, Hashable {
     /// An empty query result is loaded data; the initial zero snapshot is not.
     var hasLoadedSnapshot: Bool { sample.lastDataSync != nil && !sample.isUnavailable }
 
+    /// The previous sample can stay visible during a measurement-only refresh.
+    var hasDisplayableSnapshot: Bool { hasLoadedSnapshot && loadedKey?.policy == snapshotPolicy }
+
     /// Publication requires measurements calculated with the current units and source policy.
     var hasCurrentSnapshot: Bool { hasLoadedSnapshot && loadedKey == snapshotKey }
 
@@ -77,9 +80,12 @@ final class HealthInterface: Identifiable, Hashable {
     }
 
     private var snapshotKey: SnapshotKey {
-        SnapshotKey(
+        SnapshotKey(policy: snapshotPolicy, measurementRevision: repository.measurementRevision)
+    }
+
+    private var snapshotPolicy: SnapshotPolicy {
+        SnapshotPolicy(
             revision: repository.revision,
-            measurementRevision: repository.measurementRevision,
             timeZoneIdentifier: Calendar.current.timeZone.identifier,
             source: settings.dataSource.rawValue,
             unit: settings.energyUnit.rawValue,
@@ -91,8 +97,12 @@ final class HealthInterface: Identifiable, Hashable {
     }
 
     private struct SnapshotKey: Equatable {
-        let revision: String
+        let policy: SnapshotPolicy
         let measurementRevision: Int
+    }
+
+    private struct SnapshotPolicy: Equatable {
+        let revision: String
 
         /// Time zone used to calculate the loaded day.
         let timeZoneIdentifier: String
