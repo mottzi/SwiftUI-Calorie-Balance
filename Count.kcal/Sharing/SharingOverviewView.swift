@@ -795,7 +795,6 @@ private struct SharingCardSummary: View {
                     if let snapshot {
                         if snapshot.isSupported, let values {
                             SharingPersonBalance(balance: values.balance, unit: snapshot.energyUnit.rawValue)
-                                .font(.body.weight(.regular).monospacedDigit())
                         } else {
                             Text("Card unavailable").font(.body).foregroundStyle(.secondary)
                         }
@@ -816,7 +815,10 @@ private struct SharingCardSummary: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if let streak { SharingStreakBadge(streak: streak, placement: .overview) }
+            if let streak {
+                SharingStreakBadge(streak: streak, placement: .overview)
+                    .font(SharingSummaryRowMetrics.valueFont)
+            }
         }
         .animation(rowAnimation, value: mode)
         .animation(rowAnimation, value: values)
@@ -877,6 +879,7 @@ private struct SharingCardSummary: View {
 
 private enum SharingSummaryRowMetrics {
     static let insets = EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16)
+    static let valueFont = Font.body.weight(.semibold).monospacedDigit()
 }
 
 private struct SharingSummaryColumns<Graphic: View, Content: View>: View {
@@ -949,12 +952,15 @@ private struct SharingPersonBalance: View {
 
     var body: some View {
         label
+            .font(.body.weight(.regular))
             .foregroundStyle(.secondary)
             .contentTransition(.numericText(value: Double(abs(balance))))
     }
 
     private var label: Text {
-        let amount = Text(abs(balance), format: .number).foregroundStyle(Color.primary)
+        let amount = Text(abs(balance), format: .number)
+            .font(SharingSummaryRowMetrics.valueFont)
+            .foregroundStyle(Color.primary)
         let energyUnit = Text(verbatim: unit).foregroundStyle(Color.primary)
         if balance == 0 {
             return Text("\(amount) \(energyUnit) balance")

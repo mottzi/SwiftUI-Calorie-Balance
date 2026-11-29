@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The dashboard's flame size, motion, and count typography, without a chart action.
+/// A streak count and flame for sharing rows and toolbars.
 struct SharingStreakBadge: View {
     @Environment(\.colorScheme) private var scheme
     @ScaledMetric(relativeTo: .callout) private var countOffset = 1.5
@@ -15,11 +15,11 @@ struct SharingStreakBadge: View {
     var body: some View {
         HStack(spacing: 5) {
             if placement == .overview {
-                count.monospacedDigit()
+                count
                 flame
             } else {
                 flame
-                count
+                count.font(.callout.bold())
             }
         }
         .fixedSize()
@@ -36,7 +36,6 @@ struct SharingStreakBadge: View {
 
     private var count: some View {
         Text(streak.days, format: .number)
-            .font(.callout.bold())
             .foregroundStyle(.primary)
             .offset(y: countOffset)
     }
