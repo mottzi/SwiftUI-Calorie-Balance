@@ -64,8 +64,10 @@ struct SharingOverviewView: View {
                     Button {
                         withAnimation(reduceMotion ? nil : .snappy) { showsBarGraphs.toggle() }
                     } label: {
-                        Image(systemName: showsBarGraphs ? "chart.bar.fill" : "circle.circle")
+                        Image(showsBarGraphs ? .sharingGraphBars : .sharingGraphRings)
                             .foregroundStyle(Color("TextColor"))
+                            .fontWeight(.medium)
+                            .flipsForRightToLeftLayoutDirection(true)
                             .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                     }
                     .accessibilityLabel(showsBarGraphs ? Text("Show rings") : Text("Show bars"))
