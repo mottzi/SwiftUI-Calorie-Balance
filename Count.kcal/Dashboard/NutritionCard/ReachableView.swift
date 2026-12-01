@@ -102,6 +102,10 @@ private struct ReachableHeader: View {
         #endif
     }
 
+}
+
+extension ReachableHeader {
+
     @ViewBuilder
     private var values: some View {
         if isLoading {
@@ -126,7 +130,7 @@ private struct ReachableHeader: View {
 
 }
 
-/// Draws a clamped fraction without storing layout measurements in state.
+/// Progress toward a goal, with the fill limited to the bar's length.
 private struct ReachableBar: View {
 
     @Environment(\.colorScheme) private var scheme
@@ -165,6 +169,10 @@ private struct ReachableBar: View {
         .frame(height: height)
         .accessibilityHidden(true)
     }
+
+}
+
+extension ReachableBar {
 
     private var palette: CalorieGraphPalette {
         var palette = CalorieGraphPalette(burned: color, consumed: color, empty: emptyColor)

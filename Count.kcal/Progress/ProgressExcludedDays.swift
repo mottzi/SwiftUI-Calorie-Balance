@@ -1,5 +1,6 @@
 import SwiftUI
 
+/// Reasons days were omitted, with undo available for manual exclusions.
 struct ProgressExcludedDays: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicType
@@ -31,7 +32,9 @@ struct ProgressExcludedDays: View {
                             if item.eligibility == .excluded {
                                 Button("Undo") { restore(item.day.date) }
                                     .frame(minWidth: 44, minHeight: 44)
-                                    .accessibilityLabel("Undo exclusion for \(item.day.date, format: .dateTime.weekday().day().month())")
+                                    .accessibilityLabel(
+                                        "Undo exclusion for \(item.day.date, format: .dateTime.weekday().day().month())"
+                                    )
                             }
                         }
                         .frame(minHeight: 44)

@@ -1,10 +1,13 @@
 import SwiftUI
 
+/// Picker for excluding days and undoing manual exclusions one day at a time.
 struct ProgressDayPicker: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicType
+
     @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 48
     @ScaledMetric(relativeTo: .body) private var chromeHeight: CGFloat = 148
+
     @State private var saveFailed = false
 
     let days: [(day: ProgressDay, eligibility: DayEligibility)]
@@ -43,6 +46,10 @@ struct ProgressDayPicker: View {
             Text("Your choice is unchanged. Try again.")
         }
     }
+
+}
+
+extension ProgressDayPicker {
 
     private var detent: PresentationDetent {
         if dynamicType.isAccessibilitySize || days.count > 10 { return .large }

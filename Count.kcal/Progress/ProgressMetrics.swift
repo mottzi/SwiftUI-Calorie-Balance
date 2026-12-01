@@ -1,10 +1,11 @@
 import SwiftUI
 import SQLiteData
 
-/// Two period summaries and an explanation of the days used in the average.
+/// Weight change and average calorie deficit for one period, with access to day exclusions.
 struct ProgressMetrics: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicType
+
     @EnvironmentObject private var settings: Settings
 
     @State private var showDetails = false

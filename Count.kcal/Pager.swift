@@ -62,24 +62,24 @@ struct Pager: View {
 
                             ForEach(AppSettings.dashboardProgressPosition.sections) { section in
                                 switch section {
-                                case .daily:
-                                    DayPageStrip(
-                                        navigation: navigation,
-                                        todayPageMode: $todayPageMode
-                                    )
-                                case .progress:
-                                    VStack(spacing: 20) {
-                                        WeightCard(refreshRevision: manualRefresh + calendarRefresh)
-                                        NavigationLink {
-                                            SharingOverviewView(runtime: .shared)
-                                        } label: {
-                                            Label("Sharing", systemImage: "person.2.fill")
+                                    case .daily:
+                                        DayPageStrip(
+                                            navigation: navigation,
+                                            todayPageMode: $todayPageMode
+                                        )
+                                    case .progress:
+                                        VStack(spacing: 20) {
+                                            WeightCard(refreshRevision: manualRefresh + calendarRefresh)
+                                            NavigationLink {
+                                                SharingOverviewView(runtime: .shared)
+                                            } label: {
+                                                Label("Sharing", systemImage: "person.2.fill")
+                                            }
+                                            .modifier(SharingActionAppearance())
+                                            .padding(.top, 14)
+                                            .accessibilityHint("Open shared calorie cards and requests")
                                         }
-                                        .modifier(SharingActionAppearance())
-                                        .padding(.top, 14)
-                                        .accessibilityHint("Open shared calorie cards and requests")
-                                    }
-                                    .padding(.bottom, AppSettings.dashboardProgressPosition == .above ? 20 : 0)
+                                        .padding(.bottom, AppSettings.dashboardProgressPosition == .above ? 20 : 0)
                                 }
                             }
                         } else {
@@ -273,11 +273,6 @@ extension Pager {
 
 }
 
-private struct HealthObservationKey: Equatable {
-    let active: Bool
-    let source: String
-}
-
 /// Saved exclusions update the streak even if its weekly chart is hidden.
 private struct StreakDayChoices: ViewModifier {
 
@@ -326,8 +321,6 @@ private struct DayPageStrip: View {
     }
 }
 
-#Preview { PreviewPager }
-
 extension View {
 
     @ViewBuilder
@@ -339,6 +332,11 @@ extension View {
         }
     }
 
+}
+
+private struct HealthObservationKey: Equatable {
+    let active: Bool
+    let source: String
 }
 
 /// Values that can change the selected day's HealthKit result.
@@ -372,3 +370,5 @@ private struct SummaryRefreshKey: Hashable {
     let healthRevision: String
 
 }
+
+#Preview { PreviewPager }

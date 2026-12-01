@@ -7,11 +7,6 @@ struct CalendarPagingBehavior: ScrollTargetBehavior {
     let origin: CGFloat?
     let isScrolling: Bool
 
-    @available(iOS 18.4, *)
-    func properties(context: PropertiesContext) -> Properties {
-        PagingScrollTargetBehavior().properties(context: context)
-    }
-
     func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
 
         PagingScrollTargetBehavior().updateTarget(&target, context: context)
@@ -30,6 +25,15 @@ struct CalendarPagingBehavior: ScrollTargetBehavior {
             contentWidth: context.contentSize.width
         )
     }
+
+    @available(iOS 18.4, *)
+    func properties(context: PropertiesContext) -> Properties {
+        PagingScrollTargetBehavior().properties(context: context)
+    }
+
+}
+
+extension CalendarPagingBehavior {
 
     /// Only direction and crossing 100 points affect the slow-drag rule.
     static func thresholdTravel(_ travel: CGFloat) -> CGFloat {

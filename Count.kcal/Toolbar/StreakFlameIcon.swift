@@ -5,6 +5,7 @@ struct StreakFlameIcon: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+
     @ScaledMetric(relativeTo: .body) private var size = 29.04
 
     let color: Color
@@ -31,16 +32,18 @@ private struct AnimatedStreakFlame: View {
     let gradient: Gradient
     let animates: Bool
 
-    private static let coreGradient = Gradient(colors: [.white.opacity(0.85), .white.opacity(0.3)])
-
     var body: some View {
         Group {
             if let clock {
                 flame(at: animates ? clock.time.truncatingRemainder(dividingBy: DiagonalShine.cycleDuration) : 0)
             } else {
                 TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animates)) { timeline in
-                    flame(at: animates ? timeline.date.timeIntervalSinceReferenceDate
-                        .truncatingRemainder(dividingBy: DiagonalShine.cycleDuration) : 0)
+                    flame(
+                        at: animates
+                            ? timeline.date.timeIntervalSinceReferenceDate
+                                .truncatingRemainder(dividingBy: DiagonalShine.cycleDuration)
+                            : 0
+                    )
                 }
             }
         }
@@ -48,26 +51,13 @@ private struct AnimatedStreakFlame: View {
 
 }
 
-private extension AnimatedStreakFlame {
+extension AnimatedStreakFlame {
 
     private func flame(at time: TimeInterval) -> some View {
         Canvas { context, size in
             draw(in: &context, size: size, time: time)
         }
         .scaleEffect(pulseScale(at: time))
-    }
-
-    private func pulseScale(at time: TimeInterval) -> Double {
-
-        guard time >= 3.25 else { return 1 }
-        guard time < 3.78 else { return 1 }
-        if time < 3.43 {
-            let progress = (time - 3.25) / 0.18
-            return 1 - 0.1 * progress * progress * (3 - 2 * progress)
-        }
-        if time < 3.53 { return 0.9 }
-        let progress = (time - 3.53) / 0.25
-        return 0.9 + 0.1 * progress * progress * (3 - 2 * progress)
     }
 
     private func draw(in context: inout GraphicsContext, size: CGSize, time: TimeInterval) {
@@ -104,6 +94,23 @@ private extension AnimatedStreakFlame {
                 layoutDirection: layoutDirection
             )
         }
+    }
+
+}
+
+extension AnimatedStreakFlame {
+
+    private func pulseScale(at time: TimeInterval) -> Double {
+
+        guard time >= 3.25 else { return 1 }
+        guard time < 3.78 else { return 1 }
+        if time < 3.43 {
+            let progress = (time - 3.25) / 0.18
+            return 1 - 0.1 * progress * progress * (3 - 2 * progress)
+        }
+        if time < 3.53 { return 0.9 }
+        let progress = (time - 3.53) / 0.25
+        return 0.9 + 0.1 * progress * progress * (3 - 2 * progress)
     }
 
     private func outline(sway: Double, flutter: Double) -> Path {
@@ -176,6 +183,12 @@ private extension AnimatedStreakFlame {
             path.closeSubpath()
         }
     }
+
+}
+
+extension AnimatedStreakFlame {
+
+    private static let coreGradient = Gradient(colors: [.white.opacity(0.85), .white.opacity(0.3)])
 
 }
 

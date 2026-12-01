@@ -39,6 +39,10 @@ struct ProgressSheetContent<Content: View>: View {
         .presentationDragIndicator(.visible)
     }
 
+}
+
+extension ProgressSheetContent {
+
     private var paddedContent: some View {
         VStack(alignment: .leading, spacing: 16) {
             content

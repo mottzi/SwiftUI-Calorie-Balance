@@ -5,6 +5,7 @@ import SQLiteData
 struct WeekBalanceGraph: View {
 
     @EnvironmentObject private var settings: Settings
+
     @Environment(\.scenePhase) private var scenePhase
 
     @FetchAll private var dayChoices: [StoredDayChoice]
@@ -59,6 +60,10 @@ struct WeekBalanceGraph: View {
         }
         .task(id: refreshKey) { await refreshWeek() }
     }
+
+}
+
+extension WeekBalanceGraph {
 
     private var refreshKey: WeekRefreshKey {
         WeekRefreshKey(
@@ -122,13 +127,25 @@ extension View {
         onActivity: @escaping (Bool) -> Void
     ) -> some View {
         if #available(iOS 18, *) {
-            modifier(CalendarPaging(selection: selection, animated: animated,
-                                    onSelect: onSelect, onActivity: onActivity))
+            modifier(CalendarPaging(
+                selection: selection,
+                animated: animated,
+                onSelect: onSelect,
+                onActivity: onActivity
+            ))
         } else {
-            modifier(LegacyCalendarPaging(selection: selection, animated: animated,
-                                          onSelect: onSelect, onActivity: onActivity))
+            modifier(LegacyCalendarPaging(
+                selection: selection,
+                animated: animated,
+                onSelect: onSelect,
+                onActivity: onActivity
+            ))
         }
     }
+
+}
+
+extension View {
 
     @ViewBuilder
     fileprivate func calendarScrollTargetBehavior(travel: CGFloat, origin: CGFloat?, isScrolling: Bool) -> some View {
@@ -138,22 +155,28 @@ extension View {
             scrollTargetBehavior(.paging)
         }
     }
+
 }
 
 @available(iOS 18, *)
 private struct CalendarPaging: ViewModifier {
-    let selection: Date
-    let animated: Bool
-    let onSelect: (Date) -> Void
-    let onActivity: (Bool) -> Void
     @State private var position: ScrollPosition
     @State private var phase: ScrollPhase = .idle
     @State private var visibleID: Date?
     @State private var travel: CGFloat = 0
     @State private var dragOrigin: CGFloat?
 
-    init(selection: Date, animated: Bool,
-         onSelect: @escaping (Date) -> Void, onActivity: @escaping (Bool) -> Void) {
+    let selection: Date
+    let animated: Bool
+    let onSelect: (Date) -> Void
+    let onActivity: (Bool) -> Void
+
+    init(
+        selection: Date,
+        animated: Bool,
+        onSelect: @escaping (Date) -> Void,
+        onActivity: @escaping (Bool) -> Void
+    ) {
         self.selection = selection
         self.animated = animated
         self.onSelect = onSelect
@@ -207,15 +230,20 @@ private struct CalendarPaging: ViewModifier {
 
 /// iOS 17 uses SwiftUI's ID binding for native paging and selection.
 private struct LegacyCalendarPaging: ViewModifier {
+    @State private var position: Date?
+    @State private var programmaticTarget: Date?
+
     let selection: Date
     let animated: Bool
     let onSelect: (Date) -> Void
     let onActivity: (Bool) -> Void
-    @State private var position: Date?
-    @State private var programmaticTarget: Date?
 
-    init(selection: Date, animated: Bool,
-         onSelect: @escaping (Date) -> Void, onActivity: @escaping (Bool) -> Void) {
+    init(
+        selection: Date,
+        animated: Bool,
+        onSelect: @escaping (Date) -> Void,
+        onActivity: @escaping (Bool) -> Void
+    ) {
         self.selection = selection
         self.animated = animated
         self.onSelect = onSelect
@@ -244,22 +272,10 @@ private struct LegacyCalendarPaging: ViewModifier {
     }
 }
 
-private struct WeekRefreshKey: Hashable {
-    var start: Date
-    let today: Date
-    let active: Bool
-    let source: Int
-    let unit: String
-    let activeGoal: Int
-    let passiveGoal: Int
-    let marketingGoals: [Int]
-    let revision: Int
-    let bufferedWeeks: Int
-}
-
 /// Adapts dashboard health data and preferences to the shared chart drawing.
 struct WeekBalanceChart: View {
     @EnvironmentObject private var settings: Settings
+
     @Environment(Streak.self) private var streak
 
     let dataPoints: [HealthInterface]
@@ -277,10 +293,15 @@ struct WeekBalanceChart: View {
                     id: point.id,
                     energy: energy,
                     color: WeekBalanceChartContent.VBarBalanceGraph.barColor(
-                        energy: energy, isToday: point.id.isToday,
+                        energy: energy,
+                        isToday: point.id.isToday,
                         goalReached: energy.meetsGoal(settings.balanceGoal, isLoss: settings.weightGoal == .lose),
-                        isExcluded: excludedDayIDs.contains(AppDatabase.recordID(for: point.id, sampleData: point.sample.isSampleData)),
-                        burned: settings.burnedColor, consumed: settings.consumedColor
+                        isExcluded: excludedDayIDs.contains(AppDatabase.recordID(
+                            for: point.id,
+                            sampleData: point.sample.isSampleData
+                        )),
+                        burned: settings.burnedColor,
+                        consumed: settings.consumedColor
                     ),
                     isInCurrentStreak: streakRange?.contains(calendar.startOfDay(for: point.id)) ?? false,
                     isLoaded: point.hasLoadedSnapshot
@@ -301,25 +322,11 @@ struct WeekBalanceChartContent: View {
 
     private let graphHeight: CGFloat = 60
 
-    struct Day: Identifiable {
-        let id: Date
-        let energy: EnergyBalance
-        let color: Color
-        var isInCurrentStreak = false
-        var isLoaded = true
-    }
-
     let dataPoints: [Day]
     let selectedDay: Date
     var calendar = Calendar.current
     var goalBalance: Int? = nil
     var selectDay: ((Date) -> Void)? = nil
-
-    private var hasLoadedWeek: Bool { dataPoints.allSatisfy(\.isLoaded) }
-
-    private func isDaySelected(barDay: Date) -> Bool {
-        calendar.isDate(barDay, inSameDayAs: selectedDay)
-    }
 
     var body: some View {
         let energyBalances = dataPoints.map(\.energy)
@@ -337,7 +344,10 @@ struct WeekBalanceChartContent: View {
                     let ratio = Double(abs(goalBalance)) / Double(maxEnergy)
                     let direction: CGFloat = goalBalance > 0 ? 1 : -1
                     let baseline = geometry.size.height - graphHeight / 2
-                    let goalY = baseline - direction * (VBarBalanceGraph.barHeight(graphHeight: graphHeight, ratio: ratio) + VBarBalanceGraph.baselineGap)
+                    let goalY = baseline - direction * (VBarBalanceGraph.barHeight(
+                        graphHeight: graphHeight,
+                        ratio: ratio
+                    ) + VBarBalanceGraph.baselineGap)
 
                     Path { path in
                         path.move(to: CGPoint(x: 0, y: goalY))
@@ -356,10 +366,15 @@ struct WeekBalanceChartContent: View {
                             for (index, point) in dataPoints.enumerated() {
                                 let energy = point.energy
                                 let isDeficit = energy.balance > 0
-                                let height = VBarBalanceGraph.barHeight(graphHeight: graphHeight, ratio: Double(energy.balance) / Double(maxEnergy))
+                                let height = VBarBalanceGraph.barHeight(
+                                    graphHeight: graphHeight,
+                                    ratio: Double(energy.balance) / Double(maxEnergy)
+                                )
                                 let barRect = CGRect(
-                                    x: CGFloat(layoutDirection == .leftToRight ? index : dataPoints.count - index - 1) * columnWidth + columnWidth * 0.125,
-                                    y: isDeficit ? baseline - height - VBarBalanceGraph.baselineGap : baseline + VBarBalanceGraph.baselineGap,
+                                    x: CGFloat(layoutDirection == .leftToRight ? index : dataPoints.count - index - 1)
+                                        * columnWidth + columnWidth * 0.125,
+                                    y: isDeficit ? baseline - height - VBarBalanceGraph.baselineGap
+                                        : baseline + VBarBalanceGraph.baselineGap,
                                     width: columnWidth * 0.75,
                                     height: height
                                 )
@@ -384,6 +399,10 @@ struct WeekBalanceChartContent: View {
             }
         }
     }
+
+}
+
+extension WeekBalanceChartContent {
 
     @ViewBuilder
     private func dayColumn(_ point: Day, maxEnergy: Int) -> some View {
@@ -427,9 +446,17 @@ struct WeekBalanceChartContent: View {
         .frame(maxWidth: .infinity)
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(point.id.formatted(Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).weekday(.wide).month().day())))
+        .accessibilityLabel(Text(point.id.formatted(
+            Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).weekday(.wide).month().day()
+        )))
         .accessibilityValue(point.isLoaded ? Text("\(abs(point.energy.balance))") : Text("Loading calorie data"))
         .accessibilityAddTraits(isDaySelected(barDay: point.id) ? .isSelected : [])
+    }
+
+    private var hasLoadedWeek: Bool { dataPoints.allSatisfy(\.isLoaded) }
+
+    private func isDaySelected(barDay: Date) -> Bool {
+        calendar.isDate(barDay, inSameDayAs: selectedDay)
     }
 
 }
@@ -437,6 +464,7 @@ struct WeekBalanceChartContent: View {
 private struct WeekDayLabel: View {
 
     @Environment(\.colorScheme) private var colorScheme
+
     @ScaledMetric(relativeTo: .footnote) private var dateDiameter: CGFloat = 24
 
     let date: Date
@@ -490,22 +518,6 @@ extension WeekBalanceChartContent {
         var isInCurrentStreak = false
         var showsValue = true
 
-        static let baselineGap: CGFloat = 1
-
-        static func barHeight(graphHeight: CGFloat, ratio: Double) -> CGFloat {
-            // Reserve the gap so maximum bars stay inside the scroll view's bounds.
-            max(0, graphHeight / 2 - baselineGap) * CGFloat(abs(ratio))
-        }
-
-        static func barShape(isDeficit: Bool) -> UnevenRoundedRectangle {
-            UnevenRoundedRectangle(cornerRadii: RectangleCornerRadii(
-                topLeading: isDeficit ? 10 : 0,
-                bottomLeading: isDeficit ? 0 : 10,
-                bottomTrailing: isDeficit ? 0 : 10,
-                topTrailing: isDeficit ? 10 : 0
-            ))
-        }
-
         var body: some View {
             GeometryReader { geo in
                 ZStack {
@@ -529,9 +541,11 @@ extension WeekBalanceChartContent {
                                     .clipShape(Self.barShape(isDeficit: barChartRatio > 0))
                             }
                         }
-                        .offset(y: barChartRatio > 0
-                            ? -barChartHeight(graphHeight: geo.size.height) / 2 - Self.baselineGap
-                            : barChartHeight(graphHeight: geo.size.height) / 2 + Self.baselineGap)
+                        .offset(
+                            y: barChartRatio > 0
+                                ? -barChartHeight(graphHeight: geo.size.height) / 2 - Self.baselineGap
+                                : barChartHeight(graphHeight: geo.size.height) / 2 + Self.baselineGap
+                        )
 
                     Rectangle()
                         .frame(width: geo.size.width, height: 2)
@@ -564,18 +578,71 @@ extension WeekBalanceChartContent.VBarBalanceGraph {
         return min(1, max(-1, Double(energy.balance) / Double(maxEnergy)))
     }
 
+    func barChartHeight(graphHeight: CGFloat) -> CGFloat {
+        Self.barHeight(graphHeight: graphHeight, ratio: barChartRatio)
+    }
+
+}
+
+extension WeekBalanceChartContent.VBarBalanceGraph {
+
+    static func barHeight(graphHeight: CGFloat, ratio: Double) -> CGFloat {
+        // Reserve the gap so maximum bars stay inside the scroll view's bounds.
+        max(0, graphHeight / 2 - baselineGap) * CGFloat(abs(ratio))
+    }
+
+    static func barShape(isDeficit: Bool) -> UnevenRoundedRectangle {
+        UnevenRoundedRectangle(
+            cornerRadii: RectangleCornerRadii(
+                topLeading: isDeficit ? 10 : 0,
+                bottomLeading: isDeficit ? 0 : 10,
+                bottomTrailing: isDeficit ? 0 : 10,
+                topTrailing: isDeficit ? 10 : 0
+            )
+        )
+    }
+
     /// Resolves the same bar appearance for local and received days.
-    static func barColor(energy: EnergyBalance, isToday: Bool, goalReached: Bool,
-                         isExcluded: Bool, burned: Color, consumed: Color) -> Color {
+    static func barColor(
+        energy: EnergyBalance,
+        isToday: Bool,
+        goalReached: Bool,
+        isExcluded: Bool,
+        burned: Color,
+        consumed: Color
+    ) -> Color {
         if isExcluded || (energy.consumed <= 0 && !isToday) { return .secondary }
         let color = energy.balance > 0 ? burned : consumed
         return goalReached && !isToday ? color.brighten(0.3) : color
     }
 
-    func barChartHeight(graphHeight: CGFloat) -> CGFloat {
-        Self.barHeight(graphHeight: graphHeight, ratio: barChartRatio)
+    static let baselineGap: CGFloat = 1
+
+}
+
+extension WeekBalanceChartContent {
+
+    struct Day: Identifiable {
+        let id: Date
+        let energy: EnergyBalance
+        let color: Color
+        var isInCurrentStreak = false
+        var isLoaded = true
     }
 
+}
+
+private struct WeekRefreshKey: Hashable {
+    var start: Date
+    let today: Date
+    let active: Bool
+    let source: Int
+    let unit: String
+    let activeGoal: Int
+    let passiveGoal: Int
+    let marketingGoals: [Int]
+    let revision: Int
+    let bufferedWeeks: Int
 }
 
 private let gradientOpacityLight: Double = 0.10

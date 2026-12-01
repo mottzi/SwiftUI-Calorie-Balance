@@ -22,7 +22,9 @@ struct CaloriesCard: View {
             cardBackground: settings.CardBackground,
             visibleGoalReached: settings.hideCalorieStatusIcons || energy.isEmpty ? nil
                 : energy.meetsGoal(settings.balanceGoal, isLoss: settings.weightGoal == .lose),
-            labelBackground: settings.showCalorieLabelBackgrounds ? settings.calorieLabelBackground.labelBackgroundColor : nil,
+            labelBackground: settings.showCalorieLabelBackgrounds
+                ? settings.calorieLabelBackground.labelBackgroundColor
+                : nil,
             isLoading: !day.hasLoadedSnapshot,
             animateNumericValues: animateNumericValues
         )
@@ -68,8 +70,7 @@ struct CalorieCardContent: View {
     var animateNumericValues = false
 
     /// Graph height for each supported dynamic type size.
-    let sizeMapping: [DynamicTypeSize: CGFloat] = 
-    [
+    let sizeMapping: [DynamicTypeSize: CGFloat] = [
         .xSmall: 44,
         .small: 44,
         .medium: 44,
@@ -88,15 +89,23 @@ struct CalorieCardContent: View {
     var body: some View {
         VStack(spacing: dynamicType.isAccessibilitySize ? 8 : 0) {
             if dynamicType.isAccessibilitySize {
-                AccessibleCalorieTotals(energy: energy, energyUnit: energyUnit,
-                                      visibleGoalReached: visibleGoalReached, isLoading: isLoading)
+                AccessibleCalorieTotals(
+                    energy: energy,
+                    energyUnit: energyUnit,
+                    visibleGoalReached: visibleGoalReached,
+                    isLoading: isLoading
+                )
             } else {
                 CaloriesCardTopRow(
-                    energy: energy, energyUnit: energyUnit, burnedColor: burnedColor,
-                    consumedColor: consumedColor, graphEmptyColor: graphEmptyColor,
-                    visibleGoalReached: visibleGoalReached, isLoading: isLoading
+                    energy: energy,
+                    energyUnit: energyUnit,
+                    burnedColor: burnedColor,
+                    consumedColor: consumedColor,
+                    graphEmptyColor: graphEmptyColor,
+                    visibleGoalReached: visibleGoalReached,
+                    isLoading: isLoading
                 )
-                    .padding(.top, 2)
+                .padding(.top, 2)
             }
 
             CalorieCardBarGraph(
@@ -106,22 +115,22 @@ struct CalorieCardContent: View {
                 labelBackground: labelBackground,
                 animatesNumericValues: animateNumericValues
             )
-                .opacity(isLoading ? 0 : 1)
-                .overlay {
-                    if isLoading {
-                        VStack(spacing: scheme == .light ? 1 : 2) {
-                            RoundedRectangle(cornerRadius: 6).fill(.quaternary)
-                            RoundedRectangle(cornerRadius: 6).fill(.quaternary)
-                        }
-                        .padding(.bottom, scheme == .light ? 1 : 0)
-                        .accessibilityHidden(true)
+            .opacity(isLoading ? 0 : 1)
+            .overlay {
+                if isLoading {
+                    VStack(spacing: scheme == .light ? 1 : 2) {
+                        RoundedRectangle(cornerRadius: 6).fill(.quaternary)
+                        RoundedRectangle(cornerRadius: 6).fill(.quaternary)
                     }
+                    .padding(.bottom, scheme == .light ? 1 : 0)
+                    .accessibilityHidden(true)
                 }
-                .frame(height: sizeMapping[dynamicType, default: 44])
-                .padding(.top, 6)
-                .padding(.bottom, 2)
-                .padding(.horizontal, 13)
-                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            }
+            .frame(height: sizeMapping[dynamicType, default: 44])
+            .padding(.top, 6)
+            .padding(.bottom, 2)
+            .padding(.horizontal, 13)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         }
         .frame(maxWidth: .infinity)
         .padding(16)
@@ -157,6 +166,10 @@ struct CalorieCardBarGraph: View {
         .padding(.bottom, scheme == .light ? 1 : 0)
     }
 
+}
+
+extension CalorieCardBarGraph {
+
     /// Applies the current appearance's empty-space opacity to the graph colors.
     private var barPalette: CalorieGraphPalette {
         var palette = self.palette
@@ -165,8 +178,6 @@ struct CalorieCardBarGraph: View {
     }
 
 }
-
-#Preview { PreviewPager }
 
 /// Full calorie totals for accessible text sizes.
 private struct AccessibleCalorieTotals: View {
@@ -242,7 +253,12 @@ private struct AccessibleCalorieValue: View {
     /// Whether the amount is still loading.
     let isLoading: Bool
 
-    init(_ label: LocalizedStringKey, value: Int, energyUnit: String, isLoading: Bool) {
+    init(
+        _ label: LocalizedStringKey,
+        value: Int,
+        energyUnit: String,
+        isLoading: Bool
+    ) {
         self.label = label; self.value = value
         self.energyUnit = energyUnit; self.isLoading = isLoading
     }
@@ -260,3 +276,5 @@ private struct AccessibleCalorieValue: View {
     }
 
 }
+
+#Preview { PreviewPager }

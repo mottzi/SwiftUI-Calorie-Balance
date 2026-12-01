@@ -4,6 +4,7 @@ import SwiftUI
 struct EnergySettingsView: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicType
+
     @EnvironmentObject private var AppSettings: Settings
 
     @State private var healthDataMode = HealthDataMode.shared
@@ -34,7 +35,7 @@ struct EnergySettingsView: View {
                         firstIcon: "arrowshape.down.fill",
                         secondIcon: "arrowshape.up.fill"
                     )
-                        .sensoryFeedback(.selection, trigger: AppSettings.weightGoal)
+                    .sensoryFeedback(.selection, trigger: AppSettings.weightGoal)
 
 
                     Text(AppSettings.weightGoal == .lose ? "Lose Weight" : "Gain Weight")
@@ -86,11 +87,11 @@ struct EnergySettingsView: View {
                             ? "Sample Data"
                             : AppSettings.dataSource == .apple ? "Apple Health" : "Custom Data"
                     )
-                        .font(.subheadline)
-                        .fontWeight(.semibold)
-                        .animation(.linear, value: AppSettings.dataSource)
-                        .fontDesign(.rounded)
-                        .foregroundStyle(Color("TextColor"))
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+                    .animation(.linear, value: AppSettings.dataSource)
+                    .fontDesign(.rounded)
+                    .foregroundStyle(Color("TextColor"))
 
                 }
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
@@ -112,18 +113,20 @@ struct EnergySettingsView: View {
             .padding(.horizontal, 40)
             .padding(.top, 18)
         }
-        .task(id: EstimateKey(
-            source: AppSettings.dataSource.rawValue,
-            unit: AppSettings.energyUnit.rawValue,
-            revision: HealthRepository.shared.revision
-        )) {
+        .task(
+            id: EstimateKey(
+                source: AppSettings.dataSource.rawValue,
+                unit: AppSettings.energyUnit.rawValue,
+                revision: HealthRepository.shared.revision
+            )
+        ) {
             await AppSettings.updateShow()
         }
     }
 
 }
 
-/// Two accessible buttons styled like the original Settings control.
+/// Two choices with accessibility feedback for the selected option.
 private struct SettingsIconPicker<Selection: Hashable>: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -165,12 +168,11 @@ private struct SettingsIconPicker<Selection: Hashable>: View {
         .accessibilityElement(children: .contain)
     }
 
-    private func segment(
-        _ value: Selection,
-        label: LocalizedStringKey,
-        icon: String,
-        selectedColor: Color
-    ) -> some View {
+}
+
+extension SettingsIconPicker {
+
+    private func segment(_ value: Selection, label: LocalizedStringKey, icon: String, selectedColor: Color) -> some View {
         let isSelected = selection == value
 
         return Button {
@@ -194,6 +196,7 @@ private struct SettingsIconPicker<Selection: Hashable>: View {
 private struct BurnedEnergyCard: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicType
+
     @EnvironmentObject private var settings: Settings
 
     let focusedField: FocusState<Field?>.Binding
@@ -236,11 +239,11 @@ private struct BurnedEnergyCard: View {
                             : (settings.showActive + settings.showResting))
                         """
                     )
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                        .offset(x: 3)
-                        .font(.subheadline)
-                        .foregroundStyle(Color("TextColor"))
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .offset(x: 3)
+                    .font(.subheadline)
+                    .foregroundStyle(Color("TextColor"))
 
                     EnergyUnitLabel()
                 }
@@ -257,6 +260,7 @@ private struct BurnedEnergyCard: View {
 private struct EatingGoalCard: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicType
+
     @EnvironmentObject private var settings: Settings
 
     let focusedField: FocusState<Field?>.Binding

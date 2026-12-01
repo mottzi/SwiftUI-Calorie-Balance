@@ -5,13 +5,17 @@ import SQLiteData
 struct ProgressDetails: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicType
+
     @EnvironmentObject private var settings: Settings
+
     @ScaledMetric(relativeTo: .body) private var summaryHeight: CGFloat = 380
     @ScaledMetric(relativeTo: .body) private var omittedSectionHeight: CGFloat = 66
     @ScaledMetric(relativeTo: .body) private var omittedRowHeight: CGFloat = 56
+
     @State private var saveFailed = false
     @State private var showsPicker = false
     @State private var summaryWhilePicking: ProgressSummary?
+
     @FetchAll private var records: [StoredDayChoice]
 
     let history: ProgressHistory
@@ -84,6 +88,10 @@ struct ProgressDetails: View {
         }
     }
 
+}
+
+extension ProgressDetails {
+
     private func detent(omittedCount: Int) -> PresentationDetent {
         if dynamicType.isAccessibilitySize || omittedCount > 6 { return .large }
         guard omittedCount > 0 else { return .height(summaryHeight) }
@@ -94,7 +102,9 @@ struct ProgressDetails: View {
         VStack(alignment: .leading, spacing: 12) {
             if let average = summary.averageDeficit {
                 let balance = average.rounded()
-                let direction: LocalizedStringResource = balance > 0 ? "Daily deficit" : balance < 0 ? "Daily surplus" : "Daily balance"
+                let direction: LocalizedStringResource = balance > 0 ? "Daily deficit"
+                    : balance < 0 ? "Daily surplus"
+                    : "Daily balance"
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(abs(balance), format: .number.precision(.fractionLength(0))) \(Text(settings.energyUnit.rawValue).font(.title3).foregroundStyle(.secondary))")
                         .font(.largeTitle.weight(.semibold))

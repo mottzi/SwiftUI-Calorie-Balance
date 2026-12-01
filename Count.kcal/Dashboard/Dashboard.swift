@@ -24,16 +24,17 @@ struct Dashboard: View {
         }
     }
 
+}
+
+extension Dashboard {
+
     private var cards: some View {
         VStack(spacing: 20) {
             ForEach(settings.dailyCards.filter { $0 != .steps || settings.showDashboardSteps }) { card in
                 switch card {
-                case .calories:
-                    DashboardCalories(todayPageMode: $todayPageMode)
-                case .nutrients:
-                    MacroCard(goals: nutrientGoals)
-                case .steps:
-                    DashboardSteps()
+                    case .calories: DashboardCalories(todayPageMode: $todayPageMode)
+                    case .nutrients: MacroCard(goals: nutrientGoals)
+                    case .steps: DashboardSteps()
                 }
             }
         }
