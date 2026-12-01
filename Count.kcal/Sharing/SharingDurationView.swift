@@ -11,15 +11,20 @@ struct SharingDurationView: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let days = max(0, calendar.dateComponents(
-                [.day], from: calendar.startOfDay(for: startedAt),
+                [.day],
+                from: calendar.startOfDay(for: startedAt),
                 to: calendar.startOfDay(for: context.date)
             ).day ?? 0)
             if days == 0 {
-                Text("You started sharing with \(peerName) today.",
-                     comment: "Sharing duration on the day both people accepted sharing. The argument is the other person's name.")
+                Text(
+                    "You started sharing with \(peerName) today.",
+                    comment: "Sharing duration on the day both people accepted sharing. The argument is the other person's name."
+                )
             } else {
-                Text("You've been sharing with \(peerName) for \(days) days.",
-                     comment: "Uninterrupted sharing duration. First argument is the other person's name; second is the number of local calendar days since acceptance.")
+                Text(
+                    "You've been sharing with \(peerName) for \(days) days.",
+                    comment: "Uninterrupted sharing duration. First argument is the other person's name; second is the number of local calendar days since acceptance."
+                )
             }
         }
     }

@@ -21,8 +21,6 @@ struct WatchSharingSnapshot: Codable, Equatable, Sendable {
         var lastSharedAt: Date?
         var isRemovingAccess = false
 
-        var canPause: Bool { !scopes.isEmpty }
-
         /// A disconnected watch must expire dates without waiting for another phone update.
         func current(at date: Date) -> Self {
             var result = self
@@ -43,6 +41,9 @@ struct WatchSharingSnapshot: Codable, Equatable, Sendable {
             return result
         }
 
+        var canPause: Bool { !scopes.isEmpty }
+
+        /// The Today card takes priority if that scope is shared, even if the card is missing.
         var summary: CalorieCardSnapshot? {
             scopes.contains(.today) ? today : history.first
         }
@@ -57,6 +58,7 @@ struct WatchSharingPauseRequest: Codable, Equatable, Sendable, Identifiable {
     let revision: Int
 }
 
+/// The iPhone's response to a watch pause request.
 struct WatchSharingPauseReply: Codable, Equatable, Sendable {
     let requestID: UUID
     let result: Result

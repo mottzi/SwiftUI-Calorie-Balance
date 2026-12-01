@@ -20,24 +20,28 @@ extension WatchSharingSnapshot {
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = timeZone.flatMap(TimeZone.init(identifier:)) ?? .current
             return Person(
-                id: person.id, name: person.name, revision: connection.revision,
-                scopes: connection.scopes, isReady: connection.scopes.allSatisfy(connection.isReady),
+                id: person.id,
+                name: person.name,
+                revision: connection.revision,
+                scopes: connection.scopes,
+                isReady: connection.scopes.allSatisfy(connection.isReady),
                 nameColor: coordinator.senderNameColor(connectionID: person.id)
                     ?? today?.appearance.resolvedNameColor ?? history.first?.appearance.resolvedNameColor,
-                today: today, history: history,
+                today: today,
+                history: history,
                 streak: coordinator.streak(connectionID: person.id),
                 streakExpiresAt: calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: .now)),
-                senderTimeZone: timeZone, lastSharedAt: metadata?.capturedAt,
+                senderTimeZone: timeZone,
+                lastSharedAt: metadata?.capturedAt,
                 isRemovingAccess: coordinator.pendingRevocations.contains { $0.connectionID == person.id }
             )
         }
     }
 }
 
-/// Pauses use the iPhone's existing durable consent queue, including after background delivery.
 @MainActor
+/// iPhone queue for pause requests from the watch.
 final class WatchSharingPhone {
-    static let shared = WatchSharingPhone()
     private let defaults: UserDefaults
     private var requests: [WatchSharingPauseRequest]
 
@@ -78,7 +82,11 @@ final class WatchSharingPhone {
         save()
     }
 
-    /// Account and revision checks make duplicate foreground/background delivery harmless.
+}
+
+extension WatchSharingPhone {
+
+    /// Saves an applicable watch pause in the iPhone's consent queue.
     static func apply(_ request: WatchSharingPauseRequest, runtime: SharingRuntime) -> WatchSharingPauseReply.Result {
         guard runtime.coordinator?.identity?.id == request.accountID,
               let person = runtime.people.first(where: { $0.id == request.connectionID }) else { return .changed }
@@ -90,6 +98,16 @@ final class WatchSharingPhone {
         } ? .saved : .failed
     }
 
+    static let shared = WatchSharingPhone()
+
+}
+
+extension WatchSharingPhone {
+
+    private func save() {
+        defaults.set(try? PropertyListEncoder().encode(requests), forKey: "sharing.watchPauses")
+    }
+
     private func reply(to request: WatchSharingPauseRequest, result: WatchSharingPauseReply.Result) {
         guard WCSession.default.activationState == .activated,
               let data = try? PropertyListEncoder().encode(WatchSharingPauseReply(requestID: request.id, result: result))
@@ -99,9 +117,6 @@ final class WatchSharingPhone {
         if WCSession.default.isReachable { WCSession.default.sendMessage(message, replyHandler: nil, errorHandler: nil) }
     }
 
-    private func save() {
-        defaults.set(try? PropertyListEncoder().encode(requests), forKey: "sharing.watchPauses")
-    }
 }
 
 /// Observe consent and cached cards even when the iPhone Sharing screen is not open.

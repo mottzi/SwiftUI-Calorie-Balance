@@ -13,8 +13,13 @@ extension CalorieCardSnapshot {
     func dayTitle(now: Date = .now, locale: Locale = .current) -> LocalizedStringResource {
 
         let calendar = senderCalendar
-        let format = Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale,
-                                      calendar: calendar, timeZone: calendar.timeZone)
+        let format = Date.FormatStyle(
+            date: .abbreviated,
+            time: .omitted,
+            locale: locale,
+            calendar: calendar,
+            timeZone: calendar.timeZone
+        )
         let date = dayStart.formatted(format)
         if calendar.isDate(dayStart, inSameDayAs: now) {
             return LocalizedStringResource("Today", locale: locale)

@@ -37,11 +37,19 @@ struct SharingInvitationView: View {
         .onDisappear { runtime.clearInvitation() }
     }
 
+}
+
+extension SharingInvitationView {
+
     private var invitation: some View {
         NavigationStack {
             SharingCompactSheetBody {
                 if let coordinator = runtime.coordinator {
-                    SharingSentInvitationsView(runtime: runtime, coordinator: coordinator, nativeInvitation: $nativeInvitation)
+                    SharingSentInvitationsView(
+                        runtime: runtime,
+                        coordinator: coordinator,
+                        nativeInvitation: $nativeInvitation
+                    )
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Share with each other")
@@ -71,13 +79,17 @@ struct SharingInvitationView: View {
                         } else if goals && !today && !history {
                             Text("Only your full streak is shared.")
                         } else if goals {
-                            Text("Include goal results for shared days and your full streak. Your numeric goal target stays private.")
+                            Text(
+                                "Include goal results for shared days and your full streak. Your numeric goal target stays private."
+                            )
                         } else if today && history {
                             Text("You’ll both share today’s card and cards for the previous six completed days.")
                         } else if today {
                             Text("You’ll both share today’s calorie card, including a midnight estimate when available.")
                         } else {
-                            Text("You’ll both share cards for the six completed days before today, including days before you connected.")
+                            Text(
+                                "You’ll both share cards for the six completed days before today, including days before you connected."
+                            )
                         }
                     }
                     .font(.footnote)
@@ -114,13 +126,16 @@ struct SharingInvitationView: View {
                 }
             }
             .sheet(isPresented: $showsDisclosure) { SharingDisclosureView() }
-            .sheet(item: $nativeInvitation, onDismiss: {
-                if handoffCompleted, handoffError == nil { dismiss() }
-                Task {
-                    await runtime.finishInvitation(error: handoffError)
-                    invitationErrorMessage = runtime.actionError
+            .sheet(
+                item: $nativeInvitation,
+                onDismiss: {
+                    if handoffCompleted, handoffError == nil { dismiss() }
+                    Task {
+                        await runtime.finishInvitation(error: handoffError)
+                        invitationErrorMessage = runtime.actionError
+                    }
                 }
-            }) { invitation in
+            ) { invitation in
                 SharingNativeInvitationSheet(invitation: invitation) { completed, error in
                     handoffCompleted = completed
                     handoffError = error
@@ -156,9 +171,6 @@ struct SharingNativeInvitationSheet: UIViewControllerRepresentable {
     let invitation: SharingCloudInvitation
     let completion: (Bool, Error?) -> Void
 
-    /// Retains the CloudKit provider and the native activity completion for this presentation.
-    func makeCoordinator() -> Coordinator { Coordinator(invitation: invitation, completion: completion) }
-
     /// Opens invitation delivery directly instead of the existing-share people manager.
     func makeUIViewController(context: Context) -> UIActivityViewController {
 
@@ -172,6 +184,9 @@ struct SharingNativeInvitationSheet: UIViewControllerRepresentable {
         }
         return controller
     }
+
+    /// Retains the CloudKit provider and the native activity completion for this presentation.
+    func makeCoordinator() -> Coordinator { Coordinator(invitation: invitation, completion: completion) }
 
     /// Preserves the selected activity and preparation task during SwiftUI updates.
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) { }
@@ -275,9 +290,13 @@ struct SharingDisclosureText: View {
         Section {
             DisclosureGroup(isExpanded: $showsSharedInformation) {
                 details {
-                    Text("You both share daily calorie cards with burned and eaten energy, active and resting calories, and balance.")
+                    Text(
+                        "You both share daily calorie cards with burned and eaten energy, active and resting calories, and balance."
+                    )
                     Text("Today can include a midnight estimate. Each card keeps its sender's units and colors.")
-                    Text("Goal status & streak is optional. It shares goal results for the calorie days you share and the full consecutive completed-day count. The count can extend beyond six days. Your numeric goal target stays private.")
+                    Text(
+                        "Goal status & streak is optional. It shares goal results for the calorie days you share and the full consecutive completed-day count. The count can extend beyond six days. Your numeric goal target stays private."
+                    )
                 }
             } label: {
                 Label("Shared information", systemImage: "rectangle.stack")
@@ -286,7 +305,9 @@ struct SharingDisclosureText: View {
         Section {
             DisclosureGroup {
                 details {
-                    Text("Cards follow the sender's calendar days. Previous 6 Days covers the six completed days before today, including days before you connected.")
+                    Text(
+                        "Cards follow the sender's calendar days. Previous 6 Days covers the six completed days before today, including days before you connected."
+                    )
                     Text("Cards update when Count.kcal receives new data. Updates may be delayed.")
                 }
             } label: {
@@ -296,8 +317,12 @@ struct SharingDisclosureText: View {
         Section {
             DisclosureGroup {
                 details {
-                    Text("Either person can reduce or stop sharing for both of you. Adding days or resuming requires the other person's agreement.")
-                    Text("Reductions take effect on this iPhone when saved. Removing iCloud access may take longer, and older cloud copies can remain accessible until the sender's iPhone removes them.")
+                    Text(
+                        "Either person can reduce or stop sharing for both of you. Adding days or resuming requires the other person's agreement."
+                    )
+                    Text(
+                        "Reductions take effect on this iPhone when saved. Removing iCloud access may take longer, and older cloud copies can remain accessible until the sender's iPhone removes them."
+                    )
                     Text("Downloaded copies and screenshots cannot be erased.")
                 }
             } label: {
@@ -307,7 +332,9 @@ struct SharingDisclosureText: View {
         Section {
             DisclosureGroup {
                 details {
-                    Text("Choose how to send, then select one person. Sharing starts after they accept. The invitation expires in 7 days.")
+                    Text(
+                        "Choose how to send, then select one person. Sharing starts after they accept. The invitation expires in 7 days."
+                    )
                 }
             } label: {
                 Label("Invitations", systemImage: "envelope")
@@ -316,7 +343,9 @@ struct SharingDisclosureText: View {
         Section {
             DisclosureGroup {
                 details {
-                    Text("Cards are shared privately through iCloud with the person you connected with. End-to-end protection depends on iCloud settings and sharing conditions.")
+                    Text(
+                        "Cards are shared privately through iCloud with the person you connected with. End-to-end protection depends on iCloud settings and sharing conditions."
+                    )
                 }
             } label: {
                 Label("Privacy", systemImage: "hand.raised")
@@ -324,6 +353,10 @@ struct SharingDisclosureText: View {
         }
         .tint(.primary)
     }
+
+}
+
+extension SharingDisclosureText {
 
     private func details<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12, content: content)
@@ -379,7 +412,9 @@ struct SharingRequestConsentView: View {
                                 scopeRow("Previous 6 Days", alreadyShared: connection.scopes.contains(.history))
                             }
                             if proposal.scopes.contains(.goals) {
-                                if !proposal.scopes.intersection([.today, .history]).isEmpty { Divider().padding(.leading, 16) }
+                                if !proposal.scopes.intersection([.today, .history]).isEmpty {
+                                    Divider().padding(.leading, 16)
+                                }
                                 scopeRow("Goal status & streak", alreadyShared: connection.scopes.contains(.goals))
                             }
                         }
@@ -389,7 +424,9 @@ struct SharingRequestConsentView: View {
                             Text("Only your full streak is shared.")
                                 .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
                         } else if proposal.scopes.contains(.goals) {
-                            Text("Include goal results for shared days and your full streak. Your numeric goal target stays private.")
+                            Text(
+                                "Include goal results for shared days and your full streak. Your numeric goal target stays private."
+                            )
                                 .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
                         }
                         if connection.scopes.isEmpty, !connection.isInitialRequest {
@@ -407,7 +444,10 @@ struct SharingRequestConsentView: View {
                         Text(error).foregroundStyle(.secondary)
                     }
                 } else {
-                    ContentUnavailableView("This request is no longer available", systemImage: "person.crop.circle.badge.clock")
+                    ContentUnavailableView(
+                        "This request is no longer available",
+                        systemImage: "person.crop.circle.badge.clock"
+                    )
                 }
             } actions: {
                 if displayedConnection?.proposal != nil {
@@ -445,6 +485,10 @@ struct SharingRequestConsentView: View {
         }
         .onAppear { runtime.clearError() }
     }
+
+}
+
+extension SharingRequestConsentView {
 
     private var connection: SharingConnection? {
         coordinator.connections.first { $0.id == connectionID }

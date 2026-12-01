@@ -3,10 +3,10 @@ import SwiftUI
 /// Sender-calorie card using the local layout and no recipient calorie preferences.
 struct SharedCalorieCard: View {
 
-    var hidesGoalStatus = false
-
     /// Appearance used to resolve the sender's portable colors.
     @Environment(\.colorScheme) private var scheme
+
+    var hidesGoalStatus = false
 
     /// Immutable values and appearance supplied by the sender.
     let snapshot: CalorieCardSnapshot
@@ -45,10 +45,10 @@ struct SharedCalorieCard: View {
 /// Today's received card uses the dashboard's recessed mode-switching button.
 struct SharedTodayCalorieCard: View {
 
-    var hidesGoalStatus = false
-
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var hidesGoalStatus = false
 
     @Binding var mode: GraphMode
 
@@ -76,23 +76,23 @@ struct SharedTodayCalorieCard: View {
         .accessibilityInputLabels(["Calories", "Calorie balance"])
     }
 
+}
+
+extension SharedTodayCalorieCard {
+
     private var accessibilityValue: Text {
         let values = mode == .midnight ? snapshot.midnight ?? snapshot.now : snapshot.now
         let modeTitle: LocalizedStringKey = mode == .now ? "Now" : "Midnight"
         let balanceTitle: LocalizedStringKey = values.balance == 0 ? "Balance" : values.balance > 0 ? "Deficit" : "Surplus"
-        return Text("\(Text(modeTitle)). \(Text(balanceTitle)) \(abs(values.balance)) \(snapshot.energyUnit.rawValue). Burned \(values.burned) \(snapshot.energyUnit.rawValue). Eaten \(values.consumed) \(snapshot.energyUnit.rawValue).")
+        return Text(
+            "\(Text(modeTitle)). \(Text(balanceTitle)) \(abs(values.balance)) \(snapshot.energyUnit.rawValue). Burned \(values.burned) \(snapshot.energyUnit.rawValue). Eaten \(values.consumed) \(snapshot.energyUnit.rawValue)."
+        )
     }
 
 }
 
 /// Sender-local dates and streak membership, limited to the permitted seven-day view.
 struct SharedCalorieWeek {
-    struct Day: Identifiable {
-        let id: Date
-        let snapshot: CalorieCardSnapshot?
-        var isInCurrentStreak = false
-    }
-
     let calendar: Calendar
     let today: Date
     let days: [Day]
@@ -120,6 +120,12 @@ struct SharedCalorieWeek {
         }
         self.days = days
     }
+
+    struct Day: Identifiable {
+        let id: Date
+        let snapshot: CalorieCardSnapshot?
+        var isInCurrentStreak = false
+    }
 }
 
 /// The dashboard chart drawing with sender values and no day-selection action.
@@ -136,9 +142,12 @@ struct SharedWeekBalanceChart: View {
                 let energy = values?.energy ?? EnergyBalance(active: 0, resting: 0, restingRemaining: 0, consumed: 0)
                 let snapshot = day.snapshot
                 return .init(
-                    id: day.id, energy: energy,
+                    id: day.id,
+                    energy: energy,
                     color: WeekBalanceChartContent.VBarBalanceGraph.barColor(
-                        energy: energy, isToday: isToday, goalReached: values?.visibleGoalReached == true,
+                        energy: energy,
+                        isToday: isToday,
+                        goalReached: values?.visibleGoalReached == true,
                         isExcluded: snapshot?.isExcluded == true,
                         burned: snapshot?.appearance.burned.color(in: scheme) ?? .secondary,
                         consumed: snapshot?.appearance.consumed.color(in: scheme) ?? .secondary

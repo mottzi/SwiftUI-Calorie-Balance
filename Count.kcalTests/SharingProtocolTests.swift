@@ -7,6 +7,7 @@ import Testing
 struct SharingProtocolTests {
 
     @Test(arguments: [SharingScope.history, .goals])
+    /// Checks that updates to history or goals preserve the timestamp of the displayed Today card.
     func summaryTimestampIgnoresNewerUpdatesToOtherScopes(_ scope: SharingScope) async throws {
         let pair = try SharingTestPair()
         let id = try await pair.connect(scopes: [.today, .history, .goals])
@@ -16,7 +17,8 @@ struct SharingProtocolTests {
         pair.time.now += 120
         let update = SharingFixtures.snapshot(
             day: scope == .history ? pair.time.now.addingTimeInterval(-86400) : pair.time.now,
-            capturedAt: pair.time.now, includeProjection: scope != .history
+            capturedAt: pair.time.now,
+            includeProjection: scope != .history
         )
         if scope == .goals {
             try await pair.alice.publish(snapshots: [], streakSnapshot: update)
@@ -33,16 +35,23 @@ struct SharingProtocolTests {
     }
 
     @Test
+    /// Checks that a late upload for an older day preserves the newer displayed day’s timestamp.
     func historySummaryTimestampBelongsToTheNewestDisplayedDay() async throws {
         let pair = try SharingTestPair()
         let id = try await pair.connect(scopes: [.history])
         try await pair.alice.takeOverPublisher()
-        let yesterday = SharingFixtures.snapshot(day: pair.time.now.addingTimeInterval(-86400),
-            capturedAt: pair.time.now, includeProjection: false)
+        let yesterday = SharingFixtures.snapshot(
+            day: pair.time.now.addingTimeInterval(-86400),
+            capturedAt: pair.time.now,
+            includeProjection: false
+        )
         try await pair.alice.publish(snapshot: yesterday)
         pair.time.now += 120
-        let olderDay = SharingFixtures.snapshot(day: pair.time.now.addingTimeInterval(-2 * 86400),
-            capturedAt: pair.time.now, includeProjection: false)
+        let olderDay = SharingFixtures.snapshot(
+            day: pair.time.now.addingTimeInterval(-2 * 86400),
+            capturedAt: pair.time.now,
+            includeProjection: false
+        )
         try await pair.alice.publish(snapshot: olderDay)
         await pair.bob.refresh()
 
@@ -51,6 +60,7 @@ struct SharingProtocolTests {
     }
 
     @Test
+    /// Checks that the last shared time survives card expiry and clears if sharing stops.
     func missingTodayKeepsLastSharedTimestampUntilSharingStops() async throws {
         let pair = try SharingTestPair()
         let id = try await pair.connect(scopes: [.today, .history])
@@ -69,6 +79,7 @@ struct SharingProtocolTests {
     }
 
     @Test(arguments: [false, true])
+    /// Checks that removing the retired streak grant preserves the calorie grants after relaunch.
     func removedStreakGrantIsRevokedWithoutLosingCalorieConsent(_ failsRevocation: Bool) async throws {
         let pair = try SharingTestPair()
         let id = try await pair.connect(scopes: [.today, .history])
@@ -76,17 +87,24 @@ struct SharingProtocolTests {
         let card = pair.snapshot()
         try await pair.alice.publish(snapshot: card)
         await pair.bob.refresh()
-        let oldGrant = SharingGrant(scope: .retiredStreak, generation: UUID(),
-                                    readyAccountIDs: [SharingFixtures.alice.id, SharingFixtures.bob.id])
+        let oldGrant = SharingGrant(
+            scope: .retiredStreak,
+            generation: UUID(),
+            readyAccountIDs: [SharingFixtures.alice.id, SharingFixtures.bob.id]
+        )
         pair.server.connections[id]?.grants.append(oldGrant)
         pair.server.connections[id]?.revision += 1
         let oldConnection = try #require(pair.server.connections[id])
         var summary = card.payload(for: .goals)
         summary.streak = .init(days: 20, color: card.appearance.burned)
-        let envelope = SharedSnapshotEnvelope(connectionID: id, senderID: SharingFixtures.alice.id,
-            scope: .retiredStreak, consentGeneration: oldGrant.generation,
+        let envelope = SharedSnapshotEnvelope(
+            connectionID: id,
+            senderID: SharingFixtures.alice.id,
+            scope: .retiredStreak,
+            consentGeneration: oldGrant.generation,
             publisherGeneration: try #require(oldConnection.publisherGenerations[SharingFixtures.alice.id]),
-            snapshot: summary)
+            snapshot: summary
+        )
         pair.server.snapshots[envelope.id] = envelope
         var saved = try pair.bobStore.load(accountID: SharingFixtures.bob.id)
         saved.connections = [oldConnection]
@@ -111,7 +129,10 @@ struct SharingProtocolTests {
         #expect(reopened.pendingRevocations.isEmpty)
         #expect(pair.server.connections[id]?.scopes == [.today, .history])
         #expect(pair.server.snapshots[envelope.id] == nil)
-        var draft = SharingPermissionDraft(connection: try #require(reopened.connections.first), accountID: SharingFixtures.bob.id)
+        var draft = SharingPermissionDraft(
+            connection: try #require(reopened.connections.first),
+            accountID: SharingFixtures.bob.id
+        )
         #expect(!draft.goals && !draft.isEdited)
         draft.goals = true
         try await reopened.changeScopes(connectionID: id, to: draft.scopes)
@@ -121,13 +142,18 @@ struct SharingProtocolTests {
     }
 
     @Test(arguments: [SharingScope.today, .history])
+    /// Checks that a pending goal upload loses permission if its calorie grant changes.
     func queuedGoalUploadCannotOutliveItsCalorieDateGrant(_ scope: SharingScope) async throws {
         let pair = try SharingTestPair()
         let id = try await pair.connect(scopes: [scope, .goals])
         try await pair.alice.takeOverPublisher()
         let day = scope == .today ? pair.time.now : pair.time.now.addingTimeInterval(-86400)
-        let card = SharingFixtures.snapshot(day: day, capturedAt: pair.time.now,
-                                           includeProjection: scope == .today, goalReached: true)
+        let card = SharingFixtures.snapshot(
+            day: day,
+            capturedAt: pair.time.now,
+            includeProjection: scope == .today,
+            goalReached: true
+        )
         try await pair.alice.publish(snapshot: card)
         let envelope = try #require(pair.server.snapshots.values.first { $0.scope == .goals })
         pair.server.pauseNextPublication = true
@@ -147,14 +173,22 @@ struct SharingProtocolTests {
     }
 
     @Test
+    /// Checks that revoking goal access removes goal results while preserving calories and the sender’s color.
     func dailyGoalsRequireNewConsentAndRevocationKeepsCaloriesAndNameColor() async throws {
         let pair = try SharingTestPair()
         let id = try await pair.connect(scopes: [.today, .history])
         try await pair.alice.takeOverPublisher()
         let accent = CalorieCardSnapshot.AdaptiveColor(
-            light: .init(red: 1, green: 0.5, blue: 0), dark: .init(red: 1, green: 0.6, blue: 0.2))
-        var card = SharingFixtures.snapshot(day: pair.time.now, capturedAt: pair.time.now,
-                                           goalReached: true, isExcluded: false, nameColor: accent)
+            light: .init(red: 1, green: 0.5, blue: 0),
+            dark: .init(red: 1, green: 0.6, blue: 0.2)
+        )
+        var card = SharingFixtures.snapshot(
+            day: pair.time.now,
+            capturedAt: pair.time.now,
+            goalReached: true,
+            isExcluded: false,
+            nameColor: accent
+        )
         card.midnight = card.midnight.map { .init(energy: $0.energy, visibleGoalReached: false) }
         card.streak = .init(days: 24, color: accent)
         try await pair.alice.publish(snapshot: card)
@@ -197,12 +231,17 @@ struct SharingProtocolTests {
     }
 
     @Test
+    /// Checks that unauthorized goal results are removed from both displayed and stored calorie cards.
     func unauthorizedCalorieGoalBitsAreRemovedFromReceivedCache() async throws {
         let pair = try SharingTestPair()
         let id = try await pair.connect(scopes: [.today])
         try await pair.alice.takeOverPublisher()
-        let card = SharingFixtures.snapshot(day: pair.time.now, capturedAt: pair.time.now,
-                                           goalReached: true, isExcluded: true)
+        let card = SharingFixtures.snapshot(
+            day: pair.time.now,
+            capturedAt: pair.time.now,
+            goalReached: true,
+            isExcluded: true
+        )
         try await pair.alice.publish(snapshot: card)
         let key = try #require(pair.server.snapshots.keys.first)
         // A calorie record cannot authorize goal results embedded by a sender.
@@ -213,12 +252,17 @@ struct SharingProtocolTests {
     }
 
     @Test
+    /// Checks that a goals-only grant provides the full streak count without dated calories or goal results.
     func goalsWithoutCalorieDatesShareOnlyTheFullCount() async throws {
         let pair = try SharingTestPair()
         let id = try await pair.connect(scopes: [.goals])
         try await pair.alice.takeOverPublisher()
-        var card = SharingFixtures.snapshot(day: pair.time.now, capturedAt: pair.time.now,
-                                           goalReached: true, isExcluded: true)
+        var card = SharingFixtures.snapshot(
+            day: pair.time.now,
+            capturedAt: pair.time.now,
+            goalReached: true,
+            isExcluded: true
+        )
         card.streak = .init(days: 50, color: card.appearance.burned)
         try await pair.alice.publish(snapshot: card)
         await pair.bob.refresh()
@@ -233,13 +277,18 @@ struct SharingProtocolTests {
     }
 
     @Test(arguments: [SharingScope.today, .history])
+    /// Checks that a replacement calorie grant cannot expose dated results from a prior grant.
     func goalDatesCannotSurviveCalorieRevocationOrAReplacementGrant(_ scope: SharingScope) async throws {
         let pair = try SharingTestPair()
         let id = try await pair.connect(scopes: [scope, .goals])
         try await pair.alice.takeOverPublisher()
         let day = scope == .today ? pair.time.now : pair.time.now.addingTimeInterval(-86400)
-        let card = SharingFixtures.snapshot(day: day, capturedAt: pair.time.now,
-                                           includeProjection: scope == .today, goalReached: true)
+        let card = SharingFixtures.snapshot(
+            day: day,
+            capturedAt: pair.time.now,
+            includeProjection: scope == .today,
+            goalReached: true
+        )
         try await pair.alice.publish(snapshot: card)
         await pair.bob.refresh()
         #expect(pair.bob.snapshots(connectionID: id, scope: scope).first?.snapshot.now.visibleGoalReached == true)
@@ -266,6 +315,7 @@ struct SharingProtocolTests {
     }
 
     @Test
+    /// Checks that a goal result applies only to the calorie capture it describes.
     func anOlderGoalResultCannotLabelANewCalorieCapture() async throws {
         let pair = try SharingTestPair()
         let id = try await pair.connect(scopes: [.today, .goals])
@@ -273,8 +323,12 @@ struct SharingProtocolTests {
         let card = SharingFixtures.snapshot(day: pair.time.now, capturedAt: pair.time.now, goalReached: true)
         try await pair.alice.publish(snapshot: card)
         let goal = try #require(pair.server.snapshots.values.first { $0.scope == .goals })
-        let newer = SharingFixtures.snapshot(day: pair.time.now, capturedAt: pair.time.now,
-                                            consumed: 2300, goalReached: false)
+        let newer = SharingFixtures.snapshot(
+            day: pair.time.now,
+            capturedAt: pair.time.now,
+            consumed: 2300,
+            goalReached: false
+        )
         try await pair.alice.publish(snapshot: newer)
         pair.server.snapshots[goal.id] = goal
         await pair.bob.refresh()
@@ -284,6 +338,7 @@ struct SharingProtocolTests {
     }
 
     @Test
+    /// Checks that pausing clears shared measurements and sender metadata while preserving the name color.
     func pausedPersonRetainsNameColorWithoutRetainingSharedValues() async throws {
         let pair = try SharingTestPair()
         let id = try await pair.connect(scopes: [.today])
@@ -294,7 +349,8 @@ struct SharingProtocolTests {
         #expect(pair.bob.senderNameColor(connectionID: id) == card.appearance.burned)
 
         let nameColor = CalorieCardSnapshot.AdaptiveColor(
-            light: .init(red: 1, green: 0.5, blue: 0), dark: .init(red: 1, green: 0.6, blue: 0.2)
+            light: .init(red: 1, green: 0.5, blue: 0),
+            dark: .init(red: 1, green: 0.6, blue: 0.2)
         )
         // Appearance can change without a newer health sample capture time.
         let updated = SharingFixtures.snapshot(day: pair.time.now, capturedAt: pair.time.now, nameColor: nameColor)
@@ -309,7 +365,9 @@ struct SharingProtocolTests {
         #expect(pair.bob.senderNameColor(connectionID: id) == nameColor)
 
         let restored = SharingCoordinator(
-            store: pair.bobStore, transport: pair.bobTransport, clock: { pair.time.now }
+            store: pair.bobStore,
+            transport: pair.bobTransport,
+            clock: { pair.time.now }
         )
         await restored.verifyAccount()
         #expect(restored.senderNameColor(connectionID: id) == nameColor)
@@ -320,6 +378,7 @@ struct SharingProtocolTests {
     }
 
     @Test
+    /// Checks that an accepted goals grant delivers the full streak in a payload without calories.
     func fullStreakRequiresItsOwnAcceptedGrantAndNeverCarriesCalories() async throws {
         let pair = try SharingTestPair()
         let id = try await pair.connect(scopes: [.today, .history])
@@ -457,10 +516,13 @@ struct SharingProtocolTests {
         let id = try await pair.connect(scopes: [.today, .history])
         try await pair.bob.takeOverPublisher()
         try await pair.bob.publish(snapshot: pair.snapshot())
-        try await pair.bob.publish(snapshot: SharingFixtures.snapshot(
-            day: Calendar.current.date(byAdding: .day, value: -1, to: pair.snapshot().dayStart)!,
-            capturedAt: pair.snapshot().capturedAt, includeProjection: false
-        ))
+        try await pair.bob.publish(
+            snapshot: SharingFixtures.snapshot(
+                day: Calendar.current.date(byAdding: .day, value: -1, to: pair.snapshot().dayStart)!,
+                capturedAt: pair.snapshot().capturedAt,
+                includeProjection: false
+            )
+        )
         await pair.alice.refresh()
         #expect(pair.alice.cachedSnapshots.count == 2)
         pair.server.beforeSnapshotFetch = {
@@ -848,14 +910,18 @@ struct SharingProtocolTests {
         #expect(pair.bob.pendingRevocations.isEmpty)
         #expect(pair.server.connections[id]?.scopes == [.today])
         #expect(
-            pair.bob.state.confirmedRevocations.contains(where: {
-                $0.generation == newGeneration && $0.direction == .outgoing
-            })
+            pair.bob.state.confirmedRevocations.contains(
+                where: {
+                    $0.generation == newGeneration && $0.direction == .outgoing
+                }
+            )
         )
         #expect(
-            pair.bob.state.confirmedRevocations.contains(where: {
-                $0.generation == newGeneration && $0.direction == .incoming
-            })
+            pair.bob.state.confirmedRevocations.contains(
+                where: {
+                    $0.generation == newGeneration && $0.direction == .incoming
+                }
+            )
         )
     }
 
@@ -1204,7 +1270,10 @@ struct SharingProtocolTests {
             guard mutation.actorID == SharingFixtures.alice.id, mutation.connection.proposal == nil,
                   mutation.connection.publisherGenerations.isEmpty,
                   mutation.connection.grants.allSatisfy({ $0.readyAccountIDs.isEmpty }) else { return false }
-            switch mutation.action { case .reduce, .remove: return true; default: return false }
+            switch mutation.action {
+                case .reduce, .remove: return true
+                default: return false
+            }
         })
         #expect(!retained.pendingRevocations.isEmpty)
         let historyOutgoingConfirmed = retained.confirmedRevocations.contains { operation in
@@ -1353,9 +1422,9 @@ struct SharingProtocolTests {
         #expect(pair.bob.connections.first?.grants.first(where: { $0.scope == .today }) == originalToday)
         #expect(pair.bob.connections.first?.scopes == [.today])
         switch answer {
-        case "decline": try await pair.bob.decline(connectionID: id, proposalID: requested.id)
-        case "cancel": try await pair.alice.cancel(connectionID: id, proposalID: requested.id)
-        default: pair.time.now = requested.expiresAt
+            case "decline": try await pair.bob.decline(connectionID: id, proposalID: requested.id)
+            case "cancel": try await pair.alice.cancel(connectionID: id, proposalID: requested.id)
+            default: pair.time.now = requested.expiresAt
         }
         await pair.alice.refresh()
         await pair.bob.refresh()
@@ -1450,12 +1519,16 @@ struct SharingProtocolTests {
         await charlie.refresh()
         #expect(pair.bob.snapshots(connectionID: bobID, scope: .today).first?.snapshot.id == previous.id)
         #expect(charlie.snapshots(connectionID: charlieID, scope: .today).first?.snapshot.id == newer.id)
-        #expect(pair.server.publicationAttempts.contains(where: {
-            $0.connectionID == bobID && $0.snapshot.id == newer.id
-        }))
-        #expect(pair.server.publicationAttempts.contains(where: {
-            $0.connectionID == charlieID && $0.snapshot.id == newer.id
-        }))
+        #expect(pair.server.publicationAttempts.contains(
+            where: {
+                $0.connectionID == bobID && $0.snapshot.id == newer.id
+            }
+        ))
+        #expect(pair.server.publicationAttempts.contains(
+            where: {
+                $0.connectionID == charlieID && $0.snapshot.id == newer.id
+            }
+        ))
     }
 
     @Test
@@ -1575,9 +1648,11 @@ struct SharingProtocolTests {
         let attempts = pair.server.cleanupAttempts.count
         await pair.alice.refresh()
         #expect(pair.server.cleanupAttempts.count == attempts)
-        #expect(pair.server.snapshots.values.contains(where: {
-            $0.connectionID == id && $0.scope == .today && $0.snapshot.id == current.id
-        }))
+        #expect(pair.server.snapshots.values.contains(
+            where: {
+                $0.connectionID == id && $0.scope == .today && $0.snapshot.id == current.id
+            }
+        ))
     }
 
     @Test

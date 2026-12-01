@@ -12,12 +12,14 @@ import SQLiteData
 /// Runtime tests for action overlap, removal, and publication coordination.
 struct SharingRuntimeTests {
 
+    /// Supplies an in-memory database for the runtime under test.
     init() throws {
         let database = try AppDatabase.makeDatabase(path: nil)
         prepareDependencies { $0.defaultDatabase = database }
     }
 
     @Test
+    /// Checks that opening the sharing screen tracks pending Today reads for a single refresh pass.
     func entryPassTracksOnlyOutstandingTodayReads() async throws {
         for scope in [SharingScope.today, .history] {
             let session = try RuntimeSession()
@@ -51,13 +53,17 @@ struct SharingRuntimeTests {
     }
 
     @Test
+    /// Checks that a queued pause removes shared values before the phone builds the watch snapshot.
     func pendingWatchPauseChangesObservedInputsBeforeSnapshotIsBuilt() async throws {
         let session = try RuntimeSession()
         defer { session.cleanUp() }
         let id = try await session.connect(scopes: [.today, .history, .goals])
         let connection = try #require(session.alice.connections.first)
-        let request = WatchSharingPauseRequest(accountID: SharingFixtures.alice.id, connectionID: id,
-                                              revision: connection.revision)
+        let request = WatchSharingPauseRequest(
+            accountID: SharingFixtures.alice.id,
+            connectionID: id,
+            revision: connection.revision
+        )
         session.defaults.set(try PropertyListEncoder().encode([request]), forKey: "sharing.watchPauses")
         let phone = WatchSharingPhone(defaults: session.defaults)
         let before = WatchSharingSource(session.alice)
@@ -80,13 +86,17 @@ struct SharingRuntimeTests {
     }
 
     @Test
+    /// Checks that the phone saves access removal locally and accepts a duplicate pause request.
     func watchPauseUsesDurableQueueBeforeCloudReturns() async throws {
         let session = try RuntimeSession()
         defer { session.cleanUp() }
         let id = try await session.connect(scopes: [.today, .history, .goals])
         let connection = try #require(session.alice.connections.first)
-        let request = WatchSharingPauseRequest(accountID: SharingFixtures.alice.id, connectionID: id,
-                                              revision: connection.revision)
+        let request = WatchSharingPauseRequest(
+            accountID: SharingFixtures.alice.id,
+            connectionID: id,
+            revision: connection.revision
+        )
         session.server.pauseNextFetch = true
         #expect(WatchSharingPhone.apply(request, runtime: session.runtime) == .saved)
         #expect(session.alice.connections.first?.scopes.isEmpty == true)
@@ -98,20 +108,25 @@ struct SharingRuntimeTests {
     }
 
     @Test
+    /// Checks that an old account or consent revision cannot pause the current connection.
     func watchPauseRejectsWrongAccountAndChangedConsent() async throws {
         let session = try RuntimeSession()
         defer { session.cleanUp() }
         let id = try await session.connect(scopes: [.today])
         let revision = try #require(session.alice.connections.first?.revision)
         let wrongAccount = WatchSharingPauseRequest(accountID: "other", connectionID: id, revision: revision)
-        let oldConsent = WatchSharingPauseRequest(accountID: SharingFixtures.alice.id, connectionID: id,
-                                                 revision: revision - 1)
+        let oldConsent = WatchSharingPauseRequest(
+            accountID: SharingFixtures.alice.id,
+            connectionID: id,
+            revision: revision - 1
+        )
         #expect(WatchSharingPhone.apply(wrongAccount, runtime: session.runtime) == .changed)
         #expect(WatchSharingPhone.apply(oldConsent, runtime: session.runtime) == .changed)
         #expect(session.alice.connections.first?.scopes == [.today])
     }
 
     @Test
+    /// Checks that the watch receives permitted content and the viewer’s goal-icon preference.
     func watchProjectionUsesOnlyPermittedCardsAndHonorsViewerPreference() async throws {
         let session = try RuntimeSession()
         defer { session.cleanUp() }
@@ -137,6 +152,7 @@ struct SharingRuntimeTests {
     }
 
     @Test
+    /// Checks that the new display name is visible and saved locally while the cloud write is pending.
     func nameSaveFinishesBeforeCloudProfileWrite() async throws {
         let gate = SharingFakeGate()
         let session = try RuntimeSession(profileNameUpdate: { _ in await gate.suspend() })
@@ -150,6 +166,7 @@ struct SharingRuntimeTests {
     }
 
     @Test
+    /// Checks that local permission decisions take effect while the server refresh is suspended.
     func localPermissionActionsFinishBeforeCloudRefresh() async throws {
         for action in ["pause", "remove", "cancel"] {
             let session = try RuntimeSession()
@@ -165,17 +182,17 @@ struct SharingRuntimeTests {
             session.server.pauseNextFetch = true
             let saved = session.runtime.applyPermissionChange(on: session.alice) {
                 switch action {
-                case "pause": try session.alice.enqueueScopeChange(connectionID: id, to: [])
-                case "remove": try session.alice.enqueueRemoval(connectionID: id)
-                default: try session.alice.enqueueCancellation(connectionID: id, proposalID: try #require(proposalID))
+                    case "pause": try session.alice.enqueueScopeChange(connectionID: id, to: [])
+                    case "remove": try session.alice.enqueueRemoval(connectionID: id)
+                    default: try session.alice.enqueueCancellation(connectionID: id, proposalID: try #require(proposalID))
                 }
             }
             await session.server.fetchGate.waitUntilSuspended()
             #expect(saved)
             switch action {
-            case "pause": #expect(session.alice.connections.first?.scopes.isEmpty == true)
-            case "remove": #expect(session.alice.connections.isEmpty)
-            default: #expect(session.alice.connections.first?.proposal == nil)
+                case "pause": #expect(session.alice.connections.first?.scopes.isEmpty == true)
+                case "remove": #expect(session.alice.connections.isEmpty)
+                default: #expect(session.alice.connections.first?.proposal == nil)
             }
             session.server.fetchGate.resume()
             await session.alice.refresh(.changed)
@@ -183,6 +200,7 @@ struct SharingRuntimeTests {
     }
 
     @Test
+    /// Checks that relaunch restores the pending profile edit and uploads the latest saved name.
     func failedProfileUpdateSurvivesRelaunchAndRetriesLatestName() async throws {
         let session = try RuntimeSession(profileNameUpdate: { _ in throw SharingError.unavailable })
         defer { session.cleanUp() }
@@ -190,9 +208,13 @@ struct SharingRuntimeTests {
         await session.runtime.syncProfileName()
         #expect(session.defaults.string(forKey: "sharing.pendingProfileName") == "Alice Updated")
         var uploaded: [String] = []
-        let restored = SharingRuntime(coordinator: session.alice, store: try SharingStore(path: session.database.path),
-                                      repository: session.repository, defaults: session.defaults,
-                                      profileNameUpdate: { uploaded.append($0) })
+        let restored = SharingRuntime(
+            coordinator: session.alice,
+            store: try SharingStore(path: session.database.path),
+            repository: session.repository,
+            defaults: session.defaults,
+            profileNameUpdate: { uploaded.append($0) }
+        )
         #expect(restored.displayName == "Alice Updated")
         #expect(restored.saveName("Latest Name"))
         await restored.syncProfileName()
@@ -201,13 +223,16 @@ struct SharingRuntimeTests {
     }
 
     @Test
+    /// Checks that a newer name is sent after the pending write for the previous name finishes.
     func newerNameWinsWhileEarlierProfileWriteIsHeld() async throws {
         let gate = SharingFakeGate()
         var uploaded: [String] = []
-        let session = try RuntimeSession(profileNameUpdate: { name in
-            uploaded.append(name)
-            if uploaded.count == 1 { await gate.suspend() }
-        })
+        let session = try RuntimeSession(
+            profileNameUpdate: { name in
+                uploaded.append(name)
+                if uploaded.count == 1 { await gate.suspend() }
+            }
+        )
         defer { session.cleanUp() }
         #expect(session.runtime.saveName("First Name"))
         await gate.waitUntilSuspended()
@@ -220,12 +245,18 @@ struct SharingRuntimeTests {
     }
 
     @Test
+    /// Checks that dismissed invitation work cannot create a connection or present a late invitation.
     func dismissedInvitationCannotCreateOrPresentALateRequest() async throws {
         let session = try RuntimeSession()
         defer { session.cleanUp() }
         await session.alice.verifyAccount()
-        let runtime = SharingRuntime(coordinator: session.alice, store: try SharingStore(),
-                                     repository: session.repository, defaults: session.defaults, isFixture: true)
+        let runtime = SharingRuntime(
+            coordinator: session.alice,
+            store: try SharingStore(),
+            repository: session.repository,
+            defaults: session.defaults,
+            isFixture: true
+        )
         session.server.pauseNextPublisherClaim = true
         let invitation = Task { await runtime.invite(scopes: [.today]) }
         await session.server.publisherGate.waitUntilSuspended()
@@ -240,6 +271,7 @@ struct SharingRuntimeTests {
     }
 
     @Test
+    /// Checks that local name and permission edits remain available during a publisher change.
     func publisherChangeDoesNotBlockNameSaveOrPermissionChanges() async throws {
         let session = try RuntimeSession()
         defer { session.cleanUp() }
@@ -261,12 +293,15 @@ struct SharingRuntimeTests {
     }
 
     @Test
+    /// Checks that a saved permission request can be withdrawn before synchronization completes.
     func permissionRequestDoesNotLockTheSheetWhileSyncIsHeld() async throws {
         let session = try RuntimeSession()
         defer { session.cleanUp() }
         let id = try await session.connect(scopes: [.today, .history])
-        var draft = SharingPermissionDraft(connection: try #require(session.alice.connections.first),
-                                           accountID: SharingFixtures.alice.id)
+        var draft = SharingPermissionDraft(
+            connection: try #require(session.alice.connections.first),
+            accountID: SharingFixtures.alice.id
+        )
         draft.goals = true
         let scopes = draft.scopes
         session.server.pauseNextFetch = true
@@ -275,8 +310,10 @@ struct SharingRuntimeTests {
         }
         #expect(saved)
         if saved {
-            draft = SharingPermissionDraft(connection: try #require(session.alice.connections.first),
-                                           accountID: SharingFixtures.alice.id)
+            draft = SharingPermissionDraft(
+                connection: try #require(session.alice.connections.first),
+                accountID: SharingFixtures.alice.id
+            )
         }
         await session.server.fetchGate.waitUntilSuspended()
         #expect(session.alice.connections.first?.proposal?.scopes == scopes)
@@ -296,6 +333,7 @@ struct SharingRuntimeTests {
     }
 
     @Test
+    /// Checks that acceptance enters the local queue before the server confirms the new scopes.
     func acceptingRequestCompletesBeforeNetworkRefresh() async throws {
         let session = try RuntimeSession()
         defer { session.cleanUp() }
@@ -322,6 +360,7 @@ struct SharingRuntimeTests {
     }
 
     @Test
+    /// Checks that relaunch delivers a pending acceptance and keeps the original publisher lease.
     func savedAcceptanceRetriesAfterRelaunchAndPreservesThePublisher() async throws {
         let session = try RuntimeSession()
         defer { session.cleanUp() }
@@ -347,6 +386,7 @@ struct SharingRuntimeTests {
     }
 
     @Test
+    /// Checks that an acceptance stays queued if a different iPhone owns the publisher lease.
     func queuedAcceptanceDoesNotReplaceAnotherPublishingIPhone() async throws {
         let session = try RuntimeSession()
         defer { session.cleanUp() }
@@ -354,8 +394,10 @@ struct SharingRuntimeTests {
         let id = try await session.bob.propose(to: SharingFixtures.alice)
         await session.alice.refresh()
         let proposal = try #require(session.alice.connections.first?.proposal)
-        let other = SharingCoordinator(store: try SharingStore(),
-                                       transport: session.server.transport(for: SharingFixtures.alice))
+        let other = SharingCoordinator(
+            store: try SharingStore(),
+            transport: session.server.transport(for: SharingFixtures.alice)
+        )
         await other.verifyAccount()
         try await other.preparePublisher()
         let lease = try #require(session.server.leases[SharingFixtures.alice.id])
@@ -368,6 +410,7 @@ struct SharingRuntimeTests {
     }
 
     @Test
+    /// Checks that adding a scope to a pending request preserves earlier selections.
     func pendingDraftPreservesRequestedScopesWhenAddingAnotherOption() async throws {
         let session = try RuntimeSession()
         defer { session.cleanUp() }
@@ -387,6 +430,7 @@ struct SharingRuntimeTests {
     }
 
     @Test
+    /// Checks that a draft distinguishes immediate reductions from changes to the accepted grant.
     func permissionDraftDetectsAcceptanceAndKeepsImmediateReductions() async throws {
         let session = try RuntimeSession()
         defer { session.cleanUp() }
@@ -401,12 +445,16 @@ struct SharingRuntimeTests {
         try await session.bob.accept(connectionID: id, proposalID: try #require(connection.proposal).id)
         await session.alice.refresh()
         #expect(!draft.matches(try #require(session.alice.connections.first)))
-        let current = SharingPermissionDraft(connection: try #require(session.alice.connections.first), accountID: SharingFixtures.alice.id)
+        let current = SharingPermissionDraft(
+            connection: try #require(session.alice.connections.first),
+            accountID: SharingFixtures.alice.id
+        )
         #expect(!current.isEdited)
         #expect(current.acceptedScopes == [.today, .history, .goals])
     }
 
     @Test
+    /// Checks that a never-accepted connection stays hidden and can be invited again after rejection.
     func neverAcceptedRequestsStayOutOfPeopleAndAllowAnotherInvitation() async throws {
         for decline in [false, true] {
             let session = try RuntimeSession()
@@ -433,6 +481,7 @@ struct SharingRuntimeTests {
     }
 
     @Test
+    /// Checks that a previously accepted person remains in the list after sharing pauses.
     func genuinelyPausedPeopleRemainVisible() async throws {
         let session = try RuntimeSession()
         defer { session.cleanUp() }
@@ -446,6 +495,7 @@ struct SharingRuntimeTests {
     }
 
     @Test
+    /// Checks that reopening an invitation selects the screen for the current connection state.
     func reopenedInvitationRoutesAcceptedPausedAndRemovedConnections() async throws {
         let session = try RuntimeSession()
         defer { session.cleanUp() }
@@ -468,6 +518,7 @@ struct SharingRuntimeTests {
     }
 
     @Test
+    /// Checks that a declined first invitation cannot reopen the request.
     func reopenedDeclinedInitialInvitationIsUnavailable() async throws {
         let session = try RuntimeSession()
         defer { session.cleanUp() }
@@ -482,6 +533,7 @@ struct SharingRuntimeTests {
     }
 
     @Test
+    /// Checks that the sender’s exclusions determine streak length regardless of the viewer’s icon setting.
     func senderStreakUsesFullHistoryAndExcludedDaysIndependentlyOfViewerIcons() async throws {
         let settings = Settings.shared
         let original = (settings.hideCalorieStatusIcons, settings.balanceGoal, settings.weightGoal,
@@ -502,14 +554,24 @@ struct SharingRuntimeTests {
         defer { session.cleanUp() }
         let id = try await session.connect(scopes: [.goals])
         try await session.alice.takeOverPublisher()
-        let full = try #require(await SharingStreakBuilder.build(repository: session.repository, settings: settings,
-                                                                choices: [], sampleData: false))
+        let full = try #require(await SharingStreakBuilder.build(
+            repository: session.repository,
+            settings: settings,
+            choices: [],
+            sampleData: false
+        ))
         #expect(full.days == 200)
         let excludedDate = Calendar.current.date(byAdding: .day, value: -3, to: Date.now)!
-        let choices = [StoredDayChoice(id: AppDatabase.recordID(for: excludedDate, sampleData: false),
-                                      choice: DayChoice.excluded.rawValue)]
-        let shortened = try #require(await SharingStreakBuilder.build(repository: session.repository, settings: settings,
-                                                                     choices: choices, sampleData: false))
+        let choices = [StoredDayChoice(
+            id: AppDatabase.recordID(for: excludedDate, sampleData: false),
+            choice: DayChoice.excluded.rawValue
+        )]
+        let shortened = try #require(await SharingStreakBuilder.build(
+            repository: session.repository,
+            settings: settings,
+            choices: choices,
+            sampleData: false
+        ))
         #expect(shortened.days == 2)
         await session.runtime.publishCurrentWindow(settings: settings)
         await session.bob.refresh()
@@ -525,6 +587,7 @@ struct SharingRuntimeTests {
     }
 
     @Test
+    /// Checks that adding sample people to the list leaves the real connection’s stored data intact.
     func fourSamplePeopleStayAlongsideRealConnectionWithoutChangingItsStore() async throws {
         let session = try RuntimeSession()
         defer { session.cleanUp() }
@@ -561,8 +624,12 @@ struct SharingRuntimeTests {
             #expect(person.coordinator.snapshots(connectionID: person.id, scope: .today).count == 1)
             #expect(person.coordinator.snapshots(connectionID: person.id, scope: .history).count == 6)
         }
-        let restored = SharingRuntime(coordinator: session.alice, store: try SharingStore(),
-                                      repository: session.repository, defaults: session.defaults)
+        let restored = SharingRuntime(
+            coordinator: session.alice,
+            store: try SharingStore(),
+            repository: session.repository,
+            defaults: session.defaults
+        )
         #expect(restored.samplePeopleEnabled)
         await restored.refreshSamplePeople()
         #expect(restored.people.count == 5)
@@ -575,6 +642,7 @@ struct SharingRuntimeTests {
     }
 
     @Test
+    /// Checks that actions on a sample person affect only the sample coordinator.
     func samplePeopleKeepActionsLocalAlongsideRealConnections() async throws {
         let session = try RuntimeSession()
         defer { session.cleanUp() }
@@ -611,6 +679,7 @@ struct SharingRuntimeTests {
     }
 
     @Test
+    /// Checks that each sample person has a repeatable week of supported cards.
     func samplePeopleHaveDistinctRepeatableSupportedHistories() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "Europe/Zurich"))
@@ -622,7 +691,11 @@ struct SharingRuntimeTests {
         for (index, history) in histories.enumerated() {
             #expect(history.count == 7)
             #expect(history.allSatisfy { $0.isSupported })
-            #expect(history == SharingSamplePeople.snapshots(profile: SampleHealthProfile.allCases[index], now: now, calendar: calendar))
+            #expect(history == SharingSamplePeople.snapshots(
+                profile: SampleHealthProfile.allCases[index],
+                now: now,
+                calendar: calendar
+            ))
             #expect(history.first?.midnight != nil)
             #expect(history.dropFirst().allSatisfy { $0.midnight == nil })
         }
@@ -705,7 +778,9 @@ struct SharingRuntimeTests {
         let peer = CKShare.Participant.oneTimeURLParticipant()
         peer.permission = .readWrite
         let recipient = try SharingCloudInvitation.recipient(
-            in: [peer], publicPermission: .none, expectedID: peer.participantID
+            in: [peer],
+            publicPermission: .none,
+            expectedID: peer.participantID
         )
         #expect(recipient?.participantID == peer.participantID)
         #expect(throws: SharingError.wrongAccount) {
@@ -718,7 +793,9 @@ struct SharingRuntimeTests {
         }
         peer.permission = .readOnly
         #expect(try SharingCloudInvitation.recipient(
-            in: [peer], publicPermission: .none, expectedID: peer.participantID
+            in: [peer],
+            publicPermission: .none,
+            expectedID: peer.participantID
         )?.participantID == peer.participantID)
         peer.permission = .none
         #expect(throws: SharingError.wrongAccount) {
@@ -765,8 +842,13 @@ struct SharingRuntimeTests {
         let session = try RuntimeSession()
         defer { session.cleanUp() }
         await session.alice.verifyAccount()
-        let runtime = SharingRuntime(coordinator: session.alice, store: try SharingStore(),
-                                     repository: session.repository, defaults: session.defaults, isFixture: true)
+        let runtime = SharingRuntime(
+            coordinator: session.alice,
+            store: try SharingStore(),
+            repository: session.repository,
+            defaults: session.defaults,
+            isFixture: true
+        )
         #expect(!(await runtime.invite(scopes: [])))
         #expect(session.server.leases.isEmpty)
         #expect(await runtime.invite(scopes: [.history]))
@@ -967,13 +1049,18 @@ struct SharingRuntimeTests {
 
 /// A known long streak, independent of the app's sample mode and current calendar date.
 private struct ConsistentStreakHealthSource: HealthDataSource {
-    func dailySums(_ type: HKQuantityTypeIdentifier, from start: Date, to end: Date, unit: HKUnit) async throws -> [Date: Double] {
+    func dailySums(
+        _ type: HKQuantityTypeIdentifier,
+        from start: Date,
+        to end: Date,
+        unit: HKUnit
+    ) async throws -> [Date: Double] {
         let kcal: Double
         switch type {
-        case .activeEnergyBurned: kcal = 500
-        case .basalEnergyBurned: kcal = 1800
-        case .dietaryEnergyConsumed: kcal = 1600
-        default: return [:]
+            case .activeEnergyBurned: kcal = 500
+            case .basalEnergyBurned: kcal = 1800
+            case .dietaryEnergyConsumed: kcal = 1600
+            default: return [:]
         }
         let value = HKQuantity(unit: .kilocalorie(), doubleValue: kcal).doubleValue(for: unit)
         var day = Calendar.current.startOfDay(for: start)
@@ -1037,8 +1124,13 @@ private struct RuntimeSession {
         alice = SharingCoordinator(store: store, transport: server.transport(for: SharingFixtures.alice))
         bob = SharingCoordinator(store: try SharingStore(), transport: server.transport(for: SharingFixtures.bob))
         repository = HealthRepository(source: source)
-        runtime = SharingRuntime(coordinator: alice, store: store, repository: repository, defaults: defaults,
-                                 profileNameUpdate: profileNameUpdate)
+        runtime = SharingRuntime(
+            coordinator: alice,
+            store: store,
+            repository: repository,
+            defaults: defaults,
+            profileNameUpdate: profileNameUpdate
+        )
     }
 
     /// Proposes, accepts, and refreshes a connection between the fixture accounts.
@@ -1075,8 +1167,12 @@ private actor PolicyChangingHealthSource: HealthDataSource {
     init(change: @escaping @MainActor @Sendable () -> Void) { self.change = change }
 
     /// Applies the setting change once and returns deterministic measurements.
-    func dailySums(_ type: HKQuantityTypeIdentifier, from start: Date, to end: Date,
-                   unit: HKUnit) async throws -> [Date: Double] {
+    func dailySums(
+        _ type: HKQuantityTypeIdentifier,
+        from start: Date,
+        to end: Date,
+        unit: HKUnit
+    ) async throws -> [Date: Double] {
 
         if !changed { changed = true; await change() }
         return try await SampleHealthDataSource().dailySums(type, from: start, to: end, unit: unit)
@@ -1094,8 +1190,11 @@ private actor PolicyChangingHealthSource: HealthDataSource {
 }
 
 @Suite @MainActor
+/// Cloud record persistence, checkpoint recovery, and refresh timing tests.
 struct SharingCloudPersistenceTests {
-    @Test func recordsAndCheckpointSurviveTogether() throws {
+    @Test
+    /// Checks that reopening the cache restores the saved checkpoint and record fields together.
+    func recordsAndCheckpointSurviveTogether() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appendingPathComponent("cache.json")
@@ -1122,7 +1221,9 @@ struct SharingCloudPersistenceTests {
         #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 
-    @Test func failedPersistenceDoesNotAdvanceCheckpoint() throws {
+    @Test
+    /// Checks that a failed save preserves the in-memory checkpoint.
+    func failedPersistenceDoesNotAdvanceCheckpoint() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
         try Data().write(to: folder)
@@ -1131,7 +1232,9 @@ struct SharingCloudPersistenceTests {
         #expect(cache.checkpoint == nil)
     }
 
-    @Test func visibleRefreshAndServerBackoff() {
+    @Test
+    /// Checks the visible refresh interval and the delay imposed by a server retry.
+    func visibleRefreshAndServerBackoff() {
         var policy = SharingFreshness()
         let now = Date(timeIntervalSince1970: 1_000)
         #expect(policy.shouldRefresh(at: now))

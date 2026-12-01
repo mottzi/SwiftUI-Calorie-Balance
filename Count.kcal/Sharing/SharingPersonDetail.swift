@@ -3,23 +3,11 @@ import SwiftUI
 /// One person's sender-rendered cards and contextual sharing controls.
 struct SharingPersonDetail: View {
 
-    private enum Sheet: Identifiable {
-        case permissions(SharingConnection)
-        case request
-
-        var id: String {
-            switch self {
-            case .permissions: "permissions"
-            case .request: "request"
-            }
-        }
-    }
-
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dismiss) private var dismiss
 
     @EnvironmentObject private var settings: Settings
-    @Environment(\.dismiss) private var dismiss
 
     @State private var mode = GraphMode.now
     @State private var presentedSheet: Sheet?
@@ -130,14 +118,17 @@ struct SharingPersonDetail: View {
                 trailingToolbarItems
             }
         }
-        .sheet(item: $presentedSheet, onDismiss: {
-            if connection == nil { dismiss() }
-        }) { sheet in
+        .sheet(
+            item: $presentedSheet,
+            onDismiss: {
+                if connection == nil { dismiss() }
+            }
+        ) { sheet in
             switch sheet {
-            case .permissions(let connection):
-                SharingPermissionsView(runtime: runtime, coordinator: coordinator, connection: connection)
-            case .request:
-                SharingRequestConsentView(runtime: runtime, coordinator: coordinator, connectionID: connectionID)
+                case .permissions(let connection):
+                    SharingPermissionsView(runtime: runtime, coordinator: coordinator, connection: connection)
+                case .request:
+                    SharingRequestConsentView(runtime: runtime, coordinator: coordinator, connectionID: connectionID)
             }
         }
         .onChange(of: snapshots.first(where: { $0.scope == .today })?.snapshot.senderLocalDate) {
@@ -218,16 +209,30 @@ extension SharingPersonDetail {
 
     private func waitingGuidance(_ connection: SharingConnection) -> LocalizedStringResource {
         if connection.scopes.isEmpty { return "Cards stay hidden until both people agree to share." }
-        if !connection.scopes.isEmpty && connection.scopes.isDisjoint(with: [.today, .history]) { return "Enable Today or Previous 6 Days to share daily goal results." }
+        if !connection.scopes.isEmpty && connection.scopes.isDisjoint(with: [.today, .history]) {
+            return "Enable Today or Previous 6 Days to share daily goal results."
+        }
         if connection.grants.contains(where: { !connection.isReady($0.scope) }) {
             return "Cards appear when both iPhones finish setting up sharing."
         }
         return "Updates arrive when the other person's iPhone sends them."
     }
 
+    private enum Sheet: Identifiable {
+        case permissions(SharingConnection)
+        case request
+
+        var id: String {
+            switch self {
+                case .permissions: "permissions"
+                case .request: "request"
+            }
+        }
+    }
+
 }
 
-/// One sender day with the existing calorie card and its capture time.
+/// Sender-dated card with a mode switch if a midnight estimate is available today.
 struct SharingCardSection: View {
 
     @EnvironmentObject private var settings: Settings
@@ -249,7 +254,8 @@ struct SharingCardSection: View {
         VStack(alignment: .leading, spacing: 4) {
             CardHeader(
                 title: LocalizedStringKey(String(localized: snapshot.dayTitle(locale: locale))),
-                secondaryTitle: isToday && snapshot.midnight != nil ? String(localized: mode == .now ? "Now" : "Midnight") : nil
+                secondaryTitle: isToday && snapshot.midnight != nil
+                    ? String(localized: mode == .now ? "Now" : "Midnight") : nil
             )
             .accessibilityAddTraits(.isHeader)
             if isToday && snapshot.midnight != nil && snapshot.isSupported {
@@ -289,7 +295,9 @@ struct SharingPendingRemovalView: View {
             } else {
                 Text("Sharing was reduced or stopped on this iPhone.").font(.subheadline)
             }
-            Text("iCloud access removal is still pending. The other person may still be able to access earlier cloud copies.")
+            Text(
+                "iCloud access removal is still pending. The other person may still be able to access earlier cloud copies."
+            )
                 .font(.subheadline).foregroundStyle(.secondary)
 
         }
@@ -301,12 +309,6 @@ struct SharingPendingRemovalView: View {
 
 /// Scope drafts distinguish immediate reductions from requested additions.
 private struct SharingPermissionsView: View {
-
-    private enum Sheet: String, Identifiable {
-        case disclosure, request
-
-        var id: Self { self }
-    }
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -367,15 +369,23 @@ private struct SharingPermissionsView: View {
             return Text("Sharing pauses for both of you. Resuming requires \(peerName)'s approval.")
         }
         if originalScopes.isEmpty {
-            return Text("Ask \(peerName) to resume sharing \(Text(scopes.sharingDescription)). Sharing stays paused until the request is accepted.")
+            return Text(
+                "Ask \(peerName) to resume sharing \(Text(scopes.sharingDescription)). Sharing stays paused until the request is accepted."
+            )
         }
         if additions.isEmpty {
-            return Text("Both of you stop sharing \(Text(reductions.sharingDescription)). \(Text(scopes.sharingDescription)) stays shared. To restore removed options, \(peerName) must agree.")
+            return Text(
+                "Both of you stop sharing \(Text(reductions.sharingDescription)). \(Text(scopes.sharingDescription)) stays shared. To restore removed options, \(peerName) must agree."
+            )
         }
         if reductions.isEmpty {
-            return Text("Ask \(peerName) to add \(Text(additions.sharingDescription)). \(Text(originalScopes.sharingDescription)) stays shared until the request is accepted.")
+            return Text(
+                "Ask \(peerName) to add \(Text(additions.sharingDescription)). \(Text(originalScopes.sharingDescription)) stays shared until the request is accepted."
+            )
         }
-        return Text("Ask \(peerName) to add \(Text(additions.sharingDescription)). \(Text(reductions.sharingDescription)) stops when you send the request. New sharing starts only after the request is accepted.")
+        return Text(
+            "Ask \(peerName) to add \(Text(additions.sharingDescription)). \(Text(reductions.sharingDescription)) stops when you send the request. New sharing starts only after the request is accepted."
+        )
     }
 
     var body: some View {
@@ -391,8 +401,11 @@ private struct SharingPermissionsView: View {
                                 .frame(maxWidth: .infinity)
                         } else {
                             SharingPendingRequestSettings(
-                                runtime: runtime, coordinator: coordinator, connection: connection,
-                                proposal: proposal, peerName: peerName,
+                                runtime: runtime,
+                                coordinator: coordinator,
+                                connection: connection,
+                                proposal: proposal,
+                                peerName: peerName,
                                 onCancelled: resetDraft
                             )
                             .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
@@ -456,10 +469,10 @@ private struct SharingPermissionsView: View {
             }
             .sheet(item: $presentedSheet) { sheet in
                 switch sheet {
-                case .disclosure:
-                    SharingDisclosureView()
-                case .request:
-                    SharingRequestConsentView(runtime: runtime, coordinator: coordinator, connectionID: connectionID)
+                    case .disclosure:
+                        SharingDisclosureView()
+                    case .request:
+                        SharingRequestConsentView(runtime: runtime, coordinator: coordinator, connectionID: connectionID)
                 }
             }
         }
@@ -470,6 +483,10 @@ private struct SharingPermissionsView: View {
             if !draft.isEdited { resetDraft() }
         }
     }
+
+}
+
+extension SharingPermissionsView {
 
     private var actionButtons: some View {
         Group {
@@ -491,13 +508,17 @@ private struct SharingPermissionsView: View {
             Button("Cancel", role: .cancel) { }
             Button("Pause sharing", role: .destructive) { pause() }
         } message: {
-            Text("Sharing pauses for both of you. Resuming needs the other person's agreement. Removing iCloud access may take longer. Saved copies cannot be erased.")
+            Text(
+                "Sharing pauses for both of you. Resuming needs the other person's agreement. Removing iCloud access may take longer. Saved copies cannot be erased."
+            )
         }
         .alert("Remove \(peerName)?", isPresented: $confirmsRemoval) {
             Button("Cancel", role: .cancel) { }
             Button("Remove person", role: .destructive) { remove() }
         } message: {
-            Text("Sharing ends for both of you. Reconnecting needs a new invitation. Removing iCloud access may take longer. Saved copies cannot be erased.")
+            Text(
+                "Sharing ends for both of you. Reconnecting needs a new invitation. Removing iCloud access may take longer. Saved copies cannot be erased."
+            )
         }
     }
 
@@ -552,7 +573,9 @@ private struct SharingPermissionsView: View {
                     if draft.goals && !draft.today && !draft.history {
                         Text("Only your full streak is shared.")
                     } else if draft.goals {
-                        Text("Include goal results for shared days and your full streak. Your numeric goal target stays private.")
+                        Text(
+                            "Include goal results for shared days and your full streak. Your numeric goal target stays private."
+                        )
                     }
                     if originalScopes.isEmpty {
                         Text("Sharing is paused")
@@ -584,6 +607,12 @@ private struct SharingPermissionsView: View {
         runtime.clearError()
     }
 
+    private enum Sheet: String, Identifiable {
+        case disclosure, request
+
+        var id: Self { self }
+    }
+
 }
 
 /// A row gives both action buttons equal space and fits the wider label.
@@ -603,8 +632,11 @@ private struct SharingActionRow: Layout {
         let width = max(0, bounds.width - spacing(for: subviews)) / CGFloat(subviews.count)
         for (index, subview) in subviews.enumerated() {
             let centerX = bounds.minX + CGFloat(index) * (width + gap) + width / 2
-            subview.place(at: CGPoint(x: centerX, y: bounds.midY), anchor: .center,
-                          proposal: ProposedViewSize(width: width, height: bounds.height))
+            subview.place(
+                at: CGPoint(x: centerX, y: bounds.midY),
+                anchor: .center,
+                proposal: ProposedViewSize(width: width, height: bounds.height)
+            )
         }
     }
 
@@ -670,9 +702,12 @@ private struct SharingPendingRequestSettings: View {
                 .padding(16)
                 Divider().padding(.horizontal, 16)
                 Button(role: .destructive) {
-                    if runtime.applyPermissionChange(on: coordinator, {
-                        try coordinator.enqueueCancellation(connectionID: connection.id, proposalID: proposal.id)
-                    }) { onCancelled() }
+                    if runtime.applyPermissionChange(
+                        on: coordinator,
+                        {
+                            try coordinator.enqueueCancellation(connectionID: connection.id, proposalID: proposal.id)
+                        }
+                    ) { onCancelled() }
                 } label: {
                     Text("Cancel request")
                         .frame(maxWidth: .infinity, minHeight: 44)
@@ -702,9 +737,12 @@ private struct SharingPendingRequestSettings: View {
 extension SharingPermissionsView {
 
     private func pause() {
-        if runtime.applyPermissionChange(on: coordinator, {
-            try coordinator.enqueueScopeChange(connectionID: connectionID, to: [])
-        }) {
+        if runtime.applyPermissionChange(
+            on: coordinator,
+            {
+                try coordinator.enqueueScopeChange(connectionID: connectionID, to: [])
+            }
+        ) {
             resetDraft()
         }
     }

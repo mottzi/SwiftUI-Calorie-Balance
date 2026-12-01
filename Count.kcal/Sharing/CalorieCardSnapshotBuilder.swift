@@ -6,7 +6,10 @@ enum CalorieCardSnapshotBuilder {
     @MainActor
     /// Shows the latest policy-compatible sample for Today while new measurements load.
     static func buildForTodayDisplay(
-        from day: HealthInterface, settings: Settings, now: Date = .now, calendar: Calendar = .current
+        from day: HealthInterface,
+        settings: Settings,
+        now: Date = .now,
+        calendar: Calendar = .current
     ) -> CalorieCardSnapshot? {
         guard calendar.isDate(day.id, inSameDayAs: now), day.hasDisplayableSnapshot else { return nil }
         return build(sample: day.sample, settings: settings, calendar: calendar)
@@ -90,6 +93,10 @@ extension CalorieCardSnapshotBuilder {
     static func adaptive(_ color: Color) -> CalorieCardSnapshot.AdaptiveColor {
         .init(light: rgba(color, scheme: .light), dark: rgba(color, scheme: .dark))
     }
+
+}
+
+extension CalorieCardSnapshotBuilder {
 
     @MainActor
     /// Resolves a SwiftUI color into portable sRGB components.

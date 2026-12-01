@@ -1,8 +1,8 @@
 import Foundation
 import Observation
 
-/// One incoming refresh, including discovery and reads still owed to individual people.
 @MainActor @Observable
+/// Incoming refresh pass that tracks pending Today reads.
 final class SharingIncomingPass {
     fileprivate(set) var pendingToday: Set<UUID> = []
 
@@ -32,7 +32,6 @@ final class SharingCoordinator {
 
     /// Whether a refresh pass is active.
     private(set) var incomingPass: SharingIncomingPass?
-    var isRefreshing: Bool { incomingPass != nil }
 
     /// Identifier of this publishing device.
     let deviceID: UUID
@@ -108,11 +107,13 @@ final class SharingCoordinator {
         await task.value
     }
 
-    /// Whether this entry pass still owes the signed-in account a Today read for this person.
+    /// Whether the screen's entry pass still has a Today read pending for this person.
     func isCheckingToday(_ connection: SharingConnection, in pass: SharingIncomingPass?) -> Bool {
         guard let pass, pass === incomingPass, verifiedAccount != nil, connection.isReady(.today) else { return false }
         return pass.pendingToday.contains(connection.id)
     }
+
+    var isRefreshing: Bool { incomingPass != nil }
 
     /// Connections that have not been removed.
     var connections: [SharingConnection] { state.connections.filter { !$0.removed } }
@@ -136,42 +137,42 @@ final class SharingCoordinator {
             let status = try await transport.accountStatus()
             guard verification == verificationSequence else { return }
             switch status {
-            case .uncertain:
-                accountStatus = .uncertain
-                purgeExpiredCache()
-            case .signedOut:
-                confirmedSignOut = true
-                incomingPass?.pendingToday.removeAll()
-                accountEpoch += 1
-                identity = nil
-                state = SharingLocalState()
-                accountStatus = .signedOut
-                try store.clearOtherAccounts(keeping: nil)
-            case .available(let account):
-                if identity?.id != account.id {
+                case .uncertain:
+                    accountStatus = .uncertain
+                    purgeExpiredCache()
+                case .signedOut:
+                    confirmedSignOut = true
                     incomingPass?.pendingToday.removeAll()
                     accountEpoch += 1
-                    identity = account
+                    identity = nil
                     state = SharingLocalState()
-                    try store.clearOtherAccounts(keeping: account.id)
-                    state = try store.load(accountID: account.id)
-                    // a restored local lease does not grant publication authority
-                    state.publisherLease = nil
-                    for envelope in state.snapshots { observeSenderCalendar(envelope) }
-                } else {
-                    identity = account
-                    try store.clearOtherAccounts(keeping: account.id)
-                }
-                accountStatus = .available(account)
-                let epoch = accountEpoch
-                let publisher = publisherSequence
-                let lease = try await transport.publisherLease(account: account, deviceID: deviceID)
-                guard verification == verificationSequence, isCurrent(account, epoch: epoch) else { return }
-                guard lease == nil || (lease?.accountID == account.id && lease?.deviceID == deviceID)
-                    else { throw SharingError.wrongAccount }
-                if publisher == publisherSequence { state.publisherLease = lease }
-                _ = try retireObsoleteGrants(account: account)
-                purgeExpiredCache()
+                    accountStatus = .signedOut
+                    try store.clearOtherAccounts(keeping: nil)
+                case .available(let account):
+                    if identity?.id != account.id {
+                        incomingPass?.pendingToday.removeAll()
+                        accountEpoch += 1
+                        identity = account
+                        state = SharingLocalState()
+                        try store.clearOtherAccounts(keeping: account.id)
+                        state = try store.load(accountID: account.id)
+                        // a restored local lease does not grant publication authority
+                        state.publisherLease = nil
+                        for envelope in state.snapshots { observeSenderCalendar(envelope) }
+                    } else {
+                        identity = account
+                        try store.clearOtherAccounts(keeping: account.id)
+                    }
+                    accountStatus = .available(account)
+                    let epoch = accountEpoch
+                    let publisher = publisherSequence
+                    let lease = try await transport.publisherLease(account: account, deviceID: deviceID)
+                    guard verification == verificationSequence, isCurrent(account, epoch: epoch) else { return }
+                    guard lease == nil || (lease?.accountID == account.id && lease?.deviceID == deviceID)
+                        else { throw SharingError.wrongAccount }
+                    if publisher == publisherSequence { state.publisherLease = lease }
+                    _ = try retireObsoleteGrants(account: account)
+                    purgeExpiredCache()
             }
             lastError = nil
             refreshFailure = nil
@@ -305,27 +306,36 @@ final class SharingCoordinator {
         var firstError: Error?
         for var snapshot in snapshots {
             if let streakSnapshot { snapshot.streak = streakSnapshot.streak }
-            do { try await publish(snapshot, account: account, lease: lease, epoch: epoch,
-                                   scopes: Set(SharingScope.allCases)) }
-            catch {
+            do {
+                try await publish(
+                    snapshot,
+                    account: account,
+                    lease: lease,
+                    epoch: epoch,
+                    scopes: Set(SharingScope.allCases)
+                )
+            } catch {
                 try requirePublicationAuthority(account: account, lease: lease, epoch: epoch)
                 if Self.isAuthorityFailure(error) { throw error }
                 firstError = firstError ?? error
             }
         }
-        if let streakSnapshot, !snapshots.contains(where: {
-            SharingDateWindow.permits($0.withoutGoalInformation(), scope: .today, now: clock())
-        }) {
-            do { try await publish(streakSnapshot, account: account, lease: lease, epoch: epoch, scopes: [.goals]) }
-            catch {
+        if let streakSnapshot,
+           !snapshots.contains(
+            where: { SharingDateWindow.permits($0.withoutGoalInformation(), scope: .today, now: clock()) }
+           ) {
+            do {
+                try await publish(streakSnapshot, account: account, lease: lease, epoch: epoch, scopes: [.goals])
+            } catch {
                 try requirePublicationAuthority(account: account, lease: lease, epoch: epoch)
                 if Self.isAuthorityFailure(error) { throw error }
                 firstError = firstError ?? error
             }
         }
         try requirePublicationAuthority(account: account, lease: lease, epoch: epoch)
-        do { try await cleanupPublishedWindow() }
-        catch {
+        do {
+            try await cleanupPublishedWindow()
+        } catch {
             try requirePublicationAuthority(account: account, lease: lease, epoch: epoch)
             if Self.isAuthorityFailure(error) { throw error }
             firstError = firstError ?? error
@@ -363,11 +373,12 @@ final class SharingCoordinator {
             guard scope == .today || scope == .history else { return envelope }
             var display = envelope
             display.snapshot = envelope.snapshot.withoutGoalInformation()
-            if let goal = valid.first(where: {
-                $0.scope == .goals
-                    && $0.snapshot.senderLocalDate == envelope.snapshot.senderLocalDate
-            }) {
-                display.snapshot = display.snapshot.displayingGoalInformation(from: goal.snapshot)
+            let dailyGoal = valid.first {
+                guard $0.scope == .goals else { return false }
+                return $0.snapshot.senderLocalDate == envelope.snapshot.senderLocalDate
+            }
+            if let dailyGoal {
+                display.snapshot = display.snapshot.displayingGoalInformation(from: dailyGoal.snapshot)
             }
             return display
         }
@@ -384,13 +395,13 @@ final class SharingCoordinator {
         return snapshots(connectionID: connectionID, scope: scope).first?.snapshot
     }
 
-    /// History and goal updates must not make the displayed calorie card appear fresher.
+    /// Capture time of the displayed card, or the last shared time if Today has no card.
     func summaryUpdatedAt(connectionID: UUID) -> Date? {
         if let snapshot = summarySnapshot(connectionID: connectionID) {
             return snapshot.isSupported ? snapshot.capturedAt : nil
         }
         guard connections.first(where: { $0.id == connectionID })?.scopes.contains(.today) == true
-        else { return nil }
+            else { return nil }
         return senderMetadata(connectionID: connectionID)?.capturedAt
     }
 
@@ -455,9 +466,9 @@ final class SharingCoordinator {
         }
         state.pendingMutations.removeAll { mutation in
             switch mutation.action {
-            case .propose(let proposal): return expired.contains(proposal.id) || proposal.expiresAt <= clock()
-            case .accept(let id): return expired.contains(id)
-            default: return false
+                case .propose(let proposal): return expired.contains(proposal.id) || proposal.expiresAt <= clock()
+                case .accept(let id): return expired.contains(id)
+                default: return false
             }
         }
         // Older caches kept the name color only beside the sender's calendar.
@@ -487,26 +498,6 @@ final class SharingCoordinator {
 }
 
 extension SharingCoordinator {
-
-    /// Records a server-verified claim and rejects completions from a prior account.
-    private func claimPublisher(_ policy: SharingPublisherClaim) async throws {
-
-        guard let account = verifiedAccount else { throw SharingError.accountUnavailable }
-        let epoch = accountEpoch
-        publisherSequence += 1
-        let publisher = publisherSequence
-        let lease = try await transport.claimPublisher(account: account, deviceID: deviceID, policy: policy)
-        guard publisher == publisherSequence,
-              isCurrent(account, epoch: epoch),
-              lease.accountID == account.id,
-              lease.deviceID == deviceID
-            else { throw SharingError.wrongAccount }
-        state.publisherLease = lease
-        for index in state.connections.indices {
-            state.connections[index].publisherGenerations[account.id] = lease.generation
-        }
-        try persist()
-    }
 
     /// Refreshes the verified account's queued operations and remote state.
     private func performRefresh(_ pass: SharingIncomingPass) async {
@@ -596,7 +587,9 @@ extension SharingCoordinator {
                             removing: false
                         )
                         refreshAgain = true
-                    } catch { firstError = firstError ?? error }
+                    } catch {
+                        firstError = firstError ?? error
+                    }
                 } catch {
                     guard isCurrent(account, epoch: epoch) else { return }
                     firstError = firstError ?? error
@@ -618,43 +611,73 @@ extension SharingCoordinator {
         }
     }
 
+}
+
+extension SharingCoordinator {
+
+    /// Records a server-verified claim and rejects completions from a prior account.
+    private func claimPublisher(_ policy: SharingPublisherClaim) async throws {
+
+        guard let account = verifiedAccount else { throw SharingError.accountUnavailable }
+        let epoch = accountEpoch
+        publisherSequence += 1
+        let publisher = publisherSequence
+        let lease = try await transport.claimPublisher(account: account, deviceID: deviceID, policy: policy)
+        guard publisher == publisherSequence,
+              isCurrent(account, epoch: epoch),
+              lease.accountID == account.id,
+              lease.deviceID == deviceID
+            else { throw SharingError.wrongAccount }
+        state.publisherLease = lease
+        for index in state.connections.indices {
+            state.connections[index].publisherGenerations[account.id] = lease.generation
+        }
+        try persist()
+    }
+
     /// Publishes a snapshot to each ready grant while authority remains current.
-    private func publish(_ snapshot: CalorieCardSnapshot, account: SharingIdentity,
-                         lease: SharingPublisherLease, epoch: Int, scopes: Set<SharingScope>) async throws {
+    private func publish(
+        _ snapshot: CalorieCardSnapshot,
+        account: SharingIdentity,
+        lease: SharingPublisherLease,
+        epoch: Int,
+        scopes: Set<SharingScope>
+    ) async throws {
 
         guard snapshot.isSupported else { throw SharingError.unsupportedSchema }
         var firstError: Error?
         for connection in state.connections where !connection.removed {
-        for grant in connection.grants where scopes.contains(grant.scope) && connection.isReady(grant.scope) {
-            let calorieGrant = connection.grants.first {
-                ($0.scope == .today || $0.scope == .history) && connection.isReady($0.scope)
-                    && SharingDateWindow.permits(snapshot.withoutGoalInformation(), scope: $0.scope, now: clock())
-            }
-            var payload = snapshot.payload(for: grant.scope, calorieGrant: calorieGrant)
-            if grant.scope == .goals && calorieGrant?.scope == .history { payload.streak = nil }
-            guard SharingDateWindow.permits(
-                payload,
-                scope: grant.scope,
-                now: clock()
-            ) else { continue }
+            for grant in connection.grants where scopes.contains(grant.scope) && connection.isReady(grant.scope) {
+                let calorieGrant = connection.grants.first {
+                    guard ($0.scope == .today || $0.scope == .history), connection.isReady($0.scope)
+                    else { return false }
+                    return SharingDateWindow.permits(snapshot.withoutGoalInformation(), scope: $0.scope, now: clock())
+                }
+                var payload = snapshot.payload(for: grant.scope, calorieGrant: calorieGrant)
+                if grant.scope == .goals && calorieGrant?.scope == .history { payload.streak = nil }
+                guard SharingDateWindow.permits(
+                    payload,
+                    scope: grant.scope,
+                    now: clock()
+                ) else { continue }
                 try requirePublicationAuthority(account: account, lease: lease, epoch: epoch)
                 guard let current = state.connections.first(where: { $0.id == connection.id }),
                       current.isReady(grant.scope),
-                  current.grants.contains(
-                    where: { $0.scope == grant.scope && $0.generation == grant.generation }
-                  ) else { continue }
-            if let calorieGrant, grant.scope == .goals,
-               !current.grants.contains(where: { $0 == calorieGrant }) { continue }
-            guard current.publisherGenerations[account.id] == lease.generation
-                else { throw SharingError.publisherNotOwned }
-            let envelope = SharedSnapshotEnvelope(
-                connectionID: connection.id,
-                senderID: account.id,
-                scope: grant.scope,
-                consentGeneration: grant.generation,
-                publisherGeneration: lease.generation,
-                snapshot: payload
-            )
+                      current.grants.contains(
+                        where: { $0.scope == grant.scope && $0.generation == grant.generation }
+                      ) else { continue }
+                if let calorieGrant, grant.scope == .goals,
+                   !current.grants.contains(where: { $0 == calorieGrant }) { continue }
+                guard current.publisherGenerations[account.id] == lease.generation
+                    else { throw SharingError.publisherNotOwned }
+                let envelope = SharedSnapshotEnvelope(
+                    connectionID: connection.id,
+                    senderID: account.id,
+                    scope: grant.scope,
+                    consentGeneration: grant.generation,
+                    publisherGeneration: lease.generation,
+                    snapshot: payload
+                )
                 do {
                     try await transport.publish(envelope)
                     try requirePublicationAuthority(account: account, lease: lease, epoch: epoch)
@@ -693,7 +716,10 @@ extension SharingCoordinator {
     private static func isAuthorityFailure(_ error: Error) -> Bool {
 
         guard let error = error as? SharingError else { return false }
-        switch error { case .accountUnavailable, .wrongAccount, .publisherNotOwned: return true; default: return false }
+        switch error {
+            case .accountUnavailable, .wrongAccount, .publisherNotOwned: return true
+            default: return false
+        }
     }
 }
 
@@ -748,8 +774,12 @@ extension SharingCoordinator {
         for connection in state.connections where !connection.removed {
             guard !connection.scopes.isSubset(of: supported)
                     || connection.proposal.map({ !$0.scopes.isSubset(of: supported) }) == true else { continue }
-            try enqueueReduction(connection: connection, to: connection.scopes.intersection(supported),
-                                 account: account, removing: false)
+            try enqueueReduction(
+                connection: connection,
+                to: connection.scopes.intersection(supported),
+                account: account,
+                removing: false
+            )
             retired = true
         }
         return retired
@@ -774,8 +804,12 @@ extension SharingCoordinator {
     }
 
     /// Records scope revocations before queueing a reduced consent revision.
-    private func enqueueReduction(connection: SharingConnection, to scopes: Set<SharingScope>, account: SharingIdentity,
-                                  removing: Bool) throws {
+    private func enqueueReduction(
+        connection: SharingConnection,
+        to scopes: Set<SharingScope>,
+        account: SharingIdentity,
+        removing: Bool
+    ) throws {
 
         for grant in connection.grants where !scopes.contains(grant.scope) {
             for direction in SharingDirection.allCases {
@@ -800,7 +834,10 @@ extension SharingCoordinator {
         // replaced requests cannot be retried after a reduction
         state.pendingMutations.removeAll { mutation in
             guard mutation.connection.id == connection.id else { return false }
-            switch mutation.action { case .propose, .accept: return true; default: return false }
+            switch mutation.action {
+                case .propose, .accept: return true
+                default: return false
+            }
         }
         // the reduction targets the last server revision if its pending proposal was dropped
         var base = connection
@@ -828,7 +865,9 @@ extension SharingCoordinator {
                 state.pendingRevocations.removeAll { $0.id == operation.id }
                 state.confirmedRevocations.append(operation)
                 try persist()
-            } catch { firstError = firstError ?? error }
+            } catch {
+                firstError = firstError ?? error
+            }
         }
         for mutation in state.pendingMutations {
             // a preceding conflict or reentrant reduction may have canceled this request
@@ -866,20 +905,20 @@ extension SharingCoordinator {
                             state.connections.append(current)
                         } else {
                             switch mutation.action {
-                            case .reduce(let scopes):
-                                try enqueueReduction(
-                                    connection: current,
-                                    to: scopes.intersection(current.scopes),
-                                    account: account,
-                                    removing: false
-                                )
-                            case .remove:
-                                try enqueueReduction(connection: current, to: [], account: account, removing: true)
-                            default:
-                                if !state.pendingMutations.contains(where: { $0.connection.id == current.id }) {
-                                    state.connections.removeAll { $0.id == current.id }
-                                    state.connections.append(current)
-                                }
+                                case .reduce(let scopes):
+                                    try enqueueReduction(
+                                        connection: current,
+                                        to: scopes.intersection(current.scopes),
+                                        account: account,
+                                        removing: false
+                                    )
+                                case .remove:
+                                    try enqueueReduction(connection: current, to: [], account: account, removing: true)
+                                default:
+                                    if !state.pendingMutations.contains(where: { $0.connection.id == current.id }) {
+                                        state.connections.removeAll { $0.id == current.id }
+                                        state.connections.append(current)
+                                    }
                             }
                         }
                     } else {
@@ -888,8 +927,12 @@ extension SharingCoordinator {
                     }
                     purgeExpiredCache()
                     try persist()
-                } catch let reconciliationError { firstError = firstError ?? reconciliationError }
-            } catch { firstError = firstError ?? error }
+                } catch let reconciliationError {
+                    firstError = firstError ?? reconciliationError
+                }
+            } catch {
+                firstError = firstError ?? error
+            }
         }
         return firstError
     }

@@ -11,13 +11,18 @@ import UIKit
 struct SharingSnapshotTests {
 
     @MainActor @Test(arguments: ["en_US", "de_DE", "fr_FR", "es_ES", "zh_Hans"])
+    /// Checks that localized sharing ages change on minute boundaries during the first two minutes.
     func sharingAgeUsesCompletedMinutesWithoutSeconds(_ identifier: String) {
         let capturedAt = date("2026-11-07T12:00:00Z")
         let locale = Locale(identifier: identifier)
         let calendar = calendar("Europe/Zurich")
         func label(after seconds: Double) -> String {
-            SharingUpdateLabel.relativeTime(from: capturedAt,
-                to: capturedAt.addingTimeInterval(seconds), locale: locale, calendar: calendar)
+            SharingUpdateLabel.relativeTime(
+                from: capturedAt,
+                to: capturedAt.addingTimeInterval(seconds),
+                locale: locale,
+                calendar: calendar
+            )
         }
         #expect(label(after: 0) == label(after: 13))
         #expect(label(after: 0) == label(after: 59))
@@ -29,6 +34,7 @@ struct SharingSnapshotTests {
     }
 
     @Test
+    /// Checks that a valid streak survives transfer and unsupported counts fail validation.
     func streakSummaryRoundTripsAndRejectsInvalidCounts() throws {
         let now = date("2026-11-01T12:00:00Z")
         var snapshot = SharingFixtures.snapshot(day: now, capturedAt: now)
@@ -53,8 +59,11 @@ struct SharingSnapshotTests {
     func sharedDateTitlesUseTheSenderDay() throws {
 
         let now = date("2026-10-24T17:00:00Z")
-        let snapshot = SharingFixtures.snapshot(day: now, capturedAt: now,
-                                                timeZone: TimeZone(identifier: "Asia/Tokyo")!)
+        let snapshot = SharingFixtures.snapshot(
+            day: now,
+            capturedAt: now,
+            timeZone: TimeZone(identifier: "Asia/Tokyo")!
+        )
         let locale = Locale(identifier: "en_US")
         #expect(snapshot.senderLocalDate == "2026-10-25")
         #expect(String(localized: snapshot.dayTitle(now: now, locale: locale)) == "Today")
@@ -65,8 +74,8 @@ struct SharingSnapshotTests {
         #expect(snapshot.senderCalendar.timeZone.identifier == "Asia/Tokyo")
     }
 
-    /// Keeps older sender dates visible in each supported language.
     @Test(arguments: ["en_US", "de_DE", "es_ES", "fr_FR", "zh_Hans"])
+    /// Keeps older sender dates visible in each supported language.
     func olderSharedDatesKeepTheirLocalizedText(_ identifier: String) {
 
         let now = date("2026-10-25T12:00:00Z")
@@ -74,8 +83,13 @@ struct SharingSnapshotTests {
         let snapshot = SharingFixtures.snapshot(day: day, capturedAt: now)
         let locale = Locale(identifier: identifier)
         let calendar = snapshot.senderCalendar
-        let format = Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale,
-                                      calendar: calendar, timeZone: calendar.timeZone)
+        let format = Date.FormatStyle(
+            date: .abbreviated,
+            time: .omitted,
+            locale: locale,
+            calendar: calendar,
+            timeZone: calendar.timeZone
+        )
         let title = String(localized: snapshot.dayTitle(now: now, locale: locale))
         #expect(!title.isEmpty)
         #expect(title == snapshot.dayStart.formatted(format))
@@ -257,7 +271,11 @@ struct SharingSnapshotTests {
                         size: size
                     )
                     // no Settings or HealthInterface is injected into the shared renderer
-                    let shared = try pixels(SharedCalorieCard(hidesGoalStatus: settings.hideCalorieStatusIcons, snapshot: snapshot, mode: mode), scheme: scheme, size: size)
+                    let shared = try pixels(
+                        SharedCalorieCard(hidesGoalStatus: settings.hideCalorieStatusIcons, snapshot: snapshot, mode: mode),
+                        scheme: scheme,
+                        size: size
+                    )
                     #expect(local.count == shared.count)
                     let mismatch = zip(local, shared).filter { abs(Int($0) - Int($1)) > 3 }.count
                     #expect(Double(mismatch) / Double(max(1, local.count)) < 0.003)
@@ -267,14 +285,18 @@ struct SharingSnapshotTests {
     }
 
     @Test
+    /// Checks that the week uses the sender’s dates and stops counting at gaps or exclusions.
     func sharedWeekUsesSevenSenderDatesAndStopsStreakAtGapsOrExclusions() throws {
         let now = date("2026-10-25T22:30:00Z")
         let calendar = calendar("Asia/Tokyo")
         func card(_ offset: Int, excluded: Bool = false, goal: Bool? = true) -> CalorieCardSnapshot {
             SharingFixtures.snapshot(
                 day: calendar.date(byAdding: .day, value: offset, to: now)!,
-                capturedAt: now, timeZone: calendar.timeZone,
-                includeProjection: offset == 0, goalReached: goal, isExcluded: excluded
+                capturedAt: now,
+                timeZone: calendar.timeZone,
+                includeProjection: offset == 0,
+                goalReached: goal,
+                isExcluded: excluded
             )
         }
         let snapshots = [card(0), card(-1), card(-2), card(-3, excluded: true), card(-4), card(-6), card(-7)]
@@ -293,6 +315,7 @@ struct SharingSnapshotTests {
     }
 
     @Test
+    /// Checks display fallbacks for snapshots saved before optional appearance and streak fields existed.
     func olderSnapshotsDecodeWithoutNewPresentationFields() throws {
         let now = date("2026-10-25T10:00:00Z")
         let snapshot = SharingFixtures.snapshot(day: now, capturedAt: now)
@@ -305,7 +328,10 @@ struct SharingSnapshotTests {
         appearance.removeValue(forKey: "pageBackground")
         appearance.removeValue(forKey: "nameColor")
         object["appearance"] = appearance
-        let decoded = try JSONDecoder().decode(CalorieCardSnapshot.self, from: JSONSerialization.data(withJSONObject: object))
+        let decoded = try JSONDecoder().decode(
+            CalorieCardSnapshot.self,
+            from: JSONSerialization.data(withJSONObject: object)
+        )
         #expect(decoded.isSupported)
         #expect(decoded.appearance.labelBackground == nil)
         #expect(decoded.appearance.pageBackground == nil)
@@ -317,6 +343,7 @@ struct SharingSnapshotTests {
     }
 
     @MainActor @Test
+    /// Checks that the sender’s weight goal determines the name accent sent with the card.
     func senderNameColorUsesGoalAccentAndSurvivesTransfer() throws {
         let now = date("2026-11-06T12:00:00Z")
         let jonas = try #require(SharingSamplePeople.snapshots(profile: .lowActivity, now: now).first)
@@ -337,12 +364,15 @@ struct SharingSnapshotTests {
         #expect(received.streak == nil)
         #expect(received.appearance.resolvedNameColor == jonas.appearance.consumed)
         var invalid = received.appearance
-        invalid.nameColor = .init(light: .init(red: .nan, green: 0, blue: 0),
-                                 dark: .init(red: 0, green: 0, blue: 0))
+        invalid.nameColor = .init(
+            light: .init(red: .nan, green: 0, blue: 0),
+            dark: .init(red: 0, green: 0, blue: 0)
+        )
         #expect(!invalid.isValid)
     }
 
     @MainActor @Test
+    /// Checks that a transferred card retains its sender’s backgrounds after the recipient changes theirs.
     func senderBackgroundSurvivesTransferAndRecipientChanges() throws {
         let settings = Settings.shared
         let original = settings.appBackground
@@ -361,12 +391,15 @@ struct SharingSnapshotTests {
             #expect(received.appearance.pageBackground != CalorieCardSnapshotBuilder.adaptive(settings.AppBackground))
         }
         var invalid = CalorieCardSnapshotBuilder.appearance(settings: settings)
-        invalid.pageBackground = .init(light: .init(red: .nan, green: 0, blue: 0),
-                                       dark: .init(red: 0, green: 0, blue: 0))
+        invalid.pageBackground = .init(
+            light: .init(red: .nan, green: 0, blue: 0),
+            dark: .init(red: 0, green: 0, blue: 0)
+        )
         #expect(!invalid.isValid)
     }
 
     @MainActor @Test
+    /// Checks that changing recipient preferences preserves the rendered appearance of shared labels.
     func sharedLabelsKeepSenderAppearanceAfterRecipientPreferencesChange() throws {
         let settings = Settings.shared
         let original = (settings.showCalorieLabelBackgrounds, settings.calorieLabelBackground)
@@ -388,6 +421,7 @@ struct SharingSnapshotTests {
     }
 
     @MainActor @Test
+    /// Checks that hiding goal icons affects the rendered card while preserving goal values for sharing.
     func viewerIconsOnlyChangeRenderingAndNeverPublicationValues() throws {
         let settings = Settings.shared
         let original = settings.hideCalorieStatusIcons
@@ -401,10 +435,16 @@ struct SharingSnapshotTests {
         let hidden = try #require(CalorieCardSnapshotBuilder.build(sample: sample, settings: settings))
         #expect(visible.now == hidden.now && visible.midnight == hidden.midnight)
         #expect(hidden.now.visibleGoalReached != nil)
-        let renderedHidden = try pixels(SharedCalorieCard(hidesGoalStatus: true, snapshot: visible, mode: .now),
-                                        scheme: .dark, size: .large)
-        let noPermission = try pixels(SharedCalorieCard(snapshot: visible.withoutGoalInformation(), mode: .now),
-                                     scheme: .dark, size: .large)
+        let renderedHidden = try pixels(
+            SharedCalorieCard(hidesGoalStatus: true, snapshot: visible, mode: .now),
+            scheme: .dark,
+            size: .large
+        )
+        let noPermission = try pixels(
+            SharedCalorieCard(snapshot: visible.withoutGoalInformation(), mode: .now),
+            scheme: .dark,
+            size: .large
+        )
         let renderedVisible = try pixels(SharedCalorieCard(snapshot: visible, mode: .now), scheme: .dark, size: .large)
         #expect(renderedHidden == noPermission)
         #expect(renderedHidden != renderedVisible)
@@ -418,11 +458,12 @@ struct SharingSnapshotTests {
         #expect(try JSONDecoder().decode(CalorieCardSnapshot.self, from: encoded) == wire)
     }
 
+}
+
+extension SharingSnapshotTests {
+
     /// Builds a snapshot using the test appearance and optional sender calendar.
-    private func build(
-        _ sample: HealthData,
-        calendar: Calendar? = nil
-    ) -> CalorieCardSnapshot? {
+    private func build(_ sample: HealthData, calendar: Calendar? = nil) -> CalorieCardSnapshot? {
         CalorieCardSnapshotBuilder.build(
             sample: sample,
             policy: HealthSnapshotPolicy(),

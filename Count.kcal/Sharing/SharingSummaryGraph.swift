@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// The two calorie tracks share a curved centerline that straightens into the gap between the bars.
+/// Burned and eaten calories in rings that transition to bars.
 struct SharingSummaryGraph: View, Animatable {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     @ScaledMetric(relativeTo: .body) private var barHeight: CGFloat = 24
     @ScaledMetric(relativeTo: .body) private var goalSymbolSize: CGFloat = 10
 
@@ -13,19 +14,14 @@ struct SharingSummaryGraph: View, Animatable {
     let goalReached: Bool?
     var progress: CGFloat
 
-    fileprivate static let rings = CalorieCircleConfiguration(lineWidth: 6, ringSpacing: 2, segmentGap: 2)
-    static let visibleRingHeightRatio: CGFloat = (1 + cos(rings.openAngle.radians / 2)) / 2
-
-    var animatableData: AnimatablePair<CGFloat, EnergyGraphValues.AnimatableData> {
-        get { AnimatablePair(progress, values.animatableData) }
-        set { (progress, values.animatableData) = (newValue.first, newValue.second) }
-    }
-
     var body: some View {
         GeometryReader { geometry in
             let tracks = SharingTrackGeometry(
-                size: geometry.size, progress: progress, barHeight: barHeight,
-                barOffset: goalReached == nil ? 0 : -(goalSymbolSize + 3) / 2, scheme: scheme
+                size: geometry.size,
+                progress: progress,
+                barHeight: barHeight,
+                barOffset: goalReached == nil ? 0 : -(goalSymbolSize + 3) / 2,
+                scheme: scheme
             )
             ZStack {
                 ZStack {
@@ -51,18 +47,34 @@ struct SharingSummaryGraph: View, Animatable {
         }
     }
 
+    var animatableData: AnimatablePair<CGFloat, EnergyGraphValues.AnimatableData> {
+        get { AnimatablePair(progress, values.animatableData) }
+        set { (progress, values.animatableData) = (newValue.first, newValue.second) }
+    }
+
+}
+
+extension SharingSummaryGraph {
+
     private func track(_ side: EnergyGraphValues.Side, geometry: SharingTrackGeometry) -> some View {
         let segments = values.segments(for: side)
         let ranges = CircleRingSegments(
-            boundaries: [0] + segments.map { $0.range.upperBound }, radius: geometry.ringRadius(for: side),
-            cutout: geometry.rings.openAngle.degrees / 360, gapWidth: geometry.rings.segmentGap
+            boundaries: [0] + segments.map { $0.range.upperBound },
+            radius: geometry.ringRadius(for: side),
+            cutout: geometry.rings.openAngle.degrees / 360,
+            gapWidth: geometry.rings.segmentGap
         ).ranges
         let occupied = segments.last?.range.lowerBound ?? 0
         let occupiedShape = geometry.band(0...occupied, side: side, roundStart: true, roundEnd: true)
         return ZStack {
             ForEach(Array(zip(segments, ranges)), id: \.0.id) { segment, ringRange in
                 let range = geometry.range(from: ringRange, to: segment.range)
-                let shape = geometry.band(range, side: side, roundStart: range.lowerBound == 0, roundEnd: range.upperBound == 1)
+                let shape = geometry.band(
+                    range,
+                    side: side,
+                    roundStart: range.lowerBound == 0,
+                    roundEnd: range.upperBound == 1
+                )
                 shape.fill(palette.empty.color)
                     .opacity(palette.empty.opacity * (scheme == .light ? 1 - 0.6 * geometry.flatness : 1))
                 if segment.id != .empty {
@@ -76,6 +88,14 @@ struct SharingSummaryGraph: View, Animatable {
             }
         }
     }
+
+}
+
+extension SharingSummaryGraph {
+
+    static let visibleRingHeightRatio: CGFloat = (1 + cos(rings.openAngle.radians / 2)) / 2
+    fileprivate static let rings = CalorieCircleConfiguration(lineWidth: 6, ringSpacing: 2, segmentGap: 2)
+
 }
 
 /// Each cross section stays perpendicular to the spine so the tracks keep their separation throughout the turn.
@@ -92,7 +112,13 @@ private struct SharingTrackGeometry {
     private let gap: CGFloat
     private let thickness: CGFloat
 
-    init(size: CGSize, progress: CGFloat, barHeight: CGFloat, barOffset: CGFloat, scheme: ColorScheme) {
+    init(
+        size: CGSize,
+        progress: CGFloat,
+        barHeight: CGFloat,
+        barOffset: CGFloat,
+        scheme: ColorScheme
+    ) {
         self.size = size
         self.progress = progress
         flatness = min(1, max(0, progress))
@@ -144,6 +170,10 @@ private struct SharingTrackGeometry {
         return path
     }
 
+}
+
+extension SharingTrackGeometry {
+
     private func edge(_ path: inout Path, from start: CGFloat, to end: CGFloat, offset: CGFloat) {
         let steps = max(1, Int(ceil(abs(end - start) * (1 - flatness) * 40)))
         for step in 1...steps {
@@ -157,8 +187,10 @@ private struct SharingTrackGeometry {
         let bend = position < 0 ? leading : trailing
         let angle = position * bend.angle
         let chord = position * bend.length * Bend.sinc(angle / 2)
-        return CGPoint(x: size.width / 2 + chord * cos(angle / 2) + normalOffset * sin(angle),
-                       y: apexY + chord * sin(angle / 2) - normalOffset * cos(angle))
+        return CGPoint(
+            x: size.width / 2 + chord * cos(angle / 2) + normalOffset * sin(angle),
+            y: apexY + chord * sin(angle / 2) - normalOffset * cos(angle)
+        )
     }
 
     /// Arc length has a finite limit as the curve straightens, including during spring overshoot.

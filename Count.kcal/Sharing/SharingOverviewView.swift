@@ -3,8 +3,8 @@ import UserNotifications
 import Dependencies
 import SQLiteData
 
-private extension EnvironmentValues {
-    @Entry var sharingShowsBarGraphs = false
+extension EnvironmentValues {
+    @Entry fileprivate var sharingShowsBarGraphs = false
 }
 
 /// Your card, shared people, and incoming requests.
@@ -16,8 +16,9 @@ struct SharingOverviewView: View {
     @State private var entryPass: SharingIncomingPass?
     @State private var showsInvite = false
     @State private var mode = GraphMode.now
-    @AppStorage("sharing.showsBarGraphs") private var showsBarGraphs = false
     @State private var selectedRequest: SharingConnection?
+
+    @AppStorage("sharing.showsBarGraphs") private var showsBarGraphs = false
 
     let runtime: SharingRuntime
 
@@ -112,12 +113,17 @@ struct SharingActionAppearance: ViewModifier {
         }
     }
 
+}
+
+extension SharingActionAppearance {
+
     private func styled(_ content: Content) -> some View {
         content
             .labelStyle(SharingActionLabelStyle())
             .foregroundStyle(.primary)
             .controlSize(.regular)
     }
+
 }
 
 private struct SharingActionLabelStyle: LabelStyle {
@@ -185,8 +191,12 @@ private struct SharingPeopleSection: View {
                     NavigationLink {
                         SharingPersonDetail(runtime: runtime, coordinator: coordinator, connectionID: connection.id)
                     } label: {
-                        SharingPersonRow(connection: connection, coordinator: coordinator, mode: mode,
-                                         entryPass: coordinator === runtime.coordinator ? entryPass : nil)
+                        SharingPersonRow(
+                            connection: connection,
+                            coordinator: coordinator,
+                            mode: mode,
+                            entryPass: coordinator === runtime.coordinator ? entryPass : nil
+                        )
                     }
                     .listRowInsets(SharingSummaryRowMetrics.insets)
                 }
@@ -200,6 +210,7 @@ private struct SharingPeopleSection: View {
 private struct SharingRequestsSection: View {
 
     @Environment(\.colorScheme) private var scheme
+
     @ScaledMetric(relativeTo: .body) private var progressDiameter: CGFloat = 40
 
     @Binding var selectedRequest: SharingConnection?
@@ -249,6 +260,10 @@ private struct SharingRequestsSection: View {
         }
     }
 
+}
+
+extension SharingRequestsSection {
+
     private func nameColor(for connection: SharingConnection) -> Color? {
         let scope: SharingScope = connection.scopes.contains(.today) ? .today : .history
         let snapshot = coordinator.snapshots(connectionID: connection.id, scope: scope).first?.snapshot
@@ -262,27 +277,12 @@ private struct SharingRequestsSection: View {
 private struct SharingIncomingRequestRow: View {
 
     @Environment(\.colorScheme) private var scheme
+
     @ScaledMetric(relativeTo: .body) private var envelopeWidth: CGFloat = 50
 
     let connection: SharingConnection
     let name: String
     let nameColor: Color?
-
-    private var title: LocalizedStringResource {
-        if connection.isInitialRequest {
-            return connection.proposal?.scopes == [.goals] ? "Share streaks?" : "Share calorie cards?"
-        }
-        return connection.scopes.isEmpty ? "Resume sharing?" : connection.requestTitle
-    }
-
-    private var scopeSummary: LocalizedStringResource? {
-        guard let proposed = connection.proposal?.scopes else { return nil }
-        if connection.scopes.isEmpty {
-            return connection.isInitialRequest && proposed == [.goals] ? nil : proposed.sharingDescription
-        }
-        let additions = proposed.subtracting(connection.scopes)
-        return additions.count > 1 ? additions.sharingDescription : nil
-    }
 
     var body: some View {
         let tintBrightness = scheme == .dark && nameColor != nil
@@ -320,10 +320,31 @@ private struct SharingIncomingRequestRow: View {
     }
 }
 
+extension SharingIncomingRequestRow {
+
+    private var title: LocalizedStringResource {
+        if connection.isInitialRequest {
+            return connection.proposal?.scopes == [.goals] ? "Share streaks?" : "Share calorie cards?"
+        }
+        return connection.scopes.isEmpty ? "Resume sharing?" : connection.requestTitle
+    }
+
+    private var scopeSummary: LocalizedStringResource? {
+        guard let proposed = connection.proposal?.scopes else { return nil }
+        if connection.scopes.isEmpty {
+            return connection.isInitialRequest && proposed == [.goals] ? nil : proposed.sharingDescription
+        }
+        let additions = proposed.subtracting(connection.scopes)
+        return additions.count > 1 ? additions.sharingDescription : nil
+    }
+
+}
+
 /// Your own local calorie card, using the same summary as shared people.
 private struct SharingMeSection: View {
 
     @EnvironmentObject private var settings: Settings
+
     @State private var card = SharingOwnCard()
 
     let runtime: SharingRuntime
@@ -361,7 +382,7 @@ private final class SharingOwnCard {
 
     private(set) var day: HealthInterface
     private let streakTracker: Streak
-    var streak: CalorieCardSnapshot.StreakSummary? { SharingStreakBuilder.summary(streakTracker, settings: settings) }
+
     @ObservationIgnored private let repository: HealthRepository
     @ObservationIgnored private let settings: Settings
 
@@ -377,6 +398,8 @@ private final class SharingOwnCard {
     func snapshot(settings: Settings) -> CalorieCardSnapshot? {
         CalorieCardSnapshotBuilder.buildForTodayDisplay(from: day, settings: settings)
     }
+
+    var streak: CalorieCardSnapshot.StreakSummary? { SharingStreakBuilder.summary(streakTracker, settings: settings) }
 
     func refreshMeasurements() async {
         guard !Task.isCancelled else { return }
@@ -404,16 +427,21 @@ private final class SharingOwnCard {
 private struct SharingOwnCardLoading: ViewModifier {
 
     @Environment(\.scenePhase) private var scenePhase
+
     @EnvironmentObject private var settings: Settings
+
     @State private var calendarDay = CalendarDay()
 
     let card: SharingOwnCard
 
     func body(content: Content) -> some View {
-        let refresh = RefreshKey(active: scenePhase == .active, day: calendarDay,
-                                 policy: HealthSnapshotPolicy(settings: settings),
-                                 revision: HealthRepository.shared.revision,
-                                 hiddenGoalStatus: settings.hideCalorieStatusIcons)
+        let refresh = RefreshKey(
+            active: scenePhase == .active,
+            day: calendarDay,
+            policy: HealthSnapshotPolicy(settings: settings),
+            revision: HealthRepository.shared.revision,
+            hiddenGoalStatus: settings.hideCalorieStatusIcons
+        )
         content
             .task(id: MeasurementRefreshKey(refresh: refresh, revision: HealthRepository.shared.measurementRevision)) {
                 guard refresh.active else { return }
@@ -457,7 +485,9 @@ private struct SharingOwnCardLoading: ViewModifier {
 private struct SharingMeDetail: View {
 
     @Environment(\.scenePhase) private var scenePhase
+
     @EnvironmentObject private var settings: Settings
+
     @State private var mode = GraphMode.now
     @State private var showsNameEditor = false
     @State private var showsDisclosure = false
@@ -603,7 +633,9 @@ private struct SharingNotificationRow: View {
 struct SharingNameEditor: View {
 
     @Environment(\.dismiss) private var dismiss
+
     @FocusState private var isFocused: Bool
+
     @State private var name: String
     @State private var contentHeight: CGFloat = 180
     @State private var navigationHeight: CGFloat = 0
@@ -615,11 +647,6 @@ struct SharingNameEditor: View {
         self.runtime = runtime
         self.onSaved = onSaved
         _name = State(initialValue: runtime.displayName)
-    }
-
-    private var saveIsDisabled: Bool {
-        name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            || name.count > 80 || name == runtime.displayName
     }
 
     var body: some View {
@@ -685,6 +712,15 @@ struct SharingNameEditor: View {
         .onAppear { runtime.clearError() }
     }
 
+}
+
+extension SharingNameEditor {
+
+    private var saveIsDisabled: Bool {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || name.count > 80 || name == runtime.displayName
+    }
+
     private func save() {
         guard !saveIsDisabled else { return }
         isFocused = false
@@ -707,8 +743,11 @@ struct SharingPublisherChoice: View {
         Button("Use this iPhone", systemImage: "iphone.and.arrow.forward") { confirmsTakeover = true }
             .frame(minHeight: 44)
             .disabled(runtime.isChangingPublisher || runtime.isManagingInvitations)
-            .confirmationDialog("Use this iPhone for updates?", isPresented: $confirmsTakeover,
-                                titleVisibility: .visible) {
+            .confirmationDialog(
+                "Use this iPhone for updates?",
+                isPresented: $confirmsTakeover,
+                titleVisibility: .visible
+            ) {
                 Button("Use this iPhone") {
                     Task { await runtime.useThisPublisher(on: coordinator) }
                 }
@@ -763,6 +802,7 @@ private struct SharingCardSummary: View {
     @Environment(\.sharingShowsBarGraphs) private var showsBarGraphs
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
+
     @EnvironmentObject private var settings: Settings
 
     let name: String
@@ -831,7 +871,15 @@ private struct SharingCardSummary: View {
         )
     }
 
-    private func graph(energy: EnergyBalance?, appearance: CalorieCardSnapshot.Appearance?, goalReached: Bool?) -> some View {
+}
+
+extension SharingCardSummary {
+
+    private func graph(
+        energy: EnergyBalance?,
+        appearance: CalorieCardSnapshot.Appearance?,
+        goalReached: Bool?
+    ) -> some View {
         SharingSummaryGraph(
             values: EnergyGraphValues(energy ?? EnergyBalance(active: 0, resting: 0, consumed: 0)),
             palette: CalorieGraphPalette(
@@ -886,6 +934,7 @@ private struct SharingSummaryColumns<Graphic: View, Content: View>: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicType
     @Environment(\.layoutDirection) private var layoutDirection
+
     @ScaledMetric(relativeTo: .body) private var ringVisibleHeight: CGFloat = 49
     @ScaledMetric(relativeTo: .body) private var minimumContentHeight: CGFloat = 58
 
@@ -915,8 +964,10 @@ private struct SharingPersonLayout: Layout {
             ? ringVisibleHeight / SharingSummaryGraph.visibleRingHeightRatio + spacing : 0
         let availableWidth = proposal.width.flatMap { $0.isFinite ? max(0, $0 - ringWidth) : nil }
         let textSize = text.sizeThatFits(ProposedViewSize(width: availableWidth, height: nil))
-        return CGSize(width: textSize.width + ringWidth,
-                      height: max(textSize.height, subviews.count > 1 ? ringVisibleHeight : 0))
+        return CGSize(
+            width: textSize.width + ringWidth,
+            height: max(textSize.height, subviews.count > 1 ? ringVisibleHeight : 0)
+        )
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -927,16 +978,20 @@ private struct SharingPersonLayout: Layout {
         let isRightToLeft = layoutDirection == .rightToLeft
         if subviews.count > 1 {
             subviews[0].place(
-                at: CGPoint(x: isRightToLeft ? bounds.maxX - diameter / 2 : bounds.minX + diameter / 2,
-                            y: bounds.midY),
+                at: CGPoint(
+                    x: isRightToLeft ? bounds.maxX - diameter / 2 : bounds.minX + diameter / 2,
+                    y: bounds.midY
+                ),
                 anchor: .center,
                 proposal: ProposedViewSize(width: diameter, height: diameter)
             )
         }
         let textWidth = max(0, bounds.width - ringWidth)
         text.place(
-            at: CGPoint(x: isRightToLeft ? bounds.minX + textWidth / 2 : bounds.maxX - textWidth / 2,
-                        y: bounds.midY),
+            at: CGPoint(
+                x: isRightToLeft ? bounds.minX + textWidth / 2 : bounds.maxX - textWidth / 2,
+                y: bounds.midY
+            ),
             anchor: .center,
             proposal: ProposedViewSize(width: textWidth, height: bounds.height)
         )
@@ -956,6 +1011,10 @@ private struct SharingPersonBalance: View {
             .foregroundStyle(.secondary)
             .contentTransition(.numericText(value: Double(abs(balance))))
     }
+
+}
+
+extension SharingPersonBalance {
 
     private var label: Text {
         let amount = Text(abs(balance), format: .number)
@@ -1004,10 +1063,10 @@ extension SharingConnection {
             return isInitialRequest ? "Share calorie cards" : "Resume sharing"
         }
         switch proposal.scopes.subtracting(scopes) {
-        case [.history]: return "Add Previous 6 Days?"
-        case [.today]: return "Add Today?"
-        case [.goals]: return "Share goal status & streak?"
-        default: return "Add sharing options?"
+            case [.history]: return "Add Previous 6 Days?"
+            case [.today]: return "Add Today?"
+            case [.goals]: return "Share goal status & streak?"
+            default: return "Add sharing options?"
         }
     }
 
@@ -1025,6 +1084,7 @@ extension SharingConnection {
 /// Isolated screenshot fixtures using the production rows and no live sharing store.
 struct SharingRowStatesGallery: View {
     @EnvironmentObject private var settings: Settings
+
     @State private var page = ProcessInfo.processInfo.arguments.contains("--sharing-row-updates") ? 1
         : ProcessInfo.processInfo.arguments.contains("--sharing-row-me") ? 2
         : ProcessInfo.processInfo.arguments.contains("--sharing-row-goals") ? 3 : 0
@@ -1036,13 +1096,6 @@ struct SharingRowStatesGallery: View {
     @State private var examples: [Example] = []
     @State private var errorMessage: String?
     private let now = Date.now
-
-    private struct Example: Identifiable {
-        let title: String
-        let page: Int
-        let connection: SharingConnection
-        var id: UUID { connection.id }
-    }
 
     var body: some View {
         List {
@@ -1080,8 +1133,12 @@ struct SharingRowStatesGallery: View {
                         NavigationLink {
                             Text("Sample row")
                         } label: {
-                            SharingPersonRow(connection: example.connection, coordinator: coordinator,
-                                             mode: page == 3 ? goalMode : .now, entryPass: samplePass)
+                            SharingPersonRow(
+                                connection: example.connection,
+                                coordinator: coordinator,
+                                mode: page == 3 ? goalMode : .now,
+                                entryPass: samplePass
+                            )
                         }
                         .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
                     } header: { Text(verbatim: example.title).textCase(nil) }
@@ -1112,34 +1169,63 @@ struct SharingRowStatesGallery: View {
         .task { await loadExamples() }
     }
 
-    private func localExample(_ title: String, snapshot: CalorieCardSnapshot?, status: LocalizedStringResource) -> some View {
+}
+
+extension SharingRowStatesGallery {
+
+    private func localExample(
+        _ title: String,
+        snapshot: CalorieCardSnapshot?,
+        status: LocalizedStringResource
+    ) -> some View {
         Section {
             NavigationLink {
                 Text("Sample row")
             } label: {
-                SharingCardSummary(name: "Berken", snapshot: snapshot,
-                                   updatedAt: snapshot?.isSupported == true ? snapshot?.capturedAt : nil, status: status,
-                                   placeholderNameColor: settings.weightGoal == .lose ? settings.burnedColor : settings.consumedColor)
+                SharingCardSummary(
+                    name: "Berken",
+                    snapshot: snapshot,
+                    updatedAt: snapshot?.isSupported == true ? snapshot?.capturedAt : nil,
+                    status: status,
+                    placeholderNameColor: settings.weightGoal == .lose ? settings.burnedColor : settings.consumedColor
+                )
             }
             .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
         } header: { Text(verbatim: title).textCase(nil) }
     }
 
-    private func card(version: Int = CalorieCardSnapshot.currentSchemaVersion, streakOnly: Bool = false,
-                      goalReached: Bool? = nil, reversesProjectedGoal: Bool = false,
-                      consumed: Int = 1700) -> CalorieCardSnapshot {
-        let sample = SharingFixtures.snapshot(day: now, capturedAt: now, timeZone: .current,
-                                              consumed: consumed, goalReached: goalReached)
-        var result = CalorieCardSnapshot(
-            schemaVersion: version, senderLocalDate: sample.senderLocalDate,
-            timeZoneIdentifier: sample.timeZoneIdentifier, dayStart: sample.dayStart, dayEnd: sample.dayEnd,
+    private func card(
+        version: Int = CalorieCardSnapshot.currentSchemaVersion,
+        streakOnly: Bool = false,
+        goalReached: Bool? = nil,
+        reversesProjectedGoal: Bool = false,
+        consumed: Int = 1700
+    ) -> CalorieCardSnapshot {
+        let sample = SharingFixtures.snapshot(
+            day: now,
             capturedAt: now,
-            now: streakOnly ? .init(energy: EnergyBalance(active: 0, resting: 0, restingRemaining: 0, consumed: 0),
-                                   visibleGoalReached: nil) : sample.now,
+            timeZone: .current,
+            consumed: consumed,
+            goalReached: goalReached
+        )
+        var result = CalorieCardSnapshot(
+            schemaVersion: version,
+            senderLocalDate: sample.senderLocalDate,
+            timeZoneIdentifier: sample.timeZoneIdentifier,
+            dayStart: sample.dayStart,
+            dayEnd: sample.dayEnd,
+            capturedAt: now,
+            now: streakOnly ? .init(
+                energy: EnergyBalance(active: 0, resting: 0, restingRemaining: 0, consumed: 0),
+                visibleGoalReached: nil
+            ) : sample.now,
             midnight: streakOnly ? nil : sample.midnight.map {
-                .init(energy: $0.energy,
-                      visibleGoalReached: reversesProjectedGoal ? goalReached.map { !$0 } : goalReached)
-            }, energyUnit: .kcal,
+                .init(
+                    energy: $0.energy,
+                    visibleGoalReached: reversesProjectedGoal ? goalReached.map { !$0 } : goalReached
+                )
+            },
+            energyUnit: .kcal,
             appearance: CalorieCardSnapshotBuilder.appearance(settings: settings)
         )
         if streakOnly { result.streak = .init(days: 8, color: result.appearance.burned) }
@@ -1165,10 +1251,17 @@ struct SharingRowStatesGallery: View {
                 let peer = SharingIdentity(id: UUID().uuidString, displayName: "Ommtzi")
                 let publisher = UUID()
                 let connection = SharingConnection(
-                    id: UUID(), containerIdentifier: SharingFixtures.containerIdentifier,
-                    inviter: SharingFixtures.alice, invitee: peer,
-                    grants: scopes.map { SharingGrant(scope: $0, generation: UUID(),
-                        readyAccountIDs: title == "Connecting" ? [] : [SharingFixtures.alice.id, peer.id]) },
+                    id: UUID(),
+                    containerIdentifier: SharingFixtures.containerIdentifier,
+                    inviter: SharingFixtures.alice,
+                    invitee: peer,
+                    grants: scopes.map {
+                        SharingGrant(
+                            scope: $0,
+                            generation: UUID(),
+                            readyAccountIDs: title == "Connecting" ? [] : [SharingFixtures.alice.id, peer.id]
+                        )
+                    },
                     firstAcceptedAt: now.addingTimeInterval(-7 * 86400),
                     publisherGenerations: [peer.id: publisher]
                 )
@@ -1180,21 +1273,30 @@ struct SharingRowStatesGallery: View {
                 if title == "Today's update missing" {
                     state.senderCalendars[peer.id] = SharingSenderCalendar(
                         timeZoneIdentifier: TimeZone.current.identifier,
-                        capturedAt: now.addingTimeInterval(-4 * 86400), snapshotID: UUID(),
+                        capturedAt: now.addingTimeInterval(-4 * 86400),
+                        snapshotID: UUID(),
                         nameColor: card().appearance.resolvedNameColor
                     )
                 }
                 if title == "Available" || title == "Goal sharing without calorie days" || title.hasPrefix("Goal ") {
                     let goalReached: Bool? = title == "Goal reached now" ? true
                         : title == "Goal not reached now" ? false : nil
-                    let snapshot = card(streakOnly: title == "Goal sharing without calorie days", goalReached: goalReached,
-                                        reversesProjectedGoal: page == 3)
+                    let snapshot = card(
+                        streakOnly: title == "Goal sharing without calorie days",
+                        goalReached: goalReached,
+                        reversesProjectedGoal: page == 3
+                    )
                     for grant in connection.grants {
                         state.snapshots.append(SharedSnapshotEnvelope(
-                            connectionID: connection.id, senderID: peer.id, scope: grant.scope,
-                            consentGeneration: grant.generation, publisherGeneration: publisher,
-                            snapshot: snapshot.payload(for: grant.scope,
-                                calorieGrant: connection.grants.first { $0.scope == .today })
+                            connectionID: connection.id,
+                            senderID: peer.id,
+                            scope: grant.scope,
+                            consentGeneration: grant.generation,
+                            publisherGeneration: publisher,
+                            snapshot: snapshot.payload(
+                                for: grant.scope,
+                                calorieGrant: connection.grants.first { $0.scope == .today }
+                            )
                         ))
                     }
                 }
@@ -1202,7 +1304,11 @@ struct SharingRowStatesGallery: View {
             server.connections = Dictionary(uniqueKeysWithValues: state.connections.map { ($0.id, $0) })
             server.snapshots = Dictionary(uniqueKeysWithValues: state.snapshots.map { ($0.id, $0) })
             try store.save(state, accountID: SharingFixtures.alice.id)
-            let coordinator = SharingCoordinator(store: store, transport: server.transport(for: SharingFixtures.alice), clock: { now })
+            let coordinator = SharingCoordinator(
+                store: store,
+                transport: server.transport(for: SharingFixtures.alice),
+                clock: { now }
+            )
             await coordinator.verifyAccount()
             self.examples = examples
             self.coordinator = coordinator
@@ -1215,7 +1321,9 @@ struct SharingRowStatesGallery: View {
                 server.fetchGate.resume()
                 await refresh
             }
-        } catch { errorMessage = error.localizedDescription }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     /// Uses the real refresh path without an explicit animation or live account data.
@@ -1234,10 +1342,15 @@ struct SharingRowStatesGallery: View {
                 let snapshot = card(goalReached: goalReached, reversesProjectedGoal: true, consumed: consumed)
                 for grant in example.connection.grants {
                     let envelope = SharedSnapshotEnvelope(
-                        connectionID: example.connection.id, senderID: peer.id, scope: grant.scope,
-                        consentGeneration: grant.generation, publisherGeneration: publisher,
-                        snapshot: snapshot.payload(for: grant.scope,
-                            calorieGrant: example.connection.grants.first { $0.scope == .today })
+                        connectionID: example.connection.id,
+                        senderID: peer.id,
+                        scope: grant.scope,
+                        consentGeneration: grant.generation,
+                        publisherGeneration: publisher,
+                        snapshot: snapshot.payload(
+                            for: grant.scope,
+                            calorieGrant: example.connection.grants.first { $0.scope == .today }
+                        )
                     )
                     fixtureServer.snapshots[envelope.id] = envelope
                 }
@@ -1245,5 +1358,13 @@ struct SharingRowStatesGallery: View {
         }
         await coordinator.refresh(.changed)
     }
+
+    private struct Example: Identifiable {
+        let title: String
+        let page: Int
+        let connection: SharingConnection
+        var id: UUID { connection.id }
+    }
+
 }
 #endif

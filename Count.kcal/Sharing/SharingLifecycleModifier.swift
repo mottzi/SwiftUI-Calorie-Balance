@@ -41,13 +41,19 @@ struct SharingLifecycleModifier: ViewModifier {
                 Task { await runtime.accountDidChange(settings: settings) }
             }
             .onOpenURL { url in Task { await runtime.importInvitation(url: url) } }
-            .sheet(isPresented: Binding(
-                get: { runtime.receivedInvitationID != nil },
-                set: { if !$0 { runtime.receivedInvitationID = nil } }
-            )) {
+            .sheet(
+                isPresented: Binding(
+                    get: { runtime.receivedInvitationID != nil },
+                    set: { if !$0 { runtime.receivedInvitationID = nil } }
+                )
+            ) {
                 SharingReceivedInvitationView(runtime: runtime)
             }
     }
+
+}
+
+extension SharingLifecycleModifier {
 
     /// Compare published inputs, not every notification from the settings object.
     private var publicationSettings: PublicationSettings {
@@ -74,8 +80,9 @@ struct SharingReceivedInvitationView: View {
 
     @Environment(\.dismiss) private var dismiss
 
-    let runtime: SharingRuntime
     @State private var requestConnectionID: UUID?
+
+    let runtime: SharingRuntime
 
     private var incomingConnectionID: UUID? {
         guard case .request(let id) = runtime.receivedInvitationState else { return nil }
@@ -84,7 +91,8 @@ struct SharingReceivedInvitationView: View {
 
     var body: some View {
         Group {
-            if let coordinator = runtime.coordinator, let requestConnectionID = requestConnectionID ?? incomingConnectionID {
+            if let coordinator = runtime.coordinator,
+               let requestConnectionID = requestConnectionID ?? incomingConnectionID {
                 SharingRequestConsentView(runtime: runtime, coordinator: coordinator, connectionID: requestConnectionID)
             } else if let coordinator = runtime.coordinator, case .connected(let id) = runtime.receivedInvitationState {
                 NavigationStack {
@@ -101,7 +109,10 @@ struct SharingReceivedInvitationView: View {
                         if runtime.receivedInvitationState == .pending {
                             ProgressView("Finishing invitation…")
                         } else {
-                            ContentUnavailableView("This request is no longer available", systemImage: "person.crop.circle.badge.clock")
+                            ContentUnavailableView(
+                                "This request is no longer available",
+                                systemImage: "person.crop.circle.badge.clock"
+                            )
                         }
                     }
                         .navigationTitle("Sharing request")
