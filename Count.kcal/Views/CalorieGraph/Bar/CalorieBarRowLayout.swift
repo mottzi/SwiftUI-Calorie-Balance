@@ -138,7 +138,13 @@ extension CalorieBarRowLayout {
             let desiredCenter: CGFloat
             let maximumCenter: CGFloat
 
-            if segment.id == .prediction || segment.id == .empty {
+            if segment.id == .empty {
+                // Keep the whole number on one side of the fill's rounded edge.
+                let fitsRemainder = glyphWidth + 2 * inset <= end - start
+                minimumCenter = (fitsRemainder ? start : 0) + inset + halfWidth
+                maximumCenter = (fitsRemainder ? end : start) - inset - halfWidth
+                desiredCenter = fitsRemainder ? centered : maximumCenter
+            } else if segment.id == .prediction {
                 minimumCenter = inset + halfWidth
                 maximumCenter = min(end - inset - halfWidth, width - inset - halfWidth)
                 desiredCenter = glyphWidth + 2 * inset <= end - start ? centered : maximumCenter

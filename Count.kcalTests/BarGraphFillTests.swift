@@ -27,6 +27,34 @@ struct BarGraphFillTests {
         }
     }
 
+    @Test(arguments: [50, 105, 450], [LayoutDirection.leftToRight, .rightToLeft])
+    func balanceLabelStaysOnOneSideOfFillEdge(balance: Int, direction: LayoutDirection) throws {
+        let width = 300
+        let values = EnergyGraphValues(EnergyBalance(active: 400, resting: 1_400, consumed: 1_800 - balance))
+        let row = CalorieBarRow(
+            values: values, side: .consumed, configuration: CalorieBarConfiguration(),
+            palette: CalorieGraphPalette(burned: .blue, consumed: .blue, empty: .black)
+        )
+        let image = try pixels(of: row.environment(\.colorScheme, .dark).environment(\.layoutDirection, direction),
+                               width: width, height: 22)
+        let boundary = Double(width) * values.consumedSegments[0].range.upperBound
+        // Pick out the light glyphs of the trailing number on the blue or black background.
+        let glyphColumns = (210..<width).filter { column in
+            let x = direction == .leftToRight ? column : width - 1 - column
+            return (2..<20).contains { y in
+                let index = (y * width + x) * 4
+                return image[index] > 210 && image[index + 1] > 210 && image[index + 2] > 210
+            }
+        }
+        let first = try #require(glyphColumns.first)
+        let last = try #require(glyphColumns.last)
+        if balance == 450 {
+            #expect(Double(first) > boundary + 2)
+        } else {
+            #expect(Double(last) < boundary - 2)
+        }
+    }
+
     @Test(arguments: [138, 300], [LayoutDirection.leftToRight, .rightToLeft])
     func widgetProjectionLabelsRemainComplete(width: Int, direction: LayoutDirection) throws {
         let palette = CalorieGraphPalette(burned: .blue, consumed: .orange, empty: .gray)
