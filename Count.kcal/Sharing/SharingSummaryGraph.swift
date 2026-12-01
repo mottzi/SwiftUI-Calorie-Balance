@@ -66,16 +66,11 @@ extension SharingSummaryGraph {
             gapWidth: geometry.rings.segmentGap
         ).ranges
         let occupied = segments.last?.range.lowerBound ?? 0
-        let occupiedShape = geometry.band(0...occupied, side: side, roundStart: true, roundEnd: true)
+        let occupiedShape = geometry.band(0...occupied, side: side, rounded: true)
         return ZStack {
             ForEach(Array(zip(segments, ranges)), id: \.0.id) { segment, ringRange in
                 let range = geometry.range(from: ringRange, to: segment.range)
-                let shape = geometry.band(
-                    range,
-                    side: side,
-                    roundStart: range.lowerBound == 0,
-                    roundEnd: range.upperBound == 1
-                )
+                let shape = geometry.band(range, side: side)
                 shape.fill(palette.empty.color)
                     .opacity(palette.empty.opacity * (scheme == .light ? 1 - 0.6 * geometry.flatness : 1))
                 if segment.id != .empty {
@@ -88,6 +83,7 @@ extension SharingSummaryGraph {
                 }
             }
         }
+        .clipShape(geometry.band(0...1, side: side, rounded: true))
     }
 
 }
@@ -152,19 +148,18 @@ private struct SharingTrackGeometry {
         return start...end
     }
 
-    func band(_ range: ClosedRange<CGFloat>, side: EnergyGraphValues.Side, roundStart: Bool, roundEnd: Bool) -> Path {
+    func band(_ range: ClosedRange<CGFloat>, side: EnergyGraphValues.Side, rounded: Bool = false) -> Path {
         let start = range.lowerBound, end = range.upperBound
         guard end > start, size.width > 0 else { return Path() }
         let sign: CGFloat = side == .burned ? 1 : -1
         let inner = sign * gap / 2, outer = inner + sign * thickness
-        let radius = min(CalorieBarConfiguration().cornerRadius * flatness, thickness, size.width * (end - start) / 2)
-        let first = roundStart ? radius : 0, last = roundEnd ? radius : 0
+        let radius = rounded ? min(CalorieBarConfiguration().cornerRadius * flatness, thickness, size.width * (end - start) / 2) : 0
         var path = Path()
         path.move(to: point(start, inner))
-        path.addLine(to: point(start, outer - sign * first))
-        path.addQuadCurve(to: point(start + first / size.width, outer), control: point(start, outer))
-        edge(&path, from: start + first / size.width, to: end - last / size.width, offset: outer)
-        path.addQuadCurve(to: point(end, outer - sign * last), control: point(end, outer))
+        path.addLine(to: point(start, outer - sign * radius))
+        path.addQuadCurve(to: point(start + radius / size.width, outer), control: point(start, outer))
+        edge(&path, from: start + radius / size.width, to: end - radius / size.width, offset: outer)
+        path.addQuadCurve(to: point(end, outer - sign * radius), control: point(end, outer))
         path.addLine(to: point(end, inner))
         edge(&path, from: end, to: start, offset: inner)
         path.closeSubpath()
