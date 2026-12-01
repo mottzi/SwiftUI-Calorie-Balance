@@ -66,6 +66,7 @@ extension SharingLifecycleModifier {
         )
     }
 
+    /// Calculation policy and colors that trigger new card publication if they change.
     private struct PublicationSettings: Equatable {
         let policy: HealthSnapshotPolicy
         let burned: Color

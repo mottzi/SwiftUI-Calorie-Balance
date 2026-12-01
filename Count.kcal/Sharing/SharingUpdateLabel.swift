@@ -23,6 +23,7 @@ struct SharingUpdateLabel: View {
         }
     }
 
+    /// Wording for a current update, an earlier share, or relative time alone.
     enum Style {
         case updated
         case lastShared

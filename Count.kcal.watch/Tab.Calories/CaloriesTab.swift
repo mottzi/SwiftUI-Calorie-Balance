@@ -65,6 +65,7 @@ struct CaloriesTab: View {
 
 extension CaloriesTab {
 
+    /// Uses the page background to signal the current mode's calorie balance.
     var bgColor: Color {
         balance >= 0 ? AppSettings.burnedColor : AppSettings.consumedColor
     }

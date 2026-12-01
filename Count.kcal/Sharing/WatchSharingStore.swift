@@ -9,6 +9,7 @@ final class WatchSharingStore {
     private(set) var failedPauses: Set<UUID> = []
     @ObservationIgnored private let defaults: UserDefaults
 
+    /// Restores the last phone snapshot and any pause requests awaiting confirmation.
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         snapshot = defaults.data(forKey: "watch.sharing.snapshot").flatMap {

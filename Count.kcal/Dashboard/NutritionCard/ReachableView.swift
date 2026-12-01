@@ -184,6 +184,7 @@ extension ReachableBar {
 
 }
 
+/// App or widget context that controls animation of the displayed total.
 enum ViewContext: Hashable {
 
     case app

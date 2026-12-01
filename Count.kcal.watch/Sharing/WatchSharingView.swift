@@ -37,6 +37,7 @@ struct WatchSharingView: View {
     }
 }
 
+/// Sharing list row with a calorie summary, connection status, or pending pause.
 private struct WatchSharingRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicType
     let person: WatchSharingSnapshot.Person
@@ -86,6 +87,7 @@ extension WatchSharingRow {
 
 }
 
+/// Shared calorie details for one person, with a message if the connection is unavailable.
 struct WatchSharingPersonView: View {
     @Environment(WatchSharingStore.self) private var store
     let connectionID: UUID
@@ -102,6 +104,7 @@ struct WatchSharingPersonView: View {
     }
 }
 
+/// Shared calorie cards, streak if available, and pause controls for one person.
 private struct WatchSharingPersonContent: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
@@ -186,6 +189,7 @@ extension WatchSharingPersonContent {
 
 }
 
+/// Sharing status and the available last update time if today's card is missing.
 private struct WatchSharingEmptyPerson: View {
     let person: WatchSharingSnapshot.Person
 
@@ -282,6 +286,7 @@ extension WatchSharingDayCard {
 
 }
 
+/// Shared calorie rings with the numeric balance and available goal status for VoiceOver.
 private struct WatchSharingDashboardBalance: View {
     let snapshot: CalorieCardSnapshot
     let mode: GraphMode
@@ -349,6 +354,7 @@ private struct WatchSharingLargeBalance: View {
     }
 }
 
+/// One labeled energy total for the accessibility text layout.
 private struct WatchSharingEnergyTotal: View {
     let title: LocalizedStringResource
     let symbol: String
@@ -369,6 +375,7 @@ private struct WatchSharingEnergyTotal: View {
     }
 }
 
+/// Available shared readings from the previous six days, each with a link to its card.
 private struct WatchSharingHistory: View {
     let snapshots: [CalorieCardSnapshot]
     let hidesGoalStatus: Bool
@@ -391,6 +398,7 @@ private struct WatchSharingHistory: View {
     }
 }
 
+/// Day and balance preview with the goal result for VoiceOver if visible.
 private struct WatchSharingHistoryRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicType
     let snapshot: CalorieCardSnapshot
@@ -463,6 +471,7 @@ private struct WatchSharingPauseControl: View {
     }
 }
 
+/// Shared calorie preview for lists and an empty ring for missing readings.
 private struct WatchSharingRing: View {
     let snapshot: CalorieCardSnapshot?
     let hidesGoalStatus: Bool
@@ -495,6 +504,7 @@ private struct WatchSharingRing: View {
         .accessibilityHidden(true)
     }
 
+    /// Ring size and spacing for a list row or a missing card.
     enum Style {
         case row, placeholder
     }
@@ -513,6 +523,7 @@ extension WatchSharingRing {
 
 }
 
+/// Inline balance that wraps at accessibility text sizes.
 private struct WatchSharingBalanceText: View {
     @Environment(\.dynamicTypeSize) private var dynamicType
     let values: CalorieCardSnapshot.ModeValues
@@ -529,6 +540,7 @@ private struct WatchSharingBalanceText: View {
     }
 }
 
+/// Relative time for a shared card or the last update if today's card is missing.
 private struct WatchSharingTimestamp: View {
     let date: Date
     let isMissing: Bool

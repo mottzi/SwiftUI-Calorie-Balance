@@ -1,12 +1,14 @@
 import SwiftUI
 
 @main
+/// Watch entry point with settings and one sharing store for all pages.
 struct WatchApp: App {
 
     @StateObject private var AppSettings = Settings.shared
 
     @State private var sharing: WatchSharingStore
 
+    /// Uses a fixture store for simulator QA in Debug builds.
     init() {
         #if DEBUG
         let store = WatchSharingFixtures.isActive ? WatchSharingFixtures.makeStore() : WatchSharingStore()

@@ -193,6 +193,7 @@ extension SettingsIconPicker {
 
 }
 
+/// Resting and active calorie inputs or estimates, with a warning if their total is invalid.
 private struct BurnedEnergyCard: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicType
@@ -257,6 +258,7 @@ private struct BurnedEnergyCard: View {
 
 }
 
+/// Daily deficit or surplus input with the resulting eating goal.
 private struct EatingGoalCard: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicType
@@ -559,6 +561,7 @@ private enum BurnedEnergyKind {
 
 extension EnergySettingsView {
 
+    /// Source, unit, and health revision that trigger a refresh of burned energy estimates.
     private struct EstimateKey: Hashable {
         let source: Int
         let unit: String

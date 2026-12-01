@@ -72,6 +72,7 @@ extension CalorieCardSnapshotBuilder {
     }
 
     @MainActor
+    /// Resolves card colors from the sender's settings and the specified background.
     static func appearance(settings: Settings, background: Settings.AppBackgrounds) -> CalorieCardSnapshot.Appearance {
         .init(
             burned: adaptive(settings.burnedColor),

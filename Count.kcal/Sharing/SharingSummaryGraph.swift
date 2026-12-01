@@ -47,6 +47,7 @@ struct SharingSummaryGraph: View, Animatable {
         }
     }
 
+    /// Interpolates the ring-to-bar transition and calorie values together.
     var animatableData: AnimatablePair<CGFloat, EnergyGraphValues.AnimatableData> {
         get { AnimatablePair(progress, values.animatableData) }
         set { (progress, values.animatableData) = (newValue.first, newValue.second) }

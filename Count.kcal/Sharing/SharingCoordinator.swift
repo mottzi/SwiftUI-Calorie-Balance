@@ -113,6 +113,7 @@ final class SharingCoordinator {
         return pass.pendingToday.contains(connection.id)
     }
 
+    /// Whether an incoming read is in progress, including invitation discovery.
     var isRefreshing: Bool { incomingPass != nil }
 
     /// Connections that have not been removed.

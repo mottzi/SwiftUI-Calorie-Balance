@@ -1,7 +1,7 @@
 import SwiftUI
 import WidgetKit
 
-/// Watch dashboard with a shared daily snapshot and calorie display mode.
+/// Watch navigation for personal health and shared calorie cards.
 struct ContentView: View {
 
     @Environment(\.scenePhase) private var scenePhase
@@ -197,6 +197,7 @@ extension MacrosTab {
 
 }
 
+/// Watch pages and their health data requirements.
 private enum WatchTab {
     case calories
     case macros

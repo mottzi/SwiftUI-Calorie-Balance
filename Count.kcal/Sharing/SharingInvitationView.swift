@@ -582,6 +582,7 @@ private struct SharingCompactSheetBody<Content: View, Actions: View>: View {
 
 }
 
+/// Prominent treatment for sending, accepting, or saving a sharing change.
 struct SharingPrimaryActionAppearance: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26, *) {

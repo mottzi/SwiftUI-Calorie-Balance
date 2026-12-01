@@ -43,6 +43,7 @@ struct WeightTab: View {
 
 }
 
+/// Weekly or monthly weight average and chart with a notice for limited history.
 private struct WeightSection: View {
 
     @Environment(WeightHistory.self) private var history
@@ -120,6 +121,7 @@ private struct WeightSection: View {
 
 }
 
+/// Daily weight averages with a period average line and selected reading labels.
 private struct WeightChart: View {
 
     @Environment(WeightHistory.self) private var history

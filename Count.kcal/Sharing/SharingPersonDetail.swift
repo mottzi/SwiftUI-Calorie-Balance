@@ -218,6 +218,7 @@ extension SharingPersonDetail {
         return "Updates arrive when the other person's iPhone sends them."
     }
 
+    /// Permissions or request review for the selected person.
     private enum Sheet: Identifiable {
         case permissions(SharingConnection)
         case request
@@ -607,6 +608,7 @@ extension SharingPermissionsView {
         runtime.clearError()
     }
 
+    /// Sharing instructions or request review from the permissions sheet.
     private enum Sheet: String, Identifiable {
         case disclosure, request
 

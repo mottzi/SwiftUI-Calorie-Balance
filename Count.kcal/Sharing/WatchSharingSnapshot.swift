@@ -6,6 +6,7 @@ struct WatchSharingSnapshot: Codable, Equatable, Sendable {
     var people: [Person] = []
     var hidesGoalStatus = false
 
+    /// Cached sharing state for one connection, including its cards and consent revision.
     struct Person: Codable, Equatable, Sendable, Identifiable {
         let id: UUID
         var name: String
@@ -41,6 +42,7 @@ struct WatchSharingSnapshot: Codable, Equatable, Sendable {
             return result
         }
 
+        /// Whether any sharing scope remains active for the watch to pause.
         var canPause: Bool { !scopes.isEmpty }
 
         /// The Today card takes priority if that scope is shared, even if the card is missing.
@@ -63,6 +65,7 @@ struct WatchSharingPauseReply: Codable, Equatable, Sendable {
     let requestID: UUID
     let result: Result
 
+    /// Outcome of checking or saving a watch pause on iPhone.
     enum Result: String, Codable, Sendable {
         case saved
         case changed

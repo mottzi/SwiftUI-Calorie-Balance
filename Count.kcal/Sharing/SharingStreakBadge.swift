@@ -27,6 +27,7 @@ struct SharingStreakBadge: View {
         .accessibilityValue(Text("\(streak.days) days"))
     }
 
+    /// Badge presentation in a toolbar or the people overview.
     enum Placement {
         case toolbar
         case overview

@@ -4,6 +4,7 @@ import WatchConnectivity
 
 extension WatchSharingSnapshot {
     @MainActor
+    /// Builds the permitted watch view after the phone identifies the account or confirms sign-out.
     init?(runtime: SharingRuntime, hidesGoalStatus: Bool) {
         guard let coordinator = runtime.coordinator else { return nil }
         // An unverified cold launch must not replace the watch's last known data with an empty list.
@@ -45,6 +46,7 @@ final class WatchSharingPhone {
     private let defaults: UserDefaults
     private var requests: [WatchSharingPauseRequest]
 
+    /// Restores watch pause requests that the phone still needs to process.
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         requests = defaults.data(forKey: "sharing.watchPauses").flatMap {
@@ -52,6 +54,7 @@ final class WatchSharingPhone {
         } ?? []
     }
 
+    /// Queues the pause if absent and refreshes sharing so the watch can receive updated state.
     func receive(_ request: WatchSharingPauseRequest) {
         if !requests.contains(where: { $0.id == request.id }) {
             requests.append(request)
@@ -64,6 +67,7 @@ final class WatchSharingPhone {
         }
     }
 
+    /// Processes queued pauses for a verified account and rejects them if iCloud is signed out.
     func processPending(runtime: SharingRuntime) {
         guard !requests.isEmpty, let coordinator = runtime.coordinator else { return }
         guard case .available = coordinator.accountStatus else {

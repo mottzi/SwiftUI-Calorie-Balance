@@ -25,6 +25,7 @@ struct StreakFlameIcon: View {
 
 }
 
+/// Flame animation that uses the shared streak clock if one is available.
 private struct AnimatedStreakFlame: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.streakAnimationClock) private var clock

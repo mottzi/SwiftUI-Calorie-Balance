@@ -126,6 +126,7 @@ extension SharingActionAppearance {
 
 }
 
+/// Consistent icon and text sizing for centered sharing actions.
 private struct SharingActionLabelStyle: LabelStyle {
     func makeBody(configuration: LabelStyleConfiguration) -> some View {
         HStack(spacing: 8) {
@@ -274,6 +275,7 @@ extension SharingRequestsSection {
 
 }
 
+/// Sender name and proposed changes for a request that can be opened for review.
 private struct SharingIncomingRequestRow: View {
 
     @Environment(\.colorScheme) private var scheme
@@ -456,6 +458,7 @@ private struct SharingOwnCardLoading: ViewModifier {
             }
     }
 
+    /// Local day and time zone used to detect when the personal card needs a new date.
     private struct CalendarDay: Equatable {
         let start: Date
         let timeZone: TimeZone
@@ -466,11 +469,13 @@ private struct SharingOwnCardLoading: ViewModifier {
         }
     }
 
+    /// Inputs that restart the personal card's measurement load.
     private struct MeasurementRefreshKey: Equatable {
         let refresh: RefreshKey
         let revision: Int
     }
 
+    /// Inputs shared by the personal card's measurement and streak refresh tasks.
     private struct RefreshKey: Equatable {
         let active: Bool
         let day: CalendarDay
@@ -925,11 +930,13 @@ extension SharingCardSummary {
 
 }
 
+/// Shared row insets and numeric typography for the sharing overview.
 private enum SharingSummaryRowMetrics {
     static let insets = EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16)
     static let valueFont = Font.body.weight(.semibold).monospacedDigit()
 }
 
+/// Summary content with the graphic hidden at accessibility text sizes.
 private struct SharingSummaryColumns<Graphic: View, Content: View>: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicType
@@ -1359,6 +1366,7 @@ extension SharingRowStatesGallery {
         await coordinator.refresh(.changed)
     }
 
+    /// One labeled connection on a screenshot fixture page.
     private struct Example: Identifiable {
         let title: String
         let page: Int

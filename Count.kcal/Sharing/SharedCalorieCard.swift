@@ -97,6 +97,7 @@ struct SharedCalorieWeek {
     let today: Date
     let days: [Day]
 
+    /// Selects the latest matching capture per sender day and marks the streak up to yesterday.
     init(snapshots: [CalorieCardSnapshot], now: Date = .now) {
         let latest = snapshots.max { $0.capturedAt < $1.capturedAt }
         let calendar = latest?.senderCalendar ?? Calendar(identifier: .gregorian)
@@ -121,6 +122,7 @@ struct SharedCalorieWeek {
         self.days = days
     }
 
+    /// A sender-local day with its optional card and completed-streak membership.
     struct Day: Identifiable {
         let id: Date
         let snapshot: CalorieCardSnapshot?

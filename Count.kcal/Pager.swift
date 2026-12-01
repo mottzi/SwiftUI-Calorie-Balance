@@ -324,6 +324,7 @@ private struct DayPageStrip: View {
 extension View {
 
     @ViewBuilder
+    /// Softens the top scroll edge on iOS 26 and later.
     func softTopScrollEdge() -> some View {
         if #available(iOS 26, *) {
             scrollEdgeEffectStyle(.soft, for: .top)
@@ -334,6 +335,7 @@ extension View {
 
 }
 
+/// Scene activity and health source revision that control dashboard measurement observation.
 private struct HealthObservationKey: Equatable {
     let active: Bool
     let source: String

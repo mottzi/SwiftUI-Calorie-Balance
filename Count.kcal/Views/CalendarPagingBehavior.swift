@@ -7,6 +7,7 @@ struct CalendarPagingBehavior: ScrollTargetBehavior {
     let origin: CGFloat?
     let isScrolling: Bool
 
+    /// Adjusts the native target only if a horizontal drag started at a page boundary.
     func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
 
         PagingScrollTargetBehavior().updateTarget(&target, context: context)
@@ -27,6 +28,7 @@ struct CalendarPagingBehavior: ScrollTargetBehavior {
     }
 
     @available(iOS 18.4, *)
+    /// Uses the native SwiftUI paging properties for calendar strips.
     func properties(context: PropertiesContext) -> Properties {
         PagingScrollTargetBehavior().properties(context: context)
     }

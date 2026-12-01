@@ -120,6 +120,7 @@ extension WeekBalanceGraph {
 // Both calendar strips use the same native paging and visibility policy.
 extension View {
     @ViewBuilder
+    /// Connects native scroll paging to calendar selection in both directions.
     func calendarPaging(
         selection: Date,
         animated: Bool,
@@ -159,6 +160,7 @@ extension View {
 }
 
 @available(iOS 18, *)
+/// Calendar paging that selects the visible page during a drag and follows external selection.
 private struct CalendarPaging: ViewModifier {
     @State private var position: ScrollPosition
     @State private var phase: ScrollPhase = .idle
@@ -314,7 +316,7 @@ struct WeekBalanceChart: View {
     }
 }
 
-/// One compact seven-day balance page; also used by self-contained previews.
+/// Seven-day balance chart for the dashboard and received calorie cards, with optional day selection.
 struct WeekBalanceChartContent: View {
 
     @Environment(\.layoutDirection) private var layoutDirection
@@ -461,6 +463,7 @@ extension WeekBalanceChartContent {
 
 }
 
+/// Weekday and date label that distinguishes today from the selected day.
 private struct WeekDayLabel: View {
 
     @Environment(\.colorScheme) private var colorScheme
@@ -573,6 +576,7 @@ extension WeekBalanceChartContent {
 
 extension WeekBalanceChartContent.VBarBalanceGraph {
 
+    /// Normalizes the signed balance against the largest magnitude in the week.
     var barChartRatio: Double {
         guard maxEnergy > 0 else { return 0 }
         return min(1, max(-1, Double(energy.balance) / Double(maxEnergy)))
@@ -586,11 +590,13 @@ extension WeekBalanceChartContent.VBarBalanceGraph {
 
 extension WeekBalanceChartContent.VBarBalanceGraph {
 
+    /// Uses the same balance scale for chart bars and the goal line.
     static func barHeight(graphHeight: CGFloat, ratio: Double) -> CGFloat {
         // Reserve the gap so maximum bars stay inside the scroll view's bounds.
         max(0, graphHeight / 2 - baselineGap) * CGFloat(abs(ratio))
     }
 
+    /// Rounds the end of the bar away from the baseline.
     static func barShape(isDeficit: Bool) -> UnevenRoundedRectangle {
         UnevenRoundedRectangle(
             cornerRadii: RectangleCornerRadii(
@@ -622,6 +628,7 @@ extension WeekBalanceChartContent.VBarBalanceGraph {
 
 extension WeekBalanceChartContent {
 
+    /// Calendar-day balance, appearance, and streak state for one chart column.
     struct Day: Identifiable {
         let id: Date
         let energy: EnergyBalance
@@ -632,6 +639,7 @@ extension WeekBalanceChartContent {
 
 }
 
+/// Calendar and health inputs that trigger a refresh of the buffered balance weeks.
 private struct WeekRefreshKey: Hashable {
     var start: Date
     let today: Date

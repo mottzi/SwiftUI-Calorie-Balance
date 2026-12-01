@@ -169,6 +169,7 @@ final class SharingRuntime {
         }
     }
 
+    /// Restores local preferences for a runtime that uses the supplied coordinator and stores.
     init(
         coordinator: SharingCoordinator,
         store: SharingStore,
@@ -204,6 +205,7 @@ final class SharingRuntime {
         await refreshState()
     }
 
+    /// Screen state for the imported invitation, from setup through request review or connection.
     enum ReceivedInvitationState: Equatable {
         case pending
         case request(UUID)
