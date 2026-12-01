@@ -7,6 +7,26 @@ import WidgetKit
 @MainActor
 struct BarGraphFillTests {
 
+    @Test func sharingBarTrackHasNoSeamsAtSegmentBoundaries() throws {
+        var palette = CalorieGraphPalette(burned: .blue, consumed: .orange, empty: .gray)
+        // Isolate the underlying track, including the pixels exposed by the rounded fill cap.
+        palette.active.opacity = 0
+        palette.resting.opacity = 0
+        palette.consumed.opacity = 0
+        for consumed in [151, 251] {
+            let graph = SharingSummaryGraph(
+                values: EnergyGraphValues(EnergyBalance(active: 61, resting: 139, consumed: consumed)),
+                palette: palette, goalReached: nil, progress: 1
+            )
+            let image = try pixels(of: graph.environment(\.colorScheme, .dark), width: 80, height: 80)
+            for y in [35, 45] {
+                let row = (8..<72).map { x in Int(image[(y * 80 + x) * 4]) }
+                #expect(row.min()! > 50)
+                #expect(row.max()! - row.min()! <= 1)
+            }
+        }
+    }
+
     @Test(arguments: [138, 300], [LayoutDirection.leftToRight, .rightToLeft])
     func widgetProjectionLabelsRemainComplete(width: Int, direction: LayoutDirection) throws {
         let palette = CalorieGraphPalette(burned: .blue, consumed: .orange, empty: .gray)

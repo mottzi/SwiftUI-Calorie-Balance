@@ -65,23 +65,27 @@ extension SharingSummaryGraph {
             cutout: geometry.rings.openAngle.degrees / 360,
             gapWidth: geometry.rings.segmentGap
         ).ranges
+        let bands = zip(segments, ranges).map { segment, ringRange in
+            let range = geometry.range(from: ringRange, to: segment.range)
+            return (id: segment.id, path: geometry.band(range, side: side))
+        }
         let occupied = segments.last?.range.lowerBound ?? 0
         let occupiedShape = geometry.band(0...occupied, side: side, rounded: true)
+        // Rings have gaps between segments. A flat bar has one uninterrupted track.
+        let background = geometry.flatness == 1 ? geometry.band(0...1, side: side) : Path { path in
+            for band in bands { path.addPath(band.path) }
+        }
         return ZStack {
-            ForEach(Array(zip(segments, ranges)), id: \.0.id) { segment, ringRange in
-                let range = geometry.range(from: ringRange, to: segment.range)
-                let shape = geometry.band(range, side: side)
-                shape.fill(palette.empty.color)
-                    .opacity(palette.empty.opacity * (scheme == .light ? 1 - 0.6 * geometry.flatness : 1))
-                if segment.id != .empty {
-                    let fill = palette.fill(for: segment.id)
-                    shape.fill(fill.color.gradient)
-                        .brightness(fill.brightness)
-                        .opacity(fill.opacity)
-                        .graphColorAppearance()
-                        .clipShape(occupiedShape)
-                }
+            background.fill(palette.empty.color)
+                .opacity(palette.empty.opacity * (scheme == .light ? 1 - 0.6 * geometry.flatness : 1))
+            ForEach(bands.dropLast(), id: \.id) { band in
+                let fill = palette.fill(for: band.id)
+                band.path.fill(fill.color.gradient, style: FillStyle(antialiased: geometry.flatness < 1))
+                    .brightness(fill.brightness)
+                    .opacity(fill.opacity)
+                    .graphColorAppearance()
             }
+            .clipShape(occupiedShape)
         }
         .clipShape(geometry.band(0...1, side: side, rounded: true))
     }
