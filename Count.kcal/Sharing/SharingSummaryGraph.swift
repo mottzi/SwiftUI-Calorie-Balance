@@ -7,6 +7,8 @@ struct SharingSummaryGraph: View, Animatable {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @ScaledMetric(relativeTo: .body) private var barHeight: CGFloat = 24
+    @ScaledMetric(relativeTo: .body) private var barCenterLift: CGFloat = 2
+    @ScaledMetric(relativeTo: .body) private var barGoalSpacing: CGFloat = 6
     @ScaledMetric(relativeTo: .body) private var goalSymbolSize: CGFloat = 10
 
     var values: EnergyGraphValues
@@ -20,7 +22,7 @@ struct SharingSummaryGraph: View, Animatable {
                 size: geometry.size,
                 progress: progress,
                 barHeight: barHeight,
-                barOffset: goalReached == nil ? 0 : -(goalSymbolSize + 3) / 2,
+                barOffset: -barCenterLift,
                 scheme: scheme
             )
             ZStack {
@@ -37,10 +39,13 @@ struct SharingSummaryGraph: View, Animatable {
                 .scaleEffect(x: layoutDirection == .rightToLeft ? -1 : 1, y: 1)
 
                 if let goalReached {
+                    let ringGoalOffset = tracks.ringOffset + 2
+                    let barGoalOffset = tracks.barBottomOffset + barGoalSpacing + goalSymbolSize / 2
                     Image(systemName: goalReached ? "checkmark" : "xmark")
                         .font(.system(size: goalSymbolSize, weight: .semibold))
                         .foregroundStyle(.secondary)
-                        .offset(y: tracks.ringOffset + 2 + progress * ((barHeight + 3) / 2 - tracks.ringOffset - 2))
+                        .frame(width: goalSymbolSize, height: goalSymbolSize)
+                        .offset(y: ringGoalOffset + progress * (barGoalOffset - ringGoalOffset))
                         .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                 }
             }
@@ -106,6 +111,7 @@ private struct SharingTrackGeometry {
     let flatness: CGFloat
     let rings: CalorieCircleConfiguration
     let ringOffset: CGFloat
+    let barBottomOffset: CGFloat
     private let apexY: CGFloat
     private let spineRadius: CGFloat
     private let leading: Bend
@@ -129,6 +135,7 @@ private struct SharingTrackGeometry {
         spineRadius = diameter / 2 - rings.lineWidth - rings.ringSpacing / 2
         let rowSpacing: CGFloat = scheme == .light ? 1 : 2
         let bottomInset: CGFloat = scheme == .light ? 1 : 0
+        barBottomOffset = barOffset + barHeight / 2 - bottomInset
         let ringApex = ringOffset - spineRadius
         apexY = size.height / 2 + ringApex + progress * (barOffset - bottomInset / 2 - ringApex)
         gap = rings.ringSpacing + flatness * (rowSpacing - rings.ringSpacing)
