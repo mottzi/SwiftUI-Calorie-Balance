@@ -5,9 +5,12 @@ import SQLiteData
 @testable import Count_kcal
 
 @Suite(.serialized)
+/// Loading, invalidation, and recovery of shared health measurements.
 struct HealthLoadingTests {
 
-    @MainActor @Test func explicitRefreshBypassesAFreshDayCache() async {
+    @MainActor @Test
+    /// Checks that a forced refresh reads the source even while the day cache is fresh.
+    func explicitRefreshBypassesAFreshDayCache() async {
         let source = RefreshHealthSource()
         let repository = HealthRepository(source: source)
         let day = HealthInterface(.empty(for: .now), repository: repository)
@@ -24,6 +27,7 @@ struct HealthLoadingTests {
     }
 
     @MainActor @Test(.timeLimit(.minutes(1)))
+    /// Checks that the Me card retains its last reading until fresh measurements arrive.
     func ownSharingCardKeepsItsSnapshotDuringMeasurementRefresh() async throws {
         let source = RefreshHealthSource()
         let repository = HealthRepository(source: source)
@@ -56,7 +60,9 @@ struct HealthLoadingTests {
         #expect(updated?.now.energy.consumed == 2000)
     }
 
-    @MainActor @Test func invalidationRefreshesCachedCalendarDaysWithoutForce() async {
+    @MainActor @Test
+    /// Checks that a calendar cell reloads stale measurements on its next ordinary read.
+    func invalidationRefreshesCachedCalendarDaysWithoutForce() async {
         let source = RefreshHealthSource()
         let repository = HealthRepository(source: source)
         let date = Calendar.current.date(byAdding: .day, value: -20, to: .now)!
@@ -75,6 +81,7 @@ struct HealthLoadingTests {
     }
 
     @MainActor @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+    /// Checks that an older read cannot overwrite a refresh triggered by the user or the health source.
     func updateDuringAReadCannotPublishTheOlderMeasurements(healthChange: Bool) async {
         let source = RefreshHealthSource()
         let repository = HealthRepository(source: source)
@@ -107,7 +114,9 @@ struct HealthLoadingTests {
         #expect(repository.measurementRevision == revision)
     }
 
-    @MainActor @Test func authorizationCompletionInvalidatesCachedZero() async {
+    @MainActor @Test
+    /// Checks that completing an authorization request lets the next read replace a cached zero.
+    func authorizationCompletionInvalidatesCachedZero() async {
         let source = RefreshHealthSource()
         await source.setFood(0)
         let repository = HealthRepository(source: source)
@@ -123,7 +132,9 @@ struct HealthLoadingTests {
         #expect(await source.foodReads == 2)
     }
 
-    @MainActor @Test func completedProgressStaysVisibleDuringForegroundRefresh() async {
+    @MainActor @Test
+    /// Checks that only the initial progress load enters the loading state.
+    func completedProgressStaysVisibleDuringForegroundRefresh() async {
         let source = SuspendedHealthSource(queryCount: 1)
         let repository = HealthRepository(source: source)
         let history = ProgressHistory()
@@ -143,28 +154,38 @@ struct HealthLoadingTests {
         #expect(!history.isLoading)
     }
 
-    @Test func unresolvedEnergyWaitsForData() {
+    @Test
+    /// Checks the loading state before the energy estimate is available.
+    func unresolvedEnergyWaitsForData() {
         #expect(CalorieDataState(energy: nil, balanceGoal: 500, isLoss: true) == .loading)
         #expect(CalorieDataState(energy: nil, balanceGoal: 500, isLoss: false) == .loading)
     }
 
-    @Test func confirmedMissingEnergyIsIncomplete() {
+    @Test
+    /// Checks the setup state for a completed estimate with zero energy.
+    func confirmedMissingEnergyIsIncomplete() {
         #expect(CalorieDataState(energy: 0, balanceGoal: 500, isLoss: true) == .incomplete)
         #expect(CalorieDataState(energy: 0, balanceGoal: 500, isLoss: false) == .incomplete)
     }
 
-    @Test func validBudgetsResolveWithoutWaiting() {
+    @Test
+    /// Checks that a usable energy budget makes the calorie card ready.
+    func validBudgetsResolveWithoutWaiting() {
         #expect(CalorieDataState(energy: 2500, balanceGoal: 500, isLoss: true) == .ready)
         #expect(CalorieDataState(energy: 2500, balanceGoal: 500, isLoss: false) == .ready)
         #expect(CalorieDataState(energy: 500, balanceGoal: 0, isLoss: true) == .ready)
     }
 
-    @Test func invalidGoalsRemainActionableWhileLoading() {
+    @Test
+    /// Checks that the user can correct an invalid goal before energy finishes loading.
+    func invalidGoalsRemainActionableWhileLoading() {
         #expect(CalorieDataState(energy: nil, balanceGoal: -1, isLoss: true) == .incomplete)
         #expect(CalorieDataState(energy: 500, balanceGoal: 500, isLoss: true) == .incomplete)
     }
 
-    @MainActor @Test func emptyDayIsLoadedOnlyAfterItsQueriesFinish() async {
+    @MainActor @Test
+    /// Checks that a completed empty day can be distinguished from a pending read.
+    func emptyDayIsLoadedOnlyAfterItsQueriesFinish() async {
 
         let source = SuspendedHealthSource()
         let day = HealthInterface(.empty(for: .now), repository: HealthRepository(source: source))
@@ -180,7 +201,9 @@ struct HealthLoadingTests {
         #expect(day.sample.steps == 0)
     }
 
-    @MainActor @Test func cancelledPageCallerStillCompletesItsSharedDayLoad() async {
+    @MainActor @Test
+    /// Checks that leaving a page lets its shared day load finish for other consumers.
+    func cancelledPageCallerStillCompletesItsSharedDayLoad() async {
 
         let source = SuspendedHealthSource()
         let day = HealthInterface(.empty(for: .now), repository: HealthRepository(source: source))
@@ -194,7 +217,9 @@ struct HealthLoadingTests {
         #expect(day.hasLoadedSnapshot)
     }
 
-    @MainActor @Test func streakDoesNotPublishAnInitialZeroAsACompletedCount() async {
+    @MainActor @Test
+    /// Checks that a zero streak becomes available only after the energy queries finish.
+    func streakDoesNotPublishAnInitialZeroAsACompletedCount() async {
 
         let source = SuspendedHealthSource(queryCount: 3)
         let streak = Streak(repository: HealthRepository(source: source))
@@ -212,6 +237,7 @@ struct HealthLoadingTests {
     }
 
     @MainActor @Test(arguments: [false, true])
+    /// Checks that cancellation before or during a recount preserves the last completed count.
     func cancelledStreakRefreshPreservesLoadedCount(cancelBeforeStarting: Bool) async {
         let source = SuspendedHealthSource(queryCount: 3)
         let streak = Streak(repository: HealthRepository(source: source))
@@ -241,7 +267,9 @@ struct HealthLoadingTests {
         #expect(streak.streaks == count)
     }
 
-    @MainActor @Test func editedMeasurementsKeepSnapshotsCountAndMembershipTogether() async throws {
+    @MainActor @Test
+    /// Checks that a measurement or goal change updates the day, estimates, and streak consistently.
+    func editedMeasurementsKeepSnapshotsCountAndMembershipTogether() async throws {
 
         let settings = Settings.shared
         let original = (settings.dataSource, settings.energyUnit, settings.weightGoal, settings.balanceGoal)
@@ -329,7 +357,12 @@ struct HealthLoadingTests {
         #expect(!streak.hasLoadedCount)
         await page.updateMetrics(animated: false)
         let history = try await repository.fetchStreakEnergy(
-            endingOn: dates[1], days: 1, source: .apple, energyUnit: .kJ, customActive: 0, customPassive: 0
+            endingOn: dates[1],
+            days: 1,
+            source: .apple,
+            energyUnit: .kJ,
+            customActive: 0,
+            customPassive: 0
         )
         #expect(page.sample.now == history.first)
         #expect(page.sample.burnedActive == 2092)
@@ -342,7 +375,9 @@ struct HealthLoadingTests {
         #expect(unchanged.now == history.first)
     }
 
-    @MainActor @Test func savedExclusionsUpdateStreakCountAndMembershipWithoutReloading() async throws {
+    @MainActor @Test
+    /// Checks that adding or removing an exclusion updates streak membership from loaded measurements.
+    func savedExclusionsUpdateStreakCountAndMembershipWithoutReloading() async throws {
 
         let settings = Settings.shared
         let original = (settings.dataSource, settings.energyUnit, settings.weightGoal, settings.balanceGoal)
@@ -405,7 +440,9 @@ struct HealthLoadingTests {
         for date in dates[1...3] { #expect(streak.contains(date)) }
     }
 
-    @MainActor @Test func editsInvalidateInFlightSnapshotsAndRecounts() async {
+    @MainActor @Test
+    /// Checks that pending day and streak reads discard results for an older measurement revision.
+    func editsInvalidateInFlightSnapshotsAndRecounts() async {
 
         let source = SuspendedHealthSource(queryCount: 11)
         let repository = HealthRepository(source: source)
@@ -430,7 +467,9 @@ struct HealthLoadingTests {
         #expect(page.sample.consumed > 0)
     }
 
-    @MainActor @Test func failedFoodReadIsUnavailableAndCanRecover() async {
+    @MainActor @Test
+    /// Checks that a failed food read hides unavailable values until a successful refresh.
+    func failedFoodReadIsUnavailableAndCanRecover() async {
 
         let source = FailableHealthSource()
         let repository = HealthRepository(source: source)
@@ -454,7 +493,9 @@ struct HealthLoadingTests {
         #expect(streak.hasLoadedCount)
     }
 
-    @MainActor @Test func customSnapshotDoesNotRequireUnusedBurnMeasurements() async {
+    @MainActor @Test
+    /// Checks that a failed resting-energy query cannot prevent a day with custom burn values from loading.
+    func customSnapshotDoesNotRequireUnusedBurnMeasurements() async {
 
         let source = FailableHealthSource()
         await source.fail(.basalEnergyBurned)
@@ -470,7 +511,9 @@ struct HealthLoadingTests {
         #expect(data.consumed == 1000)
     }
 
-    @MainActor @Test func capturedSnapshotKeepsItsOriginalUnitsAndGoals() async {
+    @MainActor @Test
+    /// Checks that later settings changes do not alter the policy used by a day read.
+    func capturedSnapshotKeepsItsOriginalUnitsAndGoals() async {
 
         let settings = Settings.shared
         let unit = settings.energyUnit
@@ -497,7 +540,9 @@ struct HealthLoadingTests {
         #expect(policy != HealthSnapshotPolicy(settings: settings))
     }
 
-    @MainActor @Test func lateEstimatesCannotReplaceANewerRefresh() async {
+    @MainActor @Test
+    /// Checks that finishing an older estimate last preserves the result of the newer refresh.
+    func lateEstimatesCannotReplaceANewerRefresh() async {
 
         let settings = Settings.shared
         let unit = settings.energyUnit
@@ -533,7 +578,9 @@ struct HealthLoadingTests {
         #expect(settings.showActive + settings.showResting == 2600)
     }
 
-    @MainActor @Test func watchSettingsTransferIncludesStepsAndAcceptsOlderPayloads() throws {
+    @MainActor @Test
+    /// Checks step-goal transfer and preservation of local settings if an older payload omits a field.
+    func watchSettingsTransferIncludesStepsAndAcceptsOlderPayloads() throws {
 
         let settings = Settings.shared
         let original = settings.stepsGoal
@@ -636,6 +683,7 @@ private actor SuspendedHealthSource: HealthDataSource {
 
 }
 
+/// Health source with a selectable quantity that fails to load.
 private actor FailableHealthSource: HealthDataSource {
 
     private var failedType: HKQuantityTypeIdentifier?
@@ -643,7 +691,10 @@ private actor FailableHealthSource: HealthDataSource {
     func fail(_ type: HKQuantityTypeIdentifier?) { failedType = type }
 
     func dailySums(
-        _ type: HKQuantityTypeIdentifier, from start: Date, to end: Date, unit: HKUnit
+        _ type: HKQuantityTypeIdentifier,
+        from start: Date,
+        to end: Date,
+        unit: HKUnit
     ) async throws -> [Date: Double] {
 
         if type == failedType { throw HKError(.errorHealthDataUnavailable) }
@@ -663,12 +714,16 @@ private actor FailableHealthSource: HealthDataSource {
 
 }
 
+/// Health source that lets tests complete pending estimate queries in a selected order.
 private actor OrderedEstimatesSource: HealthDataSource {
 
     private var queries: [(HKQuantityTypeIdentifier, Date, CheckedContinuation<[Date: Double], Error>)] = []
 
     func dailySums(
-        _ type: HKQuantityTypeIdentifier, from start: Date, to end: Date, unit: HKUnit
+        _ type: HKQuantityTypeIdentifier,
+        from start: Date,
+        to end: Date,
+        unit: HKUnit
     ) async throws -> [Date: Double] {
         try await withCheckedThrowingContinuation { queries.append((type, start, $0)) }
     }
@@ -696,17 +751,8 @@ private actor OrderedEstimatesSource: HealthDataSource {
 }
 
 
+/// Sample profile history, nutrition, unit conversion, and preference transfer tests.
 struct SampleHealthProfileTests {
-
-    private var calendar: Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Europe/Zurich")!
-        return calendar
-    }
-
-    private var now: Date {
-        calendar.date(from: DateComponents(year: 2026, month: 10, day: 25, hour: 12))!
-    }
 
     private let measurements: [(HKQuantityTypeIdentifier, HKUnit)] = [
         (.basalEnergyBurned, .kilocalorie()), (.activeEnergyBurned, .kilocalorie()),
@@ -716,6 +762,7 @@ struct SampleHealthProfileTests {
     ]
 
     @Test(arguments: SampleHealthProfile.allCases)
+    /// Checks that measurements for a completed sample day stay fixed as the reference date advances.
     func dailyMeasurementsRepeatAndHistoryDoesNotDrift(profile: SampleHealthProfile) throws {
         let date = calendar.date(byAdding: .day, value: -1, to: now)!
         let later = calendar.date(byAdding: .day, value: 2, to: now)!
@@ -730,7 +777,9 @@ struct SampleHealthProfileTests {
         }
     }
 
-    @Test func profilesHaveDistinctHistoriesAndCoherentNutrition() throws {
+    @Test
+    /// Checks that each profile has a distinct energy history and that nutrients account for intake.
+    func profilesHaveDistinctHistoriesAndCoherentNutrition() throws {
         var histories = Set<[Double]>()
         for profile in SampleHealthProfile.allCases {
             var intakeHistory: [Double] = []
@@ -753,17 +802,24 @@ struct SampleHealthProfileTests {
             #expect(histories.insert(intakeHistory).inserted)
             let averageBalance = balances.reduce(0, +) / Double(balances.count)
             switch profile {
-            case .active: #expect(averageBalance > 200)
-            case .lowActivity: #expect(averageBalance < -100)
-            case .maintenance: #expect(abs(averageBalance) < 150)
-            case .irregularLogging:
-                #expect(intakeHistory.contains(0))
-                #expect(intakeHistory.contains { $0 > 0 })
+                case .active:
+                    #expect(averageBalance > 200)
+
+                case .lowActivity:
+                    #expect(averageBalance < -100)
+
+                case .maintenance:
+                    #expect(abs(averageBalance) < 150)
+
+                case .irregularLogging:
+                    #expect(intakeHistory.contains(0))
+                    #expect(intakeHistory.contains { $0 > 0 })
             }
         }
     }
 
     @Test(arguments: SampleHealthProfile.allCases)
+    /// Checks interval totals, weight, and unit conversion against the profile for the same day.
     func sourceUsesProfileForEnergyIntervalsWeightsAndUnits(profile: SampleHealthProfile) async throws {
         let source = SampleHealthDataSource(now: now, calendar: calendar, profile: profile)
         let start = calendar.startOfDay(for: now)
@@ -781,7 +837,9 @@ struct SampleHealthProfileTests {
         #expect(latest.0 == weights.first?.weightAvg)
     }
 
-    @MainActor @Test func selectionPersistsAndInvalidatesMeasurementsWithoutChangingOtherModes() throws {
+    @MainActor @Test
+    /// Checks that changing profiles survives relaunch and invalidates data while preserving mode settings.
+    func selectionPersistsAndInvalidatesMeasurementsWithoutChangingOtherModes() throws {
         let suite = "SampleHealthProfileTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -806,7 +864,9 @@ struct SampleHealthProfileTests {
         #expect(HealthDataMode(defaults: defaults).sampleProfile == .active)
     }
 
-    @MainActor @Test func profileSurvivesWatchSettingsEncoding() throws {
+    @MainActor @Test
+    /// Checks that a watch settings round trip preserves each sample profile.
+    func profileSurvivesWatchSettingsEncoding() throws {
         for profile in SampleHealthProfile.allCases {
             var snapshot = WatchSettingsSnapshot(settings: .shared, weightHistory: nil)
             snapshot.sampleProfile = profile.rawValue
@@ -818,21 +878,44 @@ struct SampleHealthProfileTests {
 
 }
 
+extension SampleHealthProfileTests {
+
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Zurich")!
+        return calendar
+    }
+
+    private var now: Date {
+        calendar.date(from: DateComponents(year: 2026, month: 10, day: 25, hour: 12))!
+    }
+
+}
+
 @Suite(.serialized)
+/// Energy, nutrient, and weight expectations for the marketing sample data.
 struct MarketingHealthTests {
 
     private let profile = MarketingHealthProfile(
-        balanceGoal: 200, proteinGoal: 150, carbsGoal: 240, fatsGoal: 93
+        balanceGoal: 200,
+        proteinGoal: 150,
+        carbsGoal: 240,
+        fatsGoal: 93
     )
 
-    @Test(arguments: [200, 500]) func macrosReconcileWithIntakeAndDeficit(goal: Int) throws {
+    @Test(arguments: [200, 500])
+    /// Checks that sample nutrient amounts account for the intake shown for the day.
+    func macrosReconcileWithIntakeAndDeficit(goal: Int) throws {
         let now = Calendar.current.startOfDay(for: .now).addingTimeInterval(12 * 3600)
         let budget = Double(2600 - goal)
         let carbsGoal = Int((budget * 0.4 / 4).rounded())
         let fatsGoal = Int((budget * 0.35 / 9).rounded())
         let proteinGoal = Int((budget * 0.25 / 4).rounded())
         let profile = MarketingHealthProfile(
-            balanceGoal: Double(goal), proteinGoal: proteinGoal, carbsGoal: carbsGoal, fatsGoal: fatsGoal
+            balanceGoal: Double(goal),
+            proteinGoal: proteinGoal,
+            carbsGoal: carbsGoal,
+            fatsGoal: fatsGoal
         )
         for daysAgo in 0..<7 {
             let date = Calendar.current.date(byAdding: .day, value: -daysAgo, to: now)!
@@ -850,7 +933,9 @@ struct MarketingHealthTests {
         }
     }
 
-    @MainActor @Test func todayHasRoundedEnergyAndVisibleProjectionAtAnyHour() async {
+    @MainActor @Test
+    /// Checks rounded energy totals and the remaining midnight projection across the sample day.
+    func todayHasRoundedEnergyAndVisibleProjectionAtAnyHour() async {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: .now)
         for hour in [1, 8, 15, 23] {
@@ -871,7 +956,9 @@ struct MarketingHealthTests {
         }
     }
 
-    @MainActor @Test func everyRollingWeekHasTwoDifferentSurpluses() async throws {
+    @MainActor @Test
+    /// Checks the two surplus days and five deficit days in each rolling sample week.
+    func everyRollingWeekHasTwoDifferentSurpluses() async throws {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: .now)
         let now = today.addingTimeInterval(12 * 3600)
@@ -879,7 +966,12 @@ struct MarketingHealthTests {
         for offset in 0..<14 {
             let end = calendar.date(byAdding: .day, value: -offset, to: today)!
             let days = try await repository.fetchStreakEnergy(
-                endingOn: end, days: 7, source: .apple, energyUnit: .kcal, customActive: 0, customPassive: 0
+                endingOn: end,
+                days: 7,
+                source: .apple,
+                energyUnit: .kcal,
+                customActive: 0,
+                customPassive: 0
             )
             let surpluses = days.filter { $0.balance < 0 }.map(\.balance).sorted()
             #expect(surpluses == [-360, -140])
@@ -887,7 +979,9 @@ struct MarketingHealthTests {
         }
     }
 
-    @MainActor @Test func marketingWeightsDeclineAndConvertEnergyUnits() async throws {
+    @MainActor @Test
+    /// Checks the marketing weight trend and the same energy measurements in different units.
+    func marketingWeightsDeclineAndConvertEnergyUnits() async throws {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: .now)
         let now = today.addingTimeInterval(12 * 3600)

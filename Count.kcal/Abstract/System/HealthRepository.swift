@@ -12,8 +12,6 @@ final class HealthRepository {
     /// Invalidates cached measurements without changing the source or clearing visible data.
     private(set) var measurementRevision = 0
 
-    func invalidateMeasurements() { measurementRevision += 1 }
-
     #if DEBUG && (os(iOS) || os(watchOS))
     private var developmentRevision = 0
     @ObservationIgnored private var developmentSourceRevision: String?
@@ -112,7 +110,9 @@ final class HealthRepository {
 
 extension HealthRepository {
 
+    /// Indicates that the repository uses the marketing sample profile.
     var usesMarketingSamples: Bool { injectedSource == nil && HealthDataMode.isMarketingDataEnabled }
+    /// Indicates that the repository uses sample data selected by the app.
     var usesSampleMeasurements: Bool { injectedSource == nil && HealthDataMode.isSampleDataEnabled }
 
     /// Invalidates consumers after a source change or a temporary measurement edit.
@@ -220,11 +220,16 @@ extension HealthRepository {
         return (weight.map(WeightChartData.roundedWeight), sampleDate)
     }
 
+    /// Earliest weight date available from the selected source.
     var earliestWeightSampleDate: Date? { dataSource.earliestWeightSampleDate }
 
+    /// Forwards weight change notifications from the selected source.
     func weightChanges() -> AsyncStream<Void> { dataSource.weightChanges() }
 
-    /// The foreground consumer owns observation and cancels it when it leaves.
+    /// Marks loaded snapshots stale so the next read can update their measurements.
+    func invalidateMeasurements() { measurementRevision += 1 }
+
+    /// Marks cached measurements stale for each change reported by the active source.
     func observeMeasurementChanges() async {
         for await _ in dataSource.measurementChanges() {
             guard !Task.isCancelled else { return }
@@ -232,11 +237,21 @@ extension HealthRepository {
         }
     }
 
-    /// Sample mode never requests HealthKit authorization.
+    /// Requests access through the selected source and invalidates cached measurements after it returns.
     func requestPermission() async -> Bool {
         let completed = await dataSource.requestPermission()
         invalidateMeasurements()
         return completed
+    }
+
+    /// Selected measurement source with any active development overrides.
+    var dataSource: any HealthDataSource {
+        #if DEBUG && (os(iOS) || os(watchOS))
+        if developmentSourceRevision == HealthDataMode.currentRevision, !developmentDays.isEmpty {
+            return DevelopmentMeasurements(base: baseSource, days: developmentDays)
+        }
+        #endif
+        return baseSource
     }
 
     /// Returns the prior seven days' average for settings and legacy callers.
@@ -287,13 +302,14 @@ extension HealthRepository {
 
 extension HealthRepository {
 
-    var dataSource: any HealthDataSource {
+    private func snapshotSource(policy: HealthSnapshotPolicy, now: Date) -> any HealthDataSource {
         #if DEBUG && (os(iOS) || os(watchOS))
-        if developmentSourceRevision == HealthDataMode.currentRevision, !developmentDays.isEmpty {
-            return DevelopmentMeasurements(base: baseSource, days: developmentDays)
+        if injectedSource == nil, HealthDataMode.isSampleDataEnabled,
+           developmentSourceRevision != HealthDataMode.currentRevision || developmentDays.isEmpty {
+            return sampleSource(policy: policy, now: now)
         }
         #endif
-        return baseSource
+        return dataSource
     }
 
     private var baseSource: any HealthDataSource {
@@ -304,20 +320,6 @@ extension HealthRepository {
         }
         #endif
         return healthKit
-    }
-
-}
-
-extension HealthRepository {
-
-    private func snapshotSource(policy: HealthSnapshotPolicy, now: Date) -> any HealthDataSource {
-        #if DEBUG && (os(iOS) || os(watchOS))
-        if injectedSource == nil, HealthDataMode.isSampleDataEnabled,
-           developmentSourceRevision != HealthDataMode.currentRevision || developmentDays.isEmpty {
-            return sampleSource(policy: policy, now: now)
-        }
-        #endif
-        return dataSource
     }
 
     #if DEBUG && (os(iOS) || os(watchOS))
@@ -337,25 +339,35 @@ extension HealthRepository {
 #if DEBUG && (os(iOS) || os(watchOS))
 extension HealthRepository {
 
+    /// Measurement source that replaces selected daily totals during development.
     private struct DevelopmentMeasurements: HealthDataSource {
 
         let base: any HealthDataSource
         let days: [Date: [HKQuantityTypeIdentifier: HKQuantity]]
 
         func dailySums(
-            _ type: HKQuantityTypeIdentifier, from start: Date, to end: Date, unit: HKUnit
+            _ type: HKQuantityTypeIdentifier,
+            from start: Date,
+            to end: Date,
+            unit: HKUnit
         ) async throws -> [Date: Double] {
             replacing(try await base.dailySums(type, from: start, to: end, unit: unit), type, start, end, unit)
         }
 
         func energySums(
-            _ type: HKQuantityTypeIdentifier, from start: Date, to end: Date, unit: HKUnit
+            _ type: HKQuantityTypeIdentifier,
+            from start: Date,
+            to end: Date,
+            unit: HKUnit
         ) async throws -> [Date: Double] {
             replacing(try await base.energySums(type, from: start, to: end, unit: unit), type, start, end, unit)
         }
 
         func energyIntervals(
-            _ type: HKQuantityTypeIdentifier, from start: Date, to end: Date, unit: HKUnit
+            _ type: HKQuantityTypeIdentifier,
+            from start: Date,
+            to end: Date,
+            unit: HKUnit
         ) async throws -> [Date: Double] {
 
             let intervals = try await base.energyIntervals(type, from: start, to: end, unit: unit)
@@ -381,8 +393,11 @@ extension HealthRepository {
         func requestPermission() async -> Bool { await base.requestPermission() }
 
         private func replacing(
-            _ values: [Date: Double], _ type: HKQuantityTypeIdentifier,
-            _ start: Date, _ end: Date, _ unit: HKUnit
+            _ values: [Date: Double],
+            _ type: HKQuantityTypeIdentifier,
+            _ start: Date,
+            _ end: Date,
+            _ unit: HKUnit
         ) -> [Date: Double] {
 
             var result = values

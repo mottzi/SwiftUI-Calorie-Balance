@@ -1,19 +1,30 @@
 import HealthKit
 import OSLog
 
-/// The production adapter. It requests read access only and never saves samples.
+/// Read-only HealthKit source for energy, nutrients, steps, and weight.
 final class HealthKitDataSource: HealthDataSource {
 
     private let store: HKHealthStore
-    private static let logger = Logger(subsystem: "com.count.kcal.app", category: "HealthKit")
 
     init(store: HKHealthStore = HKHealthStore()) { self.store = store }
 
-    func dailySums(_ type: HKQuantityTypeIdentifier, from start: Date, to end: Date, unit: HKUnit) async throws -> [Date: Double] {
+    /// Returns one total for each day in the query range.
+    func dailySums(
+        _ type: HKQuantityTypeIdentifier,
+        from start: Date,
+        to end: Date,
+        unit: HKUnit
+    ) async throws -> [Date: Double] {
         try await energySums(type, from: start, to: end, unit: unit)
     }
 
-    func energySums(_ type: HKQuantityTypeIdentifier, from start: Date, to end: Date, unit: HKUnit) async throws -> [Date: Double] {
+    /// Groups cumulative HealthKit samples in daily intervals.
+    func energySums(
+        _ type: HKQuantityTypeIdentifier,
+        from start: Date,
+        to end: Date,
+        unit: HKUnit
+    ) async throws -> [Date: Double] {
         try await sums(type, from: start, to: end, unit: unit, interval: DateComponents(day: 1))
     }
 
@@ -27,6 +38,7 @@ final class HealthKitDataSource: HealthDataSource {
         try await sums(type, from: start, to: end, unit: unit, interval: DateComponents(minute: 15))
     }
 
+    /// Returns a weight average for each daily bucket, including days without samples.
     func weights(from start: Date, to end: Date, unit: HKUnit) async throws -> [WeightChartData] {
         try Task.checkCancellation()
         guard HKHealthStore.isHealthDataAvailable() else { throw HKError(.errorHealthDataUnavailable) }
@@ -53,6 +65,7 @@ final class HealthKitDataSource: HealthDataSource {
         return weights
     }
 
+    /// Returns the most recent weight and its start date, or two nil values if none exists.
     func latestWeight(before end: Date, unit: HKUnit) async throws -> (Double?, Date?) {
         try Task.checkCancellation()
         guard HKHealthStore.isHealthDataAvailable() else { throw HKError(.errorHealthDataUnavailable) }
@@ -72,6 +85,7 @@ final class HealthKitDataSource: HealthDataSource {
         return (sample.quantity.doubleValue(for: unit), sample.startDate)
     }
 
+    /// HealthKit’s earliest permitted sample date on Apple Watch.
     var earliestWeightSampleDate: Date? {
         #if os(watchOS)
         store.earliestPermittedSampleDate()
@@ -80,7 +94,7 @@ final class HealthKitDataSource: HealthDataSource {
         #endif
     }
 
-    /// Observe only while a foreground consumer is listening; no background delivery needed.
+    /// Signals body mass changes until the consumer ends observation.
     func weightChanges() -> AsyncStream<Void> {
 
         let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
@@ -94,6 +108,7 @@ final class HealthKitDataSource: HealthDataSource {
         return stream
     }
 
+    /// Requests read access for the quantity types used in the app.
     func requestPermission() async -> Bool {
         let identifiers: [HKQuantityTypeIdentifier] = [
             .activeEnergyBurned, .basalEnergyBurned, .dietaryEnergyConsumed,
@@ -112,7 +127,7 @@ final class HealthKitDataSource: HealthDataSource {
         }
     }
 
-    /// Foreground invalidation only. Cancelling the consumer stops the observer.
+    /// Signals energy, nutrient, or step changes until the consumer ends observation.
     func measurementChanges() -> AsyncStream<Void> {
         guard HKHealthStore.isHealthDataAvailable() else { return AsyncStream { $0.finish() } }
         let identifiers: [HKQuantityTypeIdentifier] = [
@@ -187,5 +202,11 @@ extension HealthKitDataSource {
             throw error
         }
     }
+
+}
+
+extension HealthKitDataSource {
+
+    private static let logger = Logger(subsystem: "com.count.kcal.app", category: "HealthKit")
 
 }

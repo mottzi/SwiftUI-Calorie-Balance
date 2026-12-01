@@ -12,15 +12,6 @@ final class HealthInterface: Identifiable, Hashable {
     /// The last complete health snapshot published for this day.
     private(set) var sample: HealthData
 
-    /// An empty query result is loaded data; the initial zero snapshot is not.
-    var hasLoadedSnapshot: Bool { sample.lastDataSync != nil && !sample.isUnavailable }
-
-    /// The previous sample can stay visible during a measurement-only refresh.
-    var hasDisplayableSnapshot: Bool { hasLoadedSnapshot && loadedKey?.policy == snapshotPolicy }
-
-    /// Publication requires measurements calculated with the current units and source policy.
-    var hasCurrentSnapshot: Bool { hasLoadedSnapshot && loadedKey == snapshotKey }
-
     @ObservationIgnored private let repository: HealthRepository
     @ObservationIgnored private let settings: Settings
     @ObservationIgnored private var requestID = 0
@@ -28,6 +19,7 @@ final class HealthInterface: Identifiable, Hashable {
     @ObservationIgnored private var pendingKey: SnapshotKey?
     @ObservationIgnored private var pendingLoad: Task<Void, Never>?
 
+    /// Sets the day identity to local midnight and uses it for the initial sample.
     init(_ healthData: HealthData, repository: HealthRepository? = nil, settings: Settings? = nil) {
         let day = Calendar.current.startOfDay(for: healthData.date)
         id = day
@@ -38,9 +30,10 @@ final class HealthInterface: Identifiable, Hashable {
         self.settings = settings ?? .shared
     }
 
+    /// Creates a day model with the shared repository and settings.
     convenience init(data: HealthData) { self.init(data) }
 
-    /// Shares a day load across callers, including callers cancelled by paging.
+    /// Shares a day load across callers unless a forced refresh replaces the pending load.
     func updateMetrics(animated: Bool = true, force: Bool = false) async {
 
         guard !Task.isCancelled else { return }
@@ -79,6 +72,46 @@ final class HealthInterface: Identifiable, Hashable {
         await load.value
     }
 
+}
+
+extension HealthInterface {
+
+    /// An empty query result is loaded data; the initial zero snapshot is not.
+    var hasLoadedSnapshot: Bool { sample.lastDataSync != nil && !sample.isUnavailable }
+
+    /// The previous sample can stay visible during a measurement-only refresh.
+    var hasDisplayableSnapshot: Bool { hasLoadedSnapshot && loadedKey?.policy == snapshotPolicy }
+
+    /// Publication requires measurements calculated with the current units and source policy.
+    var hasCurrentSnapshot: Bool { hasLoadedSnapshot && loadedKey == snapshotKey }
+
+    /// Tells views whether this model is the current calendar day.
+    var isTodayPage: Bool { id.isToday }
+
+    /// Replaces the isolated onboarding snapshot without changing repository measurements.
+    func randomizeDemoData() {
+
+        pendingLoad?.cancel()
+        pendingLoad = nil
+        pendingKey = nil
+        requestID += 1
+        sample = .example(for: id, random: true)
+    }
+
+}
+
+extension HealthInterface {
+
+    /// Compares fixed calendar-day identities.
+    nonisolated static func == (lhs: HealthInterface, rhs: HealthInterface) -> Bool { lhs.id == rhs.id }
+
+    /// Hashes the same fixed day used by equality.
+    nonisolated func hash(into hasher: inout Hasher) { hasher.combine(id) }
+
+}
+
+extension HealthInterface {
+
     private var snapshotKey: SnapshotKey {
         SnapshotKey(policy: snapshotPolicy, measurementRevision: repository.measurementRevision)
     }
@@ -96,11 +129,17 @@ final class HealthInterface: Identifiable, Hashable {
         )
     }
 
+}
+
+extension HealthInterface {
+
+    /// Source policy and measurement revision for one day load.
     private struct SnapshotKey: Equatable {
         let policy: SnapshotPolicy
         let measurementRevision: Int
     }
 
+    /// Source, calendar, units, and goals that determine whether a day can stay on screen.
     private struct SnapshotPolicy: Equatable {
         let revision: String
 
@@ -111,29 +150,6 @@ final class HealthInterface: Identifiable, Hashable {
         let active: Int
         let passive: Int
         let marketingGoals: [Int]
-    }
-
-    /// Compares fixed calendar-day identities.
-    nonisolated static func == (lhs: HealthInterface, rhs: HealthInterface) -> Bool { lhs.id == rhs.id }
-
-    /// Hashes the same fixed day used by equality.
-    nonisolated func hash(into hasher: inout Hasher) { hasher.combine(id) }
-
-}
-
-extension HealthInterface {
-
-    /// Tells views whether this model is the current calendar day.
-    var isTodayPage: Bool { id.isToday }
-
-    /// Replaces the isolated onboarding snapshot without changing repository measurements.
-    func randomizeDemoData() {
-
-        pendingLoad?.cancel()
-        pendingLoad = nil
-        pendingKey = nil
-        requestID += 1
-        sample = .example(for: id, random: true)
     }
 
 }

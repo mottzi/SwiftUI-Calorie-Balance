@@ -47,9 +47,14 @@ final class Streak {
         result = Result(key: key, count: count)
     }
 
+}
+
+extension Streak {
+
     /// The count and membership are available only for their original measurements and goals.
     var hasLoadedCount: Bool { result?.key == inputKey }
 
+    /// Number of consecutive qualifying days before the first saved exclusion.
     var streaks: Int {
 
         guard hasLoadedCount, let result else { return 0 }
@@ -66,7 +71,7 @@ final class Streak {
         excludedDays = Set(choices.filter { $0.value == .excluded }.keys)
     }
 
-    /// Completed days in the current streak, including saved exclusions.
+    /// Range from the oldest counted day up to the start of today, after exclusions.
     var currentRange: Range<Date>? {
         guard hasLoadedCount, let result else { return nil }
         let calendar = Calendar.current
@@ -84,10 +89,6 @@ final class Streak {
         requestID += 1
         result = nil
     }
-
-}
-
-extension Streak {
 
     /// Shows or hides the streak value.
     func toggleStreaksView() { withAnimation(.snappy) { showStreaksView.toggle() } }
@@ -113,11 +114,17 @@ extension Streak {
         energy.consumed > 0 && energy.meetsGoal(key.goal, isLoss: key.isLoss)
     }
 
+}
+
+extension Streak {
+
+    /// Consecutive qualifying days and the inputs used to count them.
     private struct Result: Equatable {
         let key: InputKey
         let count: Int
     }
 
+    /// Day, data source, and goal settings used to validate a completed count.
     private struct InputKey: Equatable {
         let revision: String
         let today: Date
