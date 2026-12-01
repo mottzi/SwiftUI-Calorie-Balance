@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A watch-native, read-only people list. Consent changes stay on iPhone except pausing.
+/// Watch list of shared people with access to calorie cards and pause controls.
 struct WatchSharingView: View {
     @Environment(WatchSharingStore.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -76,9 +76,14 @@ private struct WatchSharingRow: View {
         .accessibilityValue(goalAccessibility)
     }
 
+}
+
+extension WatchSharingRow {
+
     private var goalAccessibility: Text {
         person.summary?.now.goalAccessibility(hidesGoalStatus: hidesGoalStatus) ?? Text("")
     }
+
 }
 
 struct WatchSharingPersonView: View {
@@ -100,6 +105,7 @@ struct WatchSharingPersonView: View {
 private struct WatchSharingPersonContent: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
+
     @State private var mode = GraphMode.now
 
     let person: WatchSharingSnapshot.Person
@@ -110,7 +116,9 @@ private struct WatchSharingPersonContent: View {
             VStack(spacing: 16) {
                 if let today = person.today {
                     WatchSharingDayCard(
-                        snapshot: today, mode: mode, hidesGoalStatus: hidesGoalStatus,
+                        snapshot: today,
+                        mode: mode,
+                        hidesGoalStatus: hidesGoalStatus,
                         toggleMode: today.midnight == nil ? nil : toggleMode
                     )
                 } else {
@@ -152,11 +160,13 @@ private struct WatchSharingPersonContent: View {
             if person.today?.midnight != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(action: toggleMode) {
-                        Label(mode == .now ? "Show midnight estimate" : "Show current balance",
-                              systemImage: mode == .now ? "sun.min.fill" : "moon.stars.fill")
-                            .labelStyle(.iconOnly)
-                            .foregroundStyle(.white.opacity(0.9))
-                            .contentTransition(.symbolEffect(.replace))
+                        Label(
+                            mode == .now ? "Show midnight estimate" : "Show current balance",
+                            systemImage: mode == .now ? "sun.min.fill" : "moon.stars.fill"
+                        )
+                        .labelStyle(.iconOnly)
+                        .foregroundStyle(.white.opacity(0.9))
+                        .contentTransition(.symbolEffect(.replace))
                     }
                 }
             }
@@ -164,11 +174,16 @@ private struct WatchSharingPersonContent: View {
         .sensoryFeedback(.selection, trigger: mode)
     }
 
+}
+
+extension WatchSharingPersonContent {
+
     private func toggleMode() {
         withAnimation(reduceMotion ? nil : .bouncy(duration: 0.6)) {
             mode = mode == .now ? .midnight : .now
         }
     }
+
 }
 
 private struct WatchSharingEmptyPerson: View {
@@ -192,6 +207,7 @@ private struct WatchSharingEmptyPerson: View {
     }
 }
 
+/// Shared calorie reading with its capture time and an optional midnight estimate.
 private struct WatchSharingDayCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
@@ -201,22 +217,26 @@ private struct WatchSharingDayCard: View {
     let hidesGoalStatus: Bool
     var toggleMode: (() -> Void)? = nil
 
-    private var values: CalorieCardSnapshot.ModeValues {
-        mode == .midnight ? snapshot.midnight ?? snapshot.now : snapshot.now
-    }
-
-    private var goalReached: Bool? {
-        hidesGoalStatus || values.energy.isEmpty ? nil : values.visibleGoalReached
-    }
-
     var body: some View {
         VStack(spacing: 16) {
             if dynamicType.isAccessibilitySize {
-                WatchSharingLargeBalance(values: values, unit: snapshot.energyUnit.rawValue, hidesGoalStatus: hidesGoalStatus)
-                WatchSharingEnergyTotal(title: "Burned", symbol: "bolt.fill", value: values.burned,
-                                        color: snapshot.appearance.burned.color(in: .dark))
-                WatchSharingEnergyTotal(title: "Eaten", symbol: "fork.knife", value: values.consumed,
-                                        color: snapshot.appearance.consumed.color(in: .dark))
+                WatchSharingLargeBalance(
+                    values: values,
+                    unit: snapshot.energyUnit.rawValue,
+                    hidesGoalStatus: hidesGoalStatus
+                )
+                WatchSharingEnergyTotal(
+                    title: "Burned",
+                    symbol: "bolt.fill",
+                    value: values.burned,
+                    color: snapshot.appearance.burned.color(in: .dark)
+                )
+                WatchSharingEnergyTotal(
+                    title: "Eaten",
+                    symbol: "fork.knife",
+                    value: values.consumed,
+                    color: snapshot.appearance.consumed.color(in: .dark)
+                )
             } else {
                 GeometryReader { _ in
                     WatchCalorieDashboard(
@@ -250,14 +270,22 @@ private struct WatchSharingDayCard: View {
     }
 }
 
-private struct WatchSharingDashboardBalance: View {
-    let snapshot: CalorieCardSnapshot
-    let mode: GraphMode
-    let goalReached: Bool?
+extension WatchSharingDayCard {
 
     private var values: CalorieCardSnapshot.ModeValues {
         mode == .midnight ? snapshot.midnight ?? snapshot.now : snapshot.now
     }
+
+    private var goalReached: Bool? {
+        hidesGoalStatus || values.energy.isEmpty ? nil : values.visibleGoalReached
+    }
+
+}
+
+private struct WatchSharingDashboardBalance: View {
+    let snapshot: CalorieCardSnapshot
+    let mode: GraphMode
+    let goalReached: Bool?
 
     var body: some View {
         WatchCalorieDashboardRing(
@@ -282,14 +310,22 @@ private struct WatchSharingDashboardBalance: View {
         .accessibilityLabel(Text("\(abs(values.balance)) \(snapshot.energyUnit.rawValue) \(Text(values.balanceTitle))"))
         .accessibilityValue(goalAccessibility)
     }
+}
+
+extension WatchSharingDashboardBalance {
+
+    private var values: CalorieCardSnapshot.ModeValues {
+        mode == .midnight ? snapshot.midnight ?? snapshot.now : snapshot.now
+    }
 
     private var goalAccessibility: Text {
         guard let goalReached else { return Text("") }
         return goalReached ? Text("Goal reached") : Text("Goal not reached")
     }
+
 }
 
-/// At accessibility sizes the values have their own space, rather than shrinking inside a ring.
+/// Shared balance and goal status in a text layout for accessibility sizes.
 private struct WatchSharingLargeBalance: View {
     let values: CalorieCardSnapshot.ModeValues
     let unit: String
@@ -381,9 +417,11 @@ private struct WatchSharingHistoryRow: View {
     }
 }
 
+/// Pause confirmation and status while the iPhone applies the change.
 private struct WatchSharingPauseControl: View {
     @Environment(WatchSharingStore.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     @State private var confirmsPause = false
     let person: WatchSharingSnapshot.Person
 
@@ -426,10 +464,6 @@ private struct WatchSharingPauseControl: View {
 }
 
 private struct WatchSharingRing: View {
-    enum Style {
-        case row, placeholder
-    }
-
     let snapshot: CalorieCardSnapshot?
     let hidesGoalStatus: Bool
     var style: Style = .row
@@ -441,9 +475,11 @@ private struct WatchSharingRing: View {
         CalorieCircleGraph(
             energy: values?.energy ?? EnergyBalance(active: 0, resting: 0, consumed: 0),
             configuration: configuration,
-            palette: .init(burned: snapshot?.appearance.burned.color(in: .dark) ?? .clear,
-                           consumed: snapshot?.appearance.consumed.color(in: .dark) ?? .clear,
-                           empty: snapshot?.appearance.graphEmpty.color(in: .dark) ?? Color(white: 0.28))
+            palette: .init(
+                burned: snapshot?.appearance.burned.color(in: .dark) ?? .clear,
+                consumed: snapshot?.appearance.consumed.color(in: .dark) ?? .clear,
+                empty: snapshot?.appearance.graphEmpty.color(in: .dark) ?? Color(white: 0.28)
+            )
         )
         .frame(width: size, height: size)
         .overlay {
@@ -459,6 +495,13 @@ private struct WatchSharingRing: View {
         .accessibilityHidden(true)
     }
 
+    enum Style {
+        case row, placeholder
+    }
+}
+
+extension WatchSharingRing {
+
     private func configuration(for size: CGFloat) -> CalorieCircleConfiguration {
         if style == .row {
             var configuration = GraphContext.circle.configuration(for: size, cutout: 0.2)
@@ -467,6 +510,7 @@ private struct WatchSharingRing: View {
         }
         return .init(lineWidth: size * 0.09, ringSpacing: size * 0.025, segmentGap: size * 0.025)
     }
+
 }
 
 private struct WatchSharingBalanceText: View {
@@ -475,11 +519,13 @@ private struct WatchSharingBalanceText: View {
     let unit: String
 
     var body: some View {
-        Text("\(Text(abs(values.balance), format: .number)) \(unit) \(Text(values.balanceTitle).foregroundStyle(.secondary))")
-            .font(.footnote.monospacedDigit())
-            .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
-            .minimumScaleFactor(dynamicType.isAccessibilitySize ? 1 : 0.8)
-            .fixedSize(horizontal: false, vertical: true)
+        Text(
+            "\(Text(abs(values.balance), format: .number)) \(unit) \(Text(values.balanceTitle).foregroundStyle(.secondary))"
+        )
+        .font(.footnote.monospacedDigit())
+        .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
+        .minimumScaleFactor(dynamicType.isAccessibilitySize ? 1 : 0.8)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -495,23 +541,27 @@ private struct WatchSharingTimestamp: View {
     }
 }
 
-private extension CalorieCardSnapshot.ModeValues {
-    var balanceTitle: LocalizedStringResource {
+extension CalorieCardSnapshot.ModeValues {
+
+    fileprivate var balanceTitle: LocalizedStringResource {
         balance == 0 ? "Balance" : balance > 0 ? "Deficit" : "Surplus"
     }
 
-    func goalAccessibility(hidesGoalStatus: Bool) -> Text {
+    fileprivate func goalAccessibility(hidesGoalStatus: Bool) -> Text {
         guard !hidesGoalStatus, !energy.isEmpty, let reached = visibleGoalReached else { return Text("") }
         return reached ? Text("Goal reached") : Text("Goal not reached")
     }
+
 }
 
-private extension WatchSharingSnapshot.Person {
-    var status: LocalizedStringResource {
+extension WatchSharingSnapshot.Person {
+
+    fileprivate var status: LocalizedStringResource {
         if scopes.isEmpty { return "Sharing paused" }
         if !isReady { return "Connecting" }
         if scopes.contains(.today) { return "No update today" }
         if scopes.contains(.history) { return "No recent cards" }
         return "Goal status & streak"
     }
+
 }

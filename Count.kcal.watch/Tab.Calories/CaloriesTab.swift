@@ -1,5 +1,6 @@
 import SwiftUI
 
+/// Personal calorie dashboard with controls in the ring and toolbar to switch the balance mode.
 struct CaloriesTab: View {
 
     @EnvironmentObject private var AppSettings: Settings

@@ -70,6 +70,7 @@ enum GraphContext {
     case circleFull
     case circleFuller
 
+    /// Sizes rings for the watch surface and uses a fraction of a turn for the opening.
     func configuration(for diameter: CGFloat, cutout: Double) -> CalorieCircleConfiguration {
         let (lineWidth, ringSpacing): (CGFloat, CGFloat) = switch self {
             case .app: (diameter * 0.08, diameter * 0.08 * 0.25)

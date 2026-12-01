@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The watch dashboard's balance area and compact energy totals, for local or shared data.
+/// Watch balance and energy totals for personal and shared calorie data.
 struct WatchCalorieDashboard<Balance: View>: View {
     let burned: Int
     let consumed: Int

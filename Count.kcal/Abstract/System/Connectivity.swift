@@ -3,19 +3,20 @@ import Observation
 import WatchConnectivity
 import WidgetKit
 
-/// Phone and watch settings transfer through the active connectivity session.
 @MainActor
 @Observable
+/// Transfer of settings, weight history, and sharing updates between the paired devices.
 final class Connectivity: NSObject {
 
     // used to notify watch view when settings were changed on phone
     private(set) var lastReceivedSettingsContext: Date? = nil
     private(set) var receivedWeightHistory: WeightHistorySnapshot?
-    private var latestWeightHistory: WeightHistorySnapshot?
     private(set) var receivedSharingData: Data?
     private(set) var receivedSharingReply: Data?
     private(set) var isPhoneReachable = false
     private(set) var isActivated = false
+
+    private var latestWeightHistory: WeightHistorySnapshot?
 
     private override init() {
         super.init()
@@ -33,7 +34,7 @@ final class Connectivity: NSObject {
 
 // sender
 #if os(iOS)
-extension Connectivity: WCSessionDelegate {
+extension Connectivity {
 
     /// Sends weight history together with settings in the latest application context.
     func sendWeightHistory(_ snapshot: WeightHistorySnapshot?) {
@@ -63,20 +64,44 @@ extension Connectivity: WCSessionDelegate {
         try? WCSession.default.updateApplicationContext(context)
     }
     
+}
+
+extension Connectivity: WCSessionDelegate {
+
+    /// Starts activation again if the session becomes inactive.
     nonisolated func sessionDidBecomeInactive(_ session: WCSession) { session.activate() }
+
+    /// Activates the session for the newly paired watch.
     nonisolated func sessionDidDeactivate(_ session: WCSession) { session.activate() }
 
+    /// Sends the latest settings after a watch state change.
     nonisolated func sessionWatchStateDidChange(_ session: WCSession) {
         Task { @MainActor in sendSettingsContext() }
     }
 
+    /// Handles a queued pause or refresh request from the watch.
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
         receiveWatchMessage(userInfo)
     }
 
+    /// Handles a live pause or refresh request from the watch.
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
         receiveWatchMessage(message)
     }
+
+    /// Sends the current settings after the phone session activates.
+    nonisolated func session(
+        _ session: WCSession,
+        activationDidCompleteWith activationState: WCSessionActivationState,
+        error: Error?
+    ) {
+        guard activationState == .activated else { return }
+        Task { @MainActor in sendSettingsContext() }
+    }
+
+}
+
+extension Connectivity {
 
     private nonisolated func receiveWatchMessage(_ message: [String: Any]) {
         #if !WIDGET_EXTENSION
@@ -93,23 +118,36 @@ extension Connectivity: WCSessionDelegate {
         }
         #endif
     }
-    
-    nonisolated func session(
-        _ session: WCSession,
-        activationDidCompleteWith activationState: WCSessionActivationState,
-        error: Error?
-    ) {
-        guard activationState == .activated else { return }
-        Task { @MainActor in sendSettingsContext() }
-    }
 
 }
 #endif
 
 // receiver
 #if os(watchOS)
+extension Connectivity {
+
+    /// Asks the phone for fresh sharing data if the active session is reachable.
+    func requestSharingUpdate() {
+        guard WCSession.default.activationState == .activated, WCSession.default.isReachable else { return }
+        WCSession.default.sendMessage(["sharingRefresh": true], replyHandler: nil, errorHandler: nil)
+    }
+
+    /// Queues the pause for background delivery and also sends it live if the phone is reachable.
+    func sendSharingPause(_ data: Data) {
+        let session = WCSession.default
+        guard session.activationState == .activated else { return }
+        let message: [String: Any] = ["sharingPause": data]
+        if !session.outstandingUserInfoTransfers.contains(where: { ($0.userInfo["sharingPause"] as? Data) == data }) {
+            session.transferUserInfo(message)
+        }
+        if session.isReachable { session.sendMessage(message, replyHandler: nil, errorHandler: nil) }
+    }
+
+}
+
 extension Connectivity: WCSessionDelegate {
 
+    /// Applies phone settings, updates watch data, and refreshes widget timelines.
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String : Any]) {
         guard let snapshot = WatchSettingsSnapshot(context: applicationContext) else { return }
 
@@ -124,6 +162,7 @@ extension Connectivity: WCSessionDelegate {
         }
     }
     
+    /// Records reachability and applies any saved phone context after watch activation.
     nonisolated func session(
         _ session: WCSession,
         activationDidCompleteWith activationState: WCSessionActivationState,
@@ -139,38 +178,29 @@ extension Connectivity: WCSessionDelegate {
         self.session(session, didReceiveApplicationContext: context)
     }
 
+    /// Updates whether the phone can receive a live request.
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
         let reachable = session.isReachable
         Task { @MainActor in self.isPhoneReachable = reachable }
     }
 
+    /// Receives a queued pause reply from the phone.
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
         receivePhoneMessage(userInfo)
     }
 
+    /// Receives a live pause reply from the phone.
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
         receivePhoneMessage(message)
     }
 
+}
+
+extension Connectivity {
+
     private nonisolated func receivePhoneMessage(_ message: [String: Any]) {
         guard let reply = message["sharingPauseReply"] as? Data else { return }
         Task { @MainActor in self.receivedSharingReply = reply }
-    }
-
-    func requestSharingUpdate() {
-        guard WCSession.default.activationState == .activated, WCSession.default.isReachable else { return }
-        WCSession.default.sendMessage(["sharingRefresh": true], replyHandler: nil, errorHandler: nil)
-    }
-
-    /// Background delivery survives disconnection; reachable phones also get the request immediately.
-    func sendSharingPause(_ data: Data) {
-        let session = WCSession.default
-        guard session.activationState == .activated else { return }
-        let message: [String: Any] = ["sharingPause": data]
-        if !session.outstandingUserInfoTransfers.contains(where: { ($0.userInfo["sharingPause"] as? Data) == data }) {
-            session.transferUserInfo(message)
-        }
-        if session.isReachable { session.sendMessage(message, replyHandler: nil, errorHandler: nil) }
     }
 
 }
@@ -203,6 +233,7 @@ struct SettingsContextSync: ViewModifier {
 
     let weightHistory: WeightHistory
 
+    /// Sends watch updates as phone settings or weight history change.
     func body(content: Content) -> some View {
         content
             .onAppear { Connectivity.shared.sendSettingsContext() }

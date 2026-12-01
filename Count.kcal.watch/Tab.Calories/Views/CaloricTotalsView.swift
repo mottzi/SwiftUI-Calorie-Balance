@@ -1,5 +1,6 @@
 import SwiftUI
 
+/// Compact energy totals with separate VoiceOver values for burned and eaten energy.
 struct CaloricTotalsView: View {
 
     let burned: Int

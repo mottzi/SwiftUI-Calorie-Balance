@@ -1,11 +1,7 @@
 import SwiftUI
 import Charts
 
-private let weightChartLabelSpacing: CGFloat = 4
-private let weightChartValueLabelSize: CGFloat = 11
-private let weightChartAxisLabelColor = Color(white: 0.75)
-
-/// Shared weekly and monthly weight, read locally with older phone history when available.
+/// Weekly and monthly weight trends with iPhone history if available.
 struct WeightTab: View {
 
     @Environment(WeightHistory.self) private var history
@@ -53,11 +49,11 @@ private struct WeightSection: View {
 
     @EnvironmentObject private var settings: Settings
 
-    let period: WeightPage
-
     @ScaledMetric(relativeTo: .body) private var chartHeight = 120
 
     @State private var plotInsets = EdgeInsets()
+
+    let period: WeightPage
 
     var body: some View {
         VStack(alignment: .leading, spacing: weightChartLabelSpacing) {
@@ -294,15 +290,6 @@ private struct WeightChart: View {
 
 extension WeightChart {
 
-    /// Matches the phone: prefer above, moving below when only that side has room.
-    private func labelPosition(for weight: Double) -> AnnotationPosition {
-        guard plotHeight > 0, labelHeight > 0 else { return .top }
-        let range = history.getYRange(period)
-        let spaceAbove = CGFloat((Double(range.upperBound) - weight) / Double(range.upperBound - range.lowerBound)) * plotHeight
-        let requiredSpace = labelHeight + 8 + 6
-        return spaceAbove < requiredSpace && plotHeight - spaceAbove >= requiredSpace ? .bottom : .top
-    }
-
     private var trendColor: Color {
         switch history.trend(for: period) {
             case .orderedAscending: settings.burnedColor
@@ -311,4 +298,19 @@ extension WeightChart {
         }
     }
 
+    /// Matches the phone: prefer above, moving below when only that side has room.
+    private func labelPosition(for weight: Double) -> AnnotationPosition {
+        guard plotHeight > 0, labelHeight > 0 else { return .top }
+        let range = history.getYRange(period)
+        let spaceAbove = CGFloat(
+            (Double(range.upperBound) - weight) / Double(range.upperBound - range.lowerBound)
+        ) * plotHeight
+        let requiredSpace = labelHeight + 8 + 6
+        return spaceAbove < requiredSpace && plotHeight - spaceAbove >= requiredSpace ? .bottom : .top
+    }
+
 }
+
+private let weightChartLabelSpacing: CGFloat = 4
+private let weightChartValueLabelSize: CGFloat = 11
+private let weightChartAxisLabelColor = Color(white: 0.75)

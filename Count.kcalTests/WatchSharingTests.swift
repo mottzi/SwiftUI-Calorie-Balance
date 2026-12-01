@@ -4,15 +4,31 @@ import Testing
 
 @Suite(.serialized)
 @MainActor
+/// Watch sharing tests for local expiry, consent changes, and pause delivery.
 struct WatchSharingTests {
+
+    private let now = ISO8601DateFormatter().date(from: "2026-11-07T12:00:00Z")!
+    private let defaultsName = "WatchSharingTests.\(UUID())"
+
     @Test
+    /// Checks that sharing data and the energy unit survive the same watch settings transfer.
     func watchContextRoundTripsWithoutChangingSettings() throws {
         let sharing = WatchSharingSnapshot(accountID: "alice", people: [person()], hidesGoalStatus: true)
         let data = try PropertyListEncoder().encode(sharing)
-        var settings = WatchSettingsSnapshot(weightGoal: nil, dataSource: nil, energyUnit: "kJ", weightUnit: "kg",
-                                            balanceGoal: nil, customCalPassive: nil, customCalActive: nil,
-                                            proteinGoal: nil, carbsGoal: nil, fatsGoal: nil,
-                                            burnedColor: nil, consumedColor: nil)
+        var settings = WatchSettingsSnapshot(
+            weightGoal: nil,
+            dataSource: nil,
+            energyUnit: "kJ",
+            weightUnit: "kg",
+            balanceGoal: nil,
+            customCalPassive: nil,
+            customCalActive: nil,
+            proteinGoal: nil,
+            carbsGoal: nil,
+            fatsGoal: nil,
+            burnedColor: nil,
+            consumedColor: nil
+        )
         settings.sharing = data
         let context = try #require(settings.context)
         let received = try #require(WatchSettingsSnapshot(context: context))
@@ -22,6 +38,7 @@ struct WatchSharingTests {
     }
 
     @Test
+    /// Checks that local expiry removes Today and the streak without granting history access.
     func disconnectedWatchExpiresTodayAndStreakAtSenderMidnight() {
         var person = person()
         let card = person.today!
@@ -38,6 +55,7 @@ struct WatchSharingTests {
     }
 
     @Test
+    /// Checks that a change to the sender’s time zone moves the expiry of the Today card.
     func latestSenderTimeZoneControlsTodayExpiry() {
         var person = person()
         person.senderTimeZone = "Asia/Tokyo"
@@ -46,6 +64,7 @@ struct WatchSharingTests {
     }
 
     @Test
+    /// Checks that a Today-only grant preserves the name color while hiding goal results and the streak.
     func noGoalsPermissionRemovesGoalResultsAndStreak() {
         var person = person()
         person.scopes = [.today]
@@ -59,6 +78,7 @@ struct WatchSharingTests {
     }
 
     @Test
+    /// Checks that the watch drops history outside the sender’s date window while offline.
     func expiredHistoryDoesNotRemainOnOfflineWatch() {
         var person = person()
         person.scopes = [.history]
@@ -71,6 +91,7 @@ struct WatchSharingTests {
     }
 
     @Test
+    /// Checks that repeated pause taps create one request and that the request survives relaunch.
     func pauseOutboxSurvivesRelaunchAndDeduplicatesTaps() throws {
         let defaults = defaults()
         defer { defaults.removePersistentDomain(forName: defaultsName) }
@@ -85,6 +106,7 @@ struct WatchSharingTests {
     }
 
     @Test
+    /// Checks that a saved reply keeps the pause pending until the phone reports the reduced permissions.
     func pauseOnlyCompletesWhenPhoneContextConfirmsIt() throws {
         let defaults = defaults()
         defer { defaults.removePersistentDomain(forName: defaultsName) }
@@ -103,6 +125,7 @@ struct WatchSharingTests {
     }
 
     @Test
+    /// Checks that an account switch clears outstanding pauses and the previous account’s cached people.
     func accountChangeClearsOldDataAndRequests() {
         let defaults = defaults()
         defer { defaults.removePersistentDomain(forName: defaultsName) }
@@ -117,6 +140,7 @@ struct WatchSharingTests {
     }
 
     @Test
+    /// Checks that a new consent revision removes the old pause request and records its failure.
     func newerConsentClearsAnObsoleteQueuedPause() {
         let defaults = defaults()
         defer { defaults.removePersistentDomain(forName: defaultsName) }
@@ -131,6 +155,7 @@ struct WatchSharingTests {
     }
 
     @Test
+    /// Checks that a rejected pause can be retried and a late reply cannot clear the new request.
     func rejectedPauseAllowsRetryWithoutAStuckWaitingState() throws {
         let defaults = defaults()
         defer { defaults.removePersistentDomain(forName: defaultsName) }
@@ -148,14 +173,28 @@ struct WatchSharingTests {
         #expect(store.pendingPauses == [next])
     }
 
-    private let now = ISO8601DateFormatter().date(from: "2026-11-07T12:00:00Z")!
-    private let defaultsName = "WatchSharingTests.\(UUID())"
-    private func defaults() -> UserDefaults { UserDefaults(suiteName: defaultsName)! }
+}
+
+extension WatchSharingTests {
 
     private func person() -> WatchSharingSnapshot.Person {
         let snapshot = SharingFixtures.snapshot(day: now, capturedAt: now, timeZone: .gmt, goalReached: true)
-        return .init(id: UUID(), name: "Alice", revision: 3, scopes: [.today, .goals], isReady: true,
-                     nameColor: snapshot.appearance.burned, today: snapshot, history: [],
-                     streak: nil, streakExpiresAt: nil, senderTimeZone: "GMT", lastSharedAt: now)
+        return .init(
+            id: UUID(),
+            name: "Alice",
+            revision: 3,
+            scopes: [.today, .goals],
+            isReady: true,
+            nameColor: snapshot.appearance.burned,
+            today: snapshot,
+            history: [],
+            streak: nil,
+            streakExpiresAt: nil,
+            senderTimeZone: "GMT",
+            lastSharedAt: now
+        )
     }
+
+    private func defaults() -> UserDefaults { UserDefaults(suiteName: defaultsName)! }
+
 }

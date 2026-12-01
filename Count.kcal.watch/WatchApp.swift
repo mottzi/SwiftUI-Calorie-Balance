@@ -4,6 +4,7 @@ import SwiftUI
 struct WatchApp: App {
 
     @StateObject private var AppSettings = Settings.shared
+
     @State private var sharing: WatchSharingStore
 
     init() {

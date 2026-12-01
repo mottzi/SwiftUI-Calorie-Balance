@@ -6,9 +6,9 @@ struct ContentView: View {
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(WatchSharingStore.self) private var sharing
     
     @State private var Watch = Connectivity.shared
-    @Environment(WatchSharingStore.self) private var sharing
     @State private var Interface: HealthInterface
     @State private var weightHistory = WeightHistory()
 
@@ -145,7 +145,7 @@ extension ContentView {
 
 }
 
-/// Observes nutrition only inside the macro page, rather than the navigation container.
+/// Daily carb, fat, and protein totals with progress toward each configured goal.
 private struct MacrosTab: View {
 
     @EnvironmentObject private var settings: Settings

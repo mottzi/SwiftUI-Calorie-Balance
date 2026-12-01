@@ -1,5 +1,6 @@
 import SwiftUI
 
+/// Balance label with goal status or a sample data indicator.
 struct CircleBalanceGraphOverlay: View {
 
     var balance: Int
@@ -22,12 +23,16 @@ struct CircleBalanceGraphOverlay: View {
                     .padding(.bottom, 4)
             }
 
-            Text(balance > 0 ? LocalizedStringResource("Deficit") : balance == 0 ? LocalizedStringResource("") : LocalizedStringResource("Surplus"))
-                .font(.caption)
-                .fontWeight(.regular)
-                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                .opacity(0.8)
-                .offset(y: -4)
+            Text(
+                balance > 0
+                    ? LocalizedStringResource("Deficit")
+                    : balance == 0 ? LocalizedStringResource("") : LocalizedStringResource("Surplus")
+            )
+            .font(.caption)
+            .fontWeight(.regular)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            .opacity(0.8)
+            .offset(y: -4)
         }
         .overlay(alignment: .bottom) {
             if let goalReached {

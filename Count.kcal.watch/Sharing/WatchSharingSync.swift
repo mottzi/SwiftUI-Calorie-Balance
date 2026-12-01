@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// Receives context for the app's lifetime, independently of navigation or HealthKit access.
+/// Watch app sharing sync and delivery of queued pause requests to the iPhone.
 struct WatchSharingReceiver: ViewModifier {
     @Environment(\.scenePhase) private var scenePhase
+
     let store: WatchSharingStore
     let connectivity: Connectivity
 
@@ -11,7 +12,8 @@ struct WatchSharingReceiver: ViewModifier {
             .onChange(of: connectivity.receivedSharingData, initial: true) {
                 guard receivesLiveData else { return }
                 guard let data = connectivity.receivedSharingData,
-                      let snapshot = try? PropertyListDecoder().decode(WatchSharingSnapshot.self, from: data) else { return }
+                      let snapshot = try? PropertyListDecoder().decode(WatchSharingSnapshot.self, from: data)
+                else { return }
                 store.receive(snapshot)
             }
             .onChange(of: connectivity.receivedSharingReply, initial: true) {
@@ -23,11 +25,28 @@ struct WatchSharingReceiver: ViewModifier {
             .onChange(of: store.pendingPauses) { sendPending() }
             .onChange(of: connectivity.isActivated) { sendPending() }
             .onChange(of: connectivity.isPhoneReachable) {
-                if connectivity.isPhoneReachable { sendPending(); connectivity.requestSharingUpdate() }
+                if connectivity.isPhoneReachable {
+                    sendPending()
+                    connectivity.requestSharingUpdate()
+                }
             }
             .onChange(of: scenePhase, initial: true) {
-                if scenePhase == .active { sendPending(); connectivity.requestSharingUpdate() }
+                if scenePhase == .active {
+                    sendPending()
+                    connectivity.requestSharingUpdate()
+                }
             }
+    }
+}
+
+extension WatchSharingReceiver {
+
+    private var receivesLiveData: Bool {
+        #if DEBUG
+        !WatchSharingFixtures.isActive
+        #else
+        true
+        #endif
     }
 
     private func sendPending() {
@@ -37,11 +56,4 @@ struct WatchSharingReceiver: ViewModifier {
         }
     }
 
-    private var receivesLiveData: Bool {
-        #if DEBUG
-        !WatchSharingFixtures.isActive
-        #else
-        true
-        #endif
-    }
 }

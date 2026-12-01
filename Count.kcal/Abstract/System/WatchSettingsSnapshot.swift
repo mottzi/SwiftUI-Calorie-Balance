@@ -27,6 +27,7 @@ struct WatchSettingsSnapshot: Codable, Equatable, Sendable {
 
 extension WatchSettingsSnapshot {
 
+    /// Decodes settings and optional watch data from a connectivity session context.
     init?(context: [String: Any]) {
         guard let data = try? PropertyListSerialization.data(
             fromPropertyList: context,
@@ -38,6 +39,7 @@ extension WatchSettingsSnapshot {
     }
 
     @MainActor
+    /// Captures phone preferences and includes weight history only if its unit matches.
     init(settings: Settings, weightHistory: WeightHistorySnapshot?) {
 
         self.init(
@@ -65,6 +67,7 @@ extension WatchSettingsSnapshot {
 
 extension WatchSettingsSnapshot {
 
+    /// Property-list dictionary for transfer through the connectivity session.
     var context: [String: Any]? {
         guard let data = try? PropertyListEncoder().encode(self) else { return nil }
         guard let propertyList = try? PropertyListSerialization.propertyList(from: data, format: nil) else { return nil }
@@ -76,6 +79,7 @@ extension WatchSettingsSnapshot {
 extension WatchSettingsSnapshot {
 
     @MainActor
+    /// Applies recognized settings and preserves local preferences for missing fields.
     func apply(to settings: Settings) {
         #if DEBUG && os(watchOS)
         if let usesSampleData { HealthDataMode.shared.usesSampleData = usesSampleData }
