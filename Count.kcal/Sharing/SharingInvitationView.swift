@@ -1,5 +1,6 @@
 import SwiftUI
 import CloudKit
+import LinkPresentation
 
 /// Scope choices followed by Apple's private recipient selection and delivery sheet.
 struct SharingInvitationView: View {
@@ -175,8 +176,17 @@ struct SharingNativeInvitationSheet: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIActivityViewController {
 
         let configuration = UIActivityItemsConfiguration(itemProviders: [context.coordinator.provider])
+        let title = SharingCloudInvitation.previewTitle
+        let metadata = LPLinkMetadata()
+        metadata.title = title
+        if let icon = SharingCloudInvitation.previewIcon {
+            metadata.imageProvider = NSItemProvider(object: icon)
+        }
         configuration.metadataProvider = { key in
-            key == .title ? String(localized: "Invitation to share calorie cards") : nil
+            key == .title ? title : nil
+        }
+        configuration.perItemMetadataProvider = { _, key in
+            key == .linkPresentationMetadata ? metadata : nil
         }
         let controller = UIActivityViewController(activityItemsConfiguration: configuration)
         controller.completionWithItemsHandler = { [weak coordinator = context.coordinator] _, completed, _, error in
@@ -212,7 +222,7 @@ struct SharingNativeInvitationSheet: UIViewControllerRepresentable {
                 options.allowsParticipantsToInviteOthers = false
                 options.allowsAccessRequests = false
             }
-            provider.suggestedName = String(localized: "Invitation to share calorie cards")
+            provider.suggestedName = SharingCloudInvitation.previewTitle
             if let share = invitation.share {
                 provider.registerCKShare(share, container: invitation.container, allowedSharingOptions: options)
             } else {

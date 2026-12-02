@@ -1,5 +1,6 @@
 import CloudKit
 import Foundation
+import UIKit
 
 @MainActor
 /// CloudKit-backed transport that uses CloudKit account identity and owner-controlled writes.
@@ -107,7 +108,10 @@ final class CloudKitSharingTransport: SharingTransport {
         root["connectionID"] = id.uuidString
         let share = CKShare(rootRecord: root)
         share.publicPermission = .none
-        share[CKShare.SystemFieldKey.title] = String(localized: "Invitation to share calorie cards")
+        share[CKShare.SystemFieldKey.title] = SharingCloudInvitation.previewTitle
+        if let thumbnail = SharingCloudInvitation.previewIcon?.pngData() {
+            share[CKShare.SystemFieldKey.thumbnailImageData] = thumbnail
+        }
         let now = clock()
         let draft = InvitationDraft(
             scopes: scopes,
@@ -1491,6 +1495,17 @@ extension CloudKitSharingTransport {
 @MainActor
 /// One invitation whose metadata is created once, on demand, for native delivery.
 final class SharingCloudInvitation: Identifiable {
+
+    static var previewTitle: String {
+        String(localized: "Count.kcal invitation", comment: "Title of the native sharing invitation preview.")
+    }
+
+    static let previewIcon: UIImage? = {
+        let icons = Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons") as? [String: Any]
+        let primaryIcon = icons?["CFBundlePrimaryIcon"] as? [String: Any]
+        let files = primaryIcon?["CFBundleIconFiles"] as? [String]
+        return files?.last.flatMap { UIImage(named: $0) } ?? UIImage(named: "icon")
+    }()
 
     /// Stable connection identifier for this invitation.
     let id: UUID

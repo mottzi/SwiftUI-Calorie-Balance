@@ -4318,6 +4318,41 @@
         }
       }
     },
+    "Count.kcal invitation" : {
+      "comment" : "Title of the native sharing invitation preview.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Count.kcal-Einladung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Count.kcal invitation"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invitación de Count.kcal"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invitation Count.kcal"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Count.kcal 邀请"
+          }
+        }
+      }
+    },
     "Count.kcal stores these cards in your private iCloud database and shares them only with the invited account. The other person can read your cards. Raw Health samples, meals, weight, steps and hidden goal targets are not shared." : {
       "comment" : "Calorie card sharing.",
       "extractionState" : "stale",
