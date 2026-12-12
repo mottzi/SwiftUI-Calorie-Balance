@@ -14,7 +14,7 @@ struct RectangleBalanceComplicationView : View {
         switch family {
             case .accessoryRectangular: do {
                 GeometryReader { geo in
-                    HStack(spacing: geo.size.width * 0.07) {
+                    HStack(spacing: 8) {
                         CircleBalanceGraphWatch(mode: mode, rendering: renderingMode, context: .circleFuller, cutout: 0.2)
                             .environment(HealthInterface(entry.data))
                             .environmentObject(Settings.shared)
@@ -42,7 +42,9 @@ struct RectangleBalanceComplicationView : View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
                         .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                     }
+                    .padding(.horizontal, 5)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
