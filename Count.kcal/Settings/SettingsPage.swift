@@ -4,6 +4,7 @@ import WidgetKit
 /// Settings screen for goals, units, and appearance.
 struct SettingsPage: View {
 
+    @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var dynamicType
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var AppSettings: Settings
@@ -133,7 +134,7 @@ struct SettingsPage: View {
                         }
                         .buttonStyle(.plain)
                         
-                        Link(destination: URL(string: "https://count.mottzi.de/help")!) {
+                        Link(destination: websiteURL("help")) {
                             HStack(spacing: 3) {
                                 Text("Support")
                                     .font(.caption)
@@ -148,6 +149,15 @@ struct SettingsPage: View {
                         .buttonStyle(.plain)
                     }
                     .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                    .padding(.bottom, 6)
+
+                    Link(destination: websiteURL("privacy")) {
+                        Label("Privacy", systemImage: "hand.raised")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Color("SecondaryTextColor"))
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
                     .padding(.bottom)
                 }
                 .padding(.top, 6)
@@ -204,6 +214,12 @@ struct SettingsPage: View {
 }
 
 extension SettingsPage {
+
+    private func websiteURL(_ page: String) -> URL {
+        let language = locale.language.languageCode?.identifier ?? "en"
+        let suffix = ["de", "fr", "es"].contains(language) ? "\(language)/" : ""
+        return URL(string: "https://count.mottzi.codes/\(page)/\(suffix)")!
+    }
 
     private var usesLegacyToolbar: Bool {
         if #available(iOS 26, *) { false } else { true }

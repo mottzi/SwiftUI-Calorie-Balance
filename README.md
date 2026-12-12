@@ -59,7 +59,13 @@ The app requests access to the following HealthKit data:
 - Body Mass
 - Step Count
 
-All health data is stored locally and not shared with external servers.
+Count.kcal reads the categories you authorize. The dashboard works without a Count.kcal account.
+Optional Sharing on iPhone stores the agreed calorie summaries, display name and permissions in
+private and shared iCloud records. You and the other person choose whether to share today, the
+previous six days, and goal status with a streak. The other person does not receive your meals,
+raw samples, weight, steps or numeric goal targets. Pausing or removing access can take time to
+reach iCloud when a device is offline. See the [privacy notice](https://count.mottzi.codes/privacy/)
+and [support page](https://count.mottzi.codes/help/).
 
 ## Testing with health data
 
