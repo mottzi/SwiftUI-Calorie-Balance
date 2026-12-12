@@ -181,7 +181,11 @@ private struct WatchSharingPersonContent: View {
             }
 
             if !person.history.isEmpty {
-                WatchSharingHistory(snapshots: person.history, hidesGoalStatus: hidesGoalStatus)
+                WatchSharingHistory(
+                    personName: person.name,
+                    snapshots: person.history,
+                    hidesGoalStatus: hidesGoalStatus
+                )
             }
 
             WatchSharingPauseControl(person: person)
@@ -450,6 +454,8 @@ private struct WatchSharingEnergyTotal: View {
 
 /// Available shared readings from the previous six days, each with a link to its card.
 private struct WatchSharingHistory: View {
+    @Environment(\.locale) private var locale
+    let personName: String
     let snapshots: [CalorieCardSnapshot]
     let hidesGoalStatus: Bool
 
@@ -461,13 +467,22 @@ private struct WatchSharingHistory: View {
                         WatchSharingDayCard(snapshot: snapshot, mode: .now, hidesGoalStatus: hidesGoalStatus)
                             .scenePadding(.horizontal)
                     }
-                    .navigationTitle(Text(snapshot.dayTitle()))
+                    .navigationTitle(historyTitle(for: snapshot))
                     .toolbarTitleDisplayMode(.inline)
                 } label: {
                     WatchSharingHistoryRow(snapshot: snapshot, hidesGoalStatus: hidesGoalStatus)
                 }
             }
         }
+    }
+
+    /// Keep both the sender and date in the inline title without moving the dashboard.
+    private func historyTitle(for snapshot: CalorieCardSnapshot) -> Text {
+        let calendar = snapshot.senderCalendar
+        let format = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+            .month(.twoDigits).day(.twoDigits)
+        let day = snapshot.dayStart.formatted(format)
+        return Text(verbatim: "\(day) · \(personName)")
     }
 }
 
