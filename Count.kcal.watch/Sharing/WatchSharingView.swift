@@ -56,8 +56,14 @@ private struct WatchSharingRow: View {
                     )
                     .dynamicTypeSize(.large)
                     .frame(width: 28)
+                } else if let snapshot = person.summary, !pauseRequested {
+                    WatchSharingRing(snapshot: snapshot, hidesGoalStatus: hidesGoalStatus)
                 } else {
-                    WatchSharingRing(snapshot: person.summary, hidesGoalStatus: hidesGoalStatus)
+                    Image(systemName: statusSymbol)
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28)
+                        .accessibilityHidden(true)
                 }
             }
             VStack(alignment: .leading, spacing: 0) {
@@ -104,6 +110,15 @@ private struct WatchSharingRow: View {
 }
 
 extension WatchSharingRow {
+
+    private var statusSymbol: String {
+        if pauseRequested { return "iphone.and.arrow.forward" }
+        if person.scopes.isEmpty { return "pause.circle" }
+        if !person.isReady { return "arrow.triangle.2.circlepath" }
+        if person.scopes.contains(.today) { return "clock" }
+        if person.scopes.contains(.history) { return "calendar" }
+        return "flame"
+    }
 
     private var goalAccessibility: Text {
         person.summary?.now.goalAccessibility(hidesGoalStatus: hidesGoalStatus) ?? Text("")
