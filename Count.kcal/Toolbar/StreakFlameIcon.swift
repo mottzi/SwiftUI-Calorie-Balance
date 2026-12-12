@@ -6,12 +6,14 @@ struct StreakFlameIcon: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
-    @ScaledMetric(relativeTo: .body) private var size = 29.04
+    @ScaledMetric(relativeTo: .body) private var defaultHeight = 29.04
 
     let color: Color
     var isAnimating = true
+    var height: CGFloat?
 
     var body: some View {
+        let size = height ?? defaultHeight
         // Clock updates belong to the drawing view, so brightness conversion
         // runs when this view's inputs change rather than on every frame.
         AnimatedStreakFlame(

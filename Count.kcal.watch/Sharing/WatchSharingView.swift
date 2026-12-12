@@ -270,11 +270,9 @@ private struct WatchSharingStreakDetail: View {
         VStack(spacing: 0) {
             StreakFlameIcon(
                 color: streak.days > 0 ? streak.color.color(in: .dark) : .secondary,
-                isAnimating: streak.days > 0 && !isLuminanceReduced
+                isAnimating: streak.days > 0 && !isLuminanceReduced,
+                height: 61
             )
-            .dynamicTypeSize(.large)
-            .scaleEffect(2)
-            .frame(width: 50, height: 61)
             Text("\(streak.days) days")
                 .font(.system(.title2, design: .rounded, weight: .semibold))
                 .minimumScaleFactor(0.8)
