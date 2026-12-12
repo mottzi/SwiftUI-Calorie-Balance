@@ -21,13 +21,17 @@ struct WatchSharingView: View {
                 }
                 .listStyle(.plain)
                 .animation(reduceMotion ? nil : .smooth, value: snapshot.people)
+            } else if store.snapshot == nil {
+                ContentUnavailableView {
+                    Label("Waiting for iPhone", systemImage: "iphone")
+                } description: {
+                    Text("Open Count.kcal on your iPhone to sync sharing.")
+                }
             } else {
                 ContentUnavailableView {
                     Label("No shared people", systemImage: "person.2")
                 } description: {
-                    Text(store.snapshot == nil
-                         ? "Open Count.kcal on your iPhone to sync sharing."
-                         : "Invite people from Sharing on your iPhone.")
+                    Text("Invite people from Sharing on your iPhone.")
                 }
             }
         }
