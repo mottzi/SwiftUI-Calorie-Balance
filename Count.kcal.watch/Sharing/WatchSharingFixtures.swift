@@ -10,6 +10,7 @@ enum WatchSharingFixtures {
         defaults.removePersistentDomain(forName: "watch.sharing.qa")
         let store = WatchSharingStore(defaults: defaults)
         let args = ProcessInfo.processInfo.arguments
+        if args.contains("--watch-sharing-unsynced") { return store }
         let now = Date.now.addingTimeInterval(-300)
         let calendar = Calendar.current
         let start = calendar.startOfDay(for: now)
@@ -142,6 +143,23 @@ enum WatchSharingFixtures {
                 lastSharedAt: nil
             )
         )
+
+        if args.contains("--watch-sharing-limited") {
+            people[0].scopes = [.goals]
+            people[0].today = nil
+            people[0].history = []
+            people[1].scopes = [.history]
+            people[1].today = nil
+            people[1].history = history.map { $0.withoutGoalInformation() }
+            people[1].streak = nil
+            people[2].isReady = false
+            people[2].history = []
+            people[2].lastSharedAt = nil
+            people[3].isRemovingAccess = true
+        }
+        if args.contains("--watch-sharing-long-name") {
+            people[0].name = "Alexandra Winterthur"
+        }
 
         store.receive(
             .init(

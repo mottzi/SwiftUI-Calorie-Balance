@@ -15,7 +15,12 @@ struct ContentView: View {
     @State private var healthDataMode = HealthDataMode.shared
     @State private var refreshRevision = 0
     @State private var healthAccessRequested = false
+    #if DEBUG && targetEnvironment(simulator)
+    @State private var tabSelection: WatchTab = WatchSharingFixtures.isActive
+        && ProcessInfo.processInfo.arguments.contains("--watch-sharing-open") ? .sharing : .calories
+    #else
     @State private var tabSelection: WatchTab = .calories
+    #endif
     @State private var modeSelection: GraphMode = .now
 
     @Namespace private var balanceNamespace
