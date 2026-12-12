@@ -16421,7 +16421,6 @@
     },
     "Waiting for iCloud" : {
       "comment" : "Calorie card sharing.",
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {

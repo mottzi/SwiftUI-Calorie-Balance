@@ -99,6 +99,8 @@ private struct WatchSharingRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                     if person.scopes.contains(.today), let date = person.lastSharedAt {
                         WatchSharingTimestamp(date: date, isMissing: true)
+                    } else if person.scopes.isEmpty && person.isRemovingAccess {
+                        Text("Waiting for iCloud").font(.caption2).foregroundStyle(.secondary)
                     } else {
                         Text(person.scopes.isEmpty ? "Resume on iPhone" : "Updates from iPhone")
                             .font(.caption2).foregroundStyle(.secondary)
@@ -531,8 +533,7 @@ private struct WatchSharingPauseControl: View {
                 Text("Sharing will pause when your iPhone connects. You can leave this screen.")
                     .font(.caption2).foregroundStyle(.secondary)
             } else if person.isRemovingAccess && person.scopes.isEmpty {
-                Label("Sharing paused", systemImage: "pause.circle")
-                    .font(.callout.weight(.medium))
+                // The paused heading is already visible above this explanation.
                 Text("iCloud access removal is pending. Your iPhone will retry automatically.")
                     .font(.caption2).foregroundStyle(.secondary)
             } else if person.canPause {
