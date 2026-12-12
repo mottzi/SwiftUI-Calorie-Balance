@@ -540,7 +540,19 @@ private struct WatchSharingPauseControl: View {
                     Text("Could not pause. Open Sharing on your iPhone or try again.")
                         .font(.caption2).foregroundStyle(.orange)
                 }
-                Button("Pause sharing", systemImage: "pause.fill") { confirmsPause = true }
+                Button {
+                    confirmsPause = true
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "pause.fill").accessibilityHidden(true)
+                        Text("Pause sharing")
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .font(.footnote.weight(.medium))
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
             } else {
                 Text("Resume sharing on your iPhone.")
                     .font(.caption2).foregroundStyle(.secondary)
