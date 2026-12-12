@@ -15,7 +15,8 @@ struct WatchSharingView: View {
                         WatchSharingRow(
                             person: person.current(at: context.date),
                             hidesGoalStatus: snapshot.hidesGoalStatus,
-                            pauseRequested: store.pendingPauses.contains { $0.connectionID == person.id }
+                            pauseRequested: store.pendingPauses.contains { $0.connectionID == person.id },
+                            pauseFailed: store.failedPauses.contains(person.id)
                         )
                     }
                 }
@@ -48,12 +49,19 @@ private struct WatchSharingRow: View {
     let person: WatchSharingSnapshot.Person
     let hidesGoalStatus: Bool
     let pauseRequested: Bool
+    let pauseFailed: Bool
 
     var body: some View {
         let streak = person.scopes == [.goals] && person.isReady && !pauseRequested ? person.streak : nil
         HStack(spacing: 8) {
             if !dynamicType.isAccessibilitySize {
-                if let streak {
+                if pauseFailed {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.title3)
+                        .foregroundStyle(.orange)
+                        .frame(width: 28)
+                        .accessibilityHidden(true)
+                } else if let streak {
                     StreakFlameIcon(
                         color: streak.days > 0 ? streak.color.color(in: .dark) : .secondary,
                         isAnimating: streak.days > 0 && !isLuminanceReduced
@@ -80,6 +88,9 @@ private struct WatchSharingRow: View {
                 if pauseRequested {
                     Text("Pause requested").font(.caption2)
                     Text("Waiting for iPhone").font(.caption2).foregroundStyle(.secondary)
+                } else if pauseFailed {
+                    Text("Pause failed").font(.caption2).foregroundStyle(.orange)
+                    Text("Try again").font(.caption2).foregroundStyle(.secondary)
                 } else if let streak {
                     Text("\(streak.days) day streak")
                         .font(.footnote)
@@ -127,7 +138,7 @@ extension WatchSharingRow {
     }
 
     private var goalAccessibility: Text {
-        guard !pauseRequested else { return Text("") }
+        guard !pauseRequested, !pauseFailed else { return Text("") }
         return person.summary?.now.goalAccessibility(hidesGoalStatus: hidesGoalStatus) ?? Text("")
     }
 
@@ -145,7 +156,11 @@ struct WatchSharingPersonView: View {
                     if store.pendingPauses.contains(where: { $0.connectionID == connectionID }) {
                         WatchSharingPendingPause()
                     } else {
-                        WatchSharingPersonContent(person: person, hidesGoalStatus: store.snapshot?.hidesGoalStatus ?? true)
+                        WatchSharingPersonContent(
+                            person: person,
+                            hidesGoalStatus: store.snapshot?.hidesGoalStatus ?? true,
+                            pauseFailed: store.failedPauses.contains(connectionID)
+                        )
                     }
                 }
                 .navigationTitle(person.name)
@@ -167,9 +182,12 @@ private struct WatchSharingPersonContent: View {
 
     let person: WatchSharingSnapshot.Person
     let hidesGoalStatus: Bool
+    let pauseFailed: Bool
 
     var body: some View {
         List {
+            if pauseFailed { pauseControl }
+
             if showsCardOrStatus || (person.streak?.days ?? 0) > 0 {
                 VStack(spacing: 16) {
                     if person.scopes == [.goals] {
@@ -201,9 +219,7 @@ private struct WatchSharingPersonContent: View {
                 )
             }
 
-            WatchSharingPauseControl(person: person)
-                .frame(maxWidth: .infinity)
-                .listRowBackground(Color.clear)
+            if !pauseFailed { pauseControl }
         }
         .listStyle(.plain)
         .toolbar {
@@ -227,6 +243,12 @@ private struct WatchSharingPersonContent: View {
 }
 
 extension WatchSharingPersonContent {
+
+    private var pauseControl: some View {
+        WatchSharingPauseControl(person: person)
+            .frame(maxWidth: .infinity)
+            .listRowBackground(Color.clear)
+    }
 
     /// A missing Today card matters only if Today was shared or there's no history to show.
     private var showsCardOrStatus: Bool {

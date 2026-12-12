@@ -23,6 +23,7 @@ final class WatchSharingStore {
     /// Replaces cached cards and removes pause requests that the new phone state resolves.
     func receive(_ snapshot: WatchSharingSnapshot) {
         if self.snapshot?.accountID != snapshot.accountID { failedPauses = [] }
+        failedPauses.formIntersection(snapshot.people.filter(\.canPause).map(\.id))
         self.snapshot = snapshot
         pendingPauses.removeAll { request in
             guard request.accountID == snapshot.accountID,

@@ -9502,6 +9502,41 @@
         }
       }
     },
+    "Pause failed" : {
+      "comment" : "Apple Watch sharing. Keep wording concise for the watch display.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause fehlgeschlagen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause failed"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo pausar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Échec de la pause"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂停失败"
+          }
+        }
+      }
+    },
     "Pause requested" : {
       "comment" : "Apple Watch sharing. Keep wording concise for the watch display.",
       "localizations" : {

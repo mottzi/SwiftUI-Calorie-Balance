@@ -155,6 +155,22 @@ struct WatchSharingTests {
     }
 
     @Test
+    /// A pause completed on iPhone must clear the previous Watch retry prompt.
+    func phonePauseClearsFailedWatchPause() throws {
+        let defaults = defaults()
+        defer { defaults.removePersistentDomain(forName: defaultsName) }
+        let store = WatchSharingStore(defaults: defaults)
+        var person = person()
+        store.receive(.init(accountID: "alice", people: [person]))
+        let request = try #require(store.requestPause(for: person))
+        store.receive(WatchSharingPauseReply(requestID: request.id, result: .failed))
+        #expect(store.failedPauses.contains(person.id))
+        person.scopes = []
+        store.receive(.init(accountID: "alice", people: [person]))
+        #expect(store.failedPauses.isEmpty)
+    }
+
+    @Test
     /// Checks that a rejected pause can be retried and a late reply cannot clear the new request.
     func rejectedPauseAllowsRetryWithoutAStuckWaitingState() throws {
         let defaults = defaults()
