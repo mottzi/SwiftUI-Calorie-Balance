@@ -286,20 +286,24 @@ private struct WatchSharingEmptyPerson: View {
     let person: WatchSharingSnapshot.Person
 
     var body: some View {
-        VStack(spacing: 8) {
-            WatchSharingRing(snapshot: nil, hidesGoalStatus: true, style: .placeholder)
-                .overlay {
-                    if person.scopes.isEmpty {
-                        Image(systemName: "pause.fill").foregroundStyle(.secondary)
-                    }
-                }
-            Text(person.status).font(.headline).multilineTextAlignment(.center)
+        VStack(spacing: 4) {
+            if person.scopes.isEmpty {
+                Image(systemName: "pause.circle")
+                    .font(.title2).foregroundStyle(.secondary).accessibilityHidden(true)
+            } else if !person.isReady {
+                ProgressView().controlSize(.small).accessibilityHidden(true)
+            } else {
+                Image(systemName: person.scopes.contains(.today) ? "clock" : "calendar")
+                    .font(.title3).foregroundStyle(.secondary).accessibilityHidden(true)
+            }
+            Text(person.status).font(.headline)
             if person.scopes.contains(.today), let date = person.lastSharedAt {
                 Text("Last shared \(Text(date, format: .relative(presentation: .named)))")
-                    .font(.caption2).foregroundStyle(.red).multilineTextAlignment(.center)
+                    .font(.caption2).foregroundStyle(.secondary)
             }
         }
-        .padding(.vertical, 8)
+        .multilineTextAlignment(.center)
+        .padding(.vertical, 4)
     }
 }
 
@@ -536,14 +540,13 @@ private struct WatchSharingPauseControl: View {
     }
 }
 
-/// Shared calorie preview for lists and an empty ring for missing readings.
+/// Compact calorie rings for the people and history lists.
 private struct WatchSharingRing: View {
     let snapshot: CalorieCardSnapshot?
     let hidesGoalStatus: Bool
-    var style: Style = .row
 
     var body: some View {
-        let size: CGFloat = style == .row ? 28 : 64
+        let size: CGFloat = 28
         let values = snapshot?.now
         let configuration = configuration(for: size)
         CalorieCircleGraph(
@@ -565,27 +568,15 @@ private struct WatchSharingRing: View {
                     .offset(y: outerRadius - 2)
             }
         }
-        .offset(y: style == .row ? 2 : 0)
+        .offset(y: 2)
         .accessibilityHidden(true)
     }
 
-    /// Ring size and spacing for a list row or a missing card.
-    enum Style {
-        case row, placeholder
-    }
-}
-
-extension WatchSharingRing {
-
     private func configuration(for size: CGFloat) -> CalorieCircleConfiguration {
-        if style == .row {
-            var configuration = GraphContext.circle.configuration(for: size, cutout: 0.2)
-            configuration.segmentGap = configuration.ringSpacing
-            return configuration
-        }
-        return .init(lineWidth: size * 0.09, ringSpacing: size * 0.025, segmentGap: size * 0.025)
+        var configuration = GraphContext.circle.configuration(for: size, cutout: 0.2)
+        configuration.segmentGap = configuration.ringSpacing
+        return configuration
     }
-
 }
 
 /// Keep the value and unit together, with the direction underneath if space is tight.
