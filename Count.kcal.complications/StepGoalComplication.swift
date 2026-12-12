@@ -28,19 +28,15 @@ struct StepGoalComplicationView: View {
     var body: some View {
         Group {
             if family == .accessoryCircular {
-                ZStack {
-                    ComplicationProgressRing(fraction: entry.steps.fraction, color: color)
-                    VStack(spacing: 1) {
-                        Image(systemName: entry.steps.isComplete ? "checkmark" : "figure.walk")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(color)
-                            .widgetAccentable()
-                        Text(entry.data.steps.formatted(.number.notation(.compactName).precision(.fractionLength(0...1))))
-                            .font(.system(size: 17, weight: .semibold, design: .rounded))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.6)
-                    }
-                    .padding(.horizontal, 5)
+                CircularGoalDial(
+                    fraction: entry.steps.fraction,
+                    color: color,
+                    value: entry.data.steps.formatted(.number.notation(.compactName).precision(.fractionLength(0...1)))
+                ) { scale in
+                    Image(systemName: entry.steps.isComplete ? "checkmark" : "figure.walk")
+                        .font(.system(size: 11 * scale, weight: .semibold))
+                        .foregroundStyle(color)
+                        .widgetAccentable()
                 }
             } else {
                 rectangular

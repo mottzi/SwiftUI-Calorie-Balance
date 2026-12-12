@@ -43,24 +43,16 @@ struct CalorieRoomComplicationView: View {
 extension CalorieRoomComplicationView {
 
     private var circular: some View {
-        ZStack {
-            ComplicationProgressRing(fraction: entry.budget.progress.fraction, color: color)
-            VStack(spacing: 0) {
-                Image(systemName: isOver ? "plus" : "fork.knife")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(color)
-                    .widgetAccentable()
-                Text(entry.budget.remaining.map { abs($0).formatted() } ?? "–")
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
-                    .minimumScaleFactor(0.55)
-                    .lineLimit(1)
-                Text(entry.budget.remaining == nil ? LocalizedStringKey("No estimate") : isOver ? "over" : "left")
-                    .font(.system(size: 8, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-            }
-            .padding(.horizontal, 5)
+        CircularGoalDial(
+            fraction: entry.budget.progress.fraction,
+            color: color,
+            value: entry.budget.remaining.map { abs($0).formatted() },
+            caption: entry.budget.remaining == nil ? "No estimate" : isOver ? "over" : "left"
+        ) { scale in
+            Image(systemName: isOver ? "plus" : "fork.knife")
+                .font(.system(size: 9 * scale, weight: .semibold))
+                .foregroundStyle(color)
+                .widgetAccentable()
         }
     }
 

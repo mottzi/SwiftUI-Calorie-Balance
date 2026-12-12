@@ -25,6 +25,53 @@ struct ComplicationProgressRing: View {
 
 }
 
+/// Fits the labels inside the stroke of a circular watch face slot.
+struct CircularGoalDial<Header: View>: View {
+
+    let fraction: Double
+    let color: Color
+    let value: String?
+    var caption: LocalizedStringKey? = nil
+    @ViewBuilder var header: (CGFloat) -> Header
+
+    var body: some View {
+        let ring = ComplicationProgressRing(fraction: fraction, color: color)
+        ring.overlay {
+            GeometryReader { geometry in
+                let diameter = min(geometry.size.width, geometry.size.height)
+                // A 44 pt slot leaves 36 pt inside the ring. Size text at its
+                // final resolution so it stays sharp on larger and smaller faces.
+                let scale = max(0, diameter - 2 * ring.lineWidth) / 36
+                ZStack {
+                    header(scale)
+                        .frame(width: 23 * scale)
+                        .offset(y: (caption == nil ? -7 : -9.5) * scale)
+                    if let value {
+                        Text(value)
+                            .font(.system(size: 16 * scale, weight: .semibold, design: .rounded))
+                            .frame(width: (caption == nil ? 27 : 30) * scale)
+                            .offset(y: (caption == nil ? 6 : 2.5) * scale)
+                    }
+                    if let caption {
+                        // Without a reading the message can use the center of the dial.
+                        Text(caption)
+                            .font(.system(size: 7.5 * scale, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(value == nil ? 2 : 1)
+                            .frame(width: (value == nil ? 27 : 19) * scale)
+                            .offset(y: (value == nil ? 5 : 16) * scale)
+                    }
+                }
+                .minimumScaleFactor(0.55)
+                .lineLimit(1)
+                .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
+            }
+        }
+    }
+
+}
+
 /// Twenty equal segments measure progress toward one daily allowance.
 struct ComplicationSegmentedMeter: View {
 

@@ -27,24 +27,15 @@ struct MacroGoalsComplicationView: View {
 
     var body: some View {
         if family == .accessoryCircular {
-            ZStack {
-                ComplicationProgressRing(
-                    fraction: entry.protein.fraction,
-                    color: Settings.shared.consumedColor.brighten(0.2)
-                )
-                VStack(spacing: 0) {
-                    Text("Protein")
-                        .font(.system(size: 8, weight: .medium))
-                        .foregroundStyle(.secondary)
-                    Text(entry.data.protein.formatted())
-                        .font(.system(size: 18, weight: .semibold, design: .rounded))
-                        .minimumScaleFactor(0.6)
-                        .lineLimit(1)
-                    Text("g")
-                        .font(.system(size: 8, weight: .medium))
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 5)
+            CircularGoalDial(
+                fraction: entry.protein.fraction,
+                color: Settings.shared.consumedColor.brighten(0.2),
+                value: entry.data.protein.formatted(),
+                caption: "g"
+            ) { scale in
+                Text("Protein")
+                    .font(.system(size: 7 * scale, weight: .medium))
+                    .foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("Protein, \(entry.data.protein) grams, goal \(entry.proteinGoal) grams"))
