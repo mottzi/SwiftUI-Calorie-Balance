@@ -9607,6 +9607,41 @@
         }
       }
     },
+    "Pauses both ways when iPhone connects. Resume on iPhone." : {
+      "comment" : "Apple Watch sharing. Keep wording concise for the watch display.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für beide, sobald das iPhone verbunden ist. Am iPhone fortsetzen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pauses both ways when iPhone connects. Resume on iPhone."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pausa para ambos al conectar el iPhone. Reanuda en el iPhone."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause mutuelle dès la connexion de l’iPhone. Reprise sur iPhone."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone 连接后将停止双向共享。可在 iPhone 上恢复。"
+          }
+        }
+      }
+    },
     "People" : {
       "comment" : "Calorie card sharing.",
       "localizations" : {
@@ -14152,41 +14187,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "停止共享"
-          }
-        }
-      }
-    },
-    "Stops sharing both ways when your iPhone connects. Resume on iPhone." : {
-      "comment" : "Apple Watch sharing. Keep wording concise for the watch display.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Stoppt das Teilen in beide Richtungen, sobald dein iPhone verbunden ist. Fortsetzen auf dem iPhone."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Stops sharing both ways when your iPhone connects. Resume on iPhone."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Detiene el uso compartido en ambos sentidos al conectar tu iPhone. Reanuda en el iPhone."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Arrête le partage dans les deux sens à la connexion de votre iPhone. Reprise sur iPhone."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iPhone 连接后将停止双向共享。可在 iPhone 上恢复。"
           }
         }
       }

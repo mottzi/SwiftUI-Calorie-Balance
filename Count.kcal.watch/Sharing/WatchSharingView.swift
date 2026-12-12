@@ -579,7 +579,7 @@ private struct WatchSharingPauseControl: View {
             }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("Stops sharing both ways when your iPhone connects. Resume on iPhone.")
+            Text("Pauses both ways when iPhone connects. Resume on iPhone.")
         }
     }
 }
