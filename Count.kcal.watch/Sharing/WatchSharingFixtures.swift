@@ -160,6 +160,12 @@ enum WatchSharingFixtures {
         if args.contains("--watch-sharing-long-name") {
             people[0].name = "Alexandra Winterthur"
         }
+        if args.contains("--watch-sharing-no-streak") {
+            people[0].scopes = [.goals]
+            people[0].today = nil
+            people[0].history = []
+            people[0].streak = nil
+        }
 
         store.receive(
             .init(
@@ -168,6 +174,22 @@ enum WatchSharingFixtures {
                 hidesGoalStatus: args.contains("--watch-sharing-hide-goals")
             )
         )
+        if args.contains("--watch-sharing-pause-failed"), let person = store.snapshot?.people.first,
+           let request = store.requestPause(for: person) {
+            store.receive(WatchSharingPauseReply(requestID: request.id, result: .failed))
+        }
+        if args.contains("--watch-sharing-revoke-history") {
+            // Allow time to open yesterday's card before the simulated phone update.
+            Task {
+                try await Task.sleep(for: .seconds(10))
+                guard var snapshot = store.snapshot else { return }
+                for index in snapshot.people.indices {
+                    snapshot.people[index].scopes.remove(.history)
+                    snapshot.people[index].history = []
+                }
+                store.receive(snapshot)
+            }
+        }
         return store
     }
 }
