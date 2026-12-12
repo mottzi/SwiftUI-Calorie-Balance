@@ -64,7 +64,9 @@ private struct WatchSharingRow: View {
                 Text(person.name)
                     .font(.headline)
                     .foregroundStyle(person.nameColor?.color(in: .dark) ?? .primary)
-                    .lineLimit(1)
+                    .lineLimit(dynamicType.isAccessibilitySize ? nil : 2)
+                    .minimumScaleFactor(dynamicType.isAccessibilitySize ? 1 : 0.85)
+                    .fixedSize(horizontal: false, vertical: true)
                 if pauseRequested {
                     Text("Pause requested").font(.caption2)
                     Text("Waiting for iPhone").font(.caption2).foregroundStyle(.secondary)
