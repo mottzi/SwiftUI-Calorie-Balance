@@ -80,17 +80,6 @@ struct MacroGoalsComplication: Widget {
     }
 }
 
-@MainActor
-private extension MacroNutrient {
-    var dialColor: Color {
-        switch self {
-        case .protein: Settings.shared.consumedColor.brighten(0.2)
-        case .carbs: .cyan
-        case .fats: Settings.shared.burnedColor.brighten(0.3)
-        }
-    }
-}
-
 struct MacroGoalsComplicationView: View {
     @Environment(\.widgetFamily) private var family
 
@@ -98,16 +87,17 @@ struct MacroGoalsComplicationView: View {
     let nutrient: MacroNutrient
 
     var body: some View {
+        let color = Settings.shared.consumedColor
         if family == .accessoryCircular {
             let progress = entry.progress(for: nutrient)
             CircularGoalDial(
                 fraction: progress.fraction,
-                color: nutrient.dialColor,
+                color: color,
                 value: progress.amount.formatted(.number.grouping(.never))
             ) { scale in
                 Text(nutrient.shortTitle)
                     .font(.system(size: 11 * scale, weight: .bold, design: .rounded))
-                    .foregroundStyle(nutrient.dialColor)
+                    .foregroundStyle(color)
                     .widgetAccentable()
             }
             .accessibilityElement(children: .ignore)
@@ -119,7 +109,7 @@ struct MacroGoalsComplicationView: View {
                         title: macro.title,
                         compactTitle: macro == .carbs ? "watch.complication.carbs.short" : nil,
                         progress: entry.progress(for: macro),
-                        color: macro.dialColor
+                        color: color
                     )
                 }
             }
@@ -128,7 +118,6 @@ struct MacroGoalsComplicationView: View {
         }
     }
 }
-
 
 private struct MacroGoalDial: View {
 
