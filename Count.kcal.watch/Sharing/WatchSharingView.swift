@@ -37,17 +37,28 @@ struct WatchSharingView: View {
     }
 }
 
-/// Sharing list row with a calorie summary, connection status, or pending pause.
+/// Sharing list row with a calorie summary, shared streak, or connection status.
 private struct WatchSharingRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicType
+    @Environment(\.isLuminanceReduced) private var isLuminanceReduced
     let person: WatchSharingSnapshot.Person
     let hidesGoalStatus: Bool
     let pauseRequested: Bool
 
     var body: some View {
+        let streak = person.scopes == [.goals] && person.isReady && !pauseRequested ? person.streak : nil
         HStack(spacing: 8) {
             if !dynamicType.isAccessibilitySize {
-                WatchSharingRing(snapshot: person.summary, hidesGoalStatus: hidesGoalStatus)
+                if let streak {
+                    StreakFlameIcon(
+                        color: streak.days > 0 ? streak.color.color(in: .dark) : .secondary,
+                        isAnimating: streak.days > 0 && !isLuminanceReduced
+                    )
+                    .dynamicTypeSize(.large)
+                    .frame(width: 28)
+                } else {
+                    WatchSharingRing(snapshot: person.summary, hidesGoalStatus: hidesGoalStatus)
+                }
             }
             VStack(alignment: .leading, spacing: 0) {
                 Text(person.name)
@@ -57,6 +68,10 @@ private struct WatchSharingRow: View {
                 if pauseRequested {
                     Text("Pause requested").font(.caption2)
                     Text("Waiting for iPhone").font(.caption2).foregroundStyle(.secondary)
+                } else if let streak {
+                    Text("\(streak.days) day streak")
+                        .font(.footnote)
+                        .fixedSize(horizontal: false, vertical: true)
                 } else if let snapshot = person.summary {
                     WatchSharingBalanceText(values: snapshot.now, unit: snapshot.energyUnit.rawValue)
                     WatchSharingTimestamp(date: snapshot.capturedAt, isMissing: false)
