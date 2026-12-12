@@ -115,6 +115,7 @@
 		9A4B72942C13B897004853F0 /* CircleProgressView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AA785262B21CD9D007305F6 /* CircleProgressView.swift */; };
 		9A5460352B27C0D3009BF0A4 /* Pager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A5460342B27C0D3009BF0A4 /* Pager.swift */; };
 		9A54D74A2C4FE79C0000A107 /* Onboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A54D7492C4FE79C0000A107 /* Onboarding.swift */; };
+		BA6CC1000000000000000001 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = BA6CC1000000000000000000 /* InfoPlist.xcstrings */; };
 		9A57F5392B66813D00B8DF6D /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 9A57F5382B66813D00B8DF6D /* Localizable.xcstrings */; };
 		9A5828BD2C0A6683000AFE99 /* CircleProgressView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AA785262B21CD9D007305F6 /* CircleProgressView.swift */; };
 		9A58E8E72C012F8A002C16D6 /* Streak.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A58E8E62C012F8A002C16D6 /* Streak.swift */; };
@@ -133,6 +134,7 @@
 		9A6DBD5D2C28D46F000920DA /* CircleProgressView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AA785262B21CD9D007305F6 /* CircleProgressView.swift */; };
 		9A6DBD5F2C28D562000920DA /* ReachableView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A9BC9BD2A7E9C7300A4404A /* ReachableView.swift */; };
 		9A7A4DA22C28A8B70055C6CA /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 9A57F5382B66813D00B8DF6D /* Localizable.xcstrings */; };
+		BA6CC1000000000000000003 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = BA6CC1000000000000000000 /* InfoPlist.xcstrings */; };
 		9A7A4DA32C28A9CB0055C6CA /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 9A57F5382B66813D00B8DF6D /* Localizable.xcstrings */; };
 		9A7A4DA42C28A9EC0055C6CA /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9A25A9272C1B7B29008AB1B4 /* Assets.xcassets */; };
 		9A7A4DA52C28AA1D0055C6CA /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9A25A9272C1B7B29008AB1B4 /* Assets.xcassets */; };
@@ -156,6 +158,7 @@
 		9AA72DA82B02C33000E32650 /* BarBalanceGraph.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AA72DA72B02C33000E32650 /* BarBalanceGraph.swift */; };
 		9AA72DAE2B04CAAD00E32650 /* NutritionWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AA72DAD2B04CAAD00E32650 /* NutritionWidget.swift */; };
 		9AA785272B21CD9D007305F6 /* CircleProgressView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AA785262B21CD9D007305F6 /* CircleProgressView.swift */; };
+		BA6CC1000000000000000002 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = BA6CC1000000000000000000 /* InfoPlist.xcstrings */; };
 		9AADF00F2B6FC28100774AE7 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 9A57F5382B66813D00B8DF6D /* Localizable.xcstrings */; };
 		9AAF6E502B3F183900B9363E /* ThemeButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AAF6E4F2B3F183900B9363E /* ThemeButton.swift */; };
 		9AB4BA0A2B00D7DD00176682 /* BalanceDataLabels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AB4BA092B00D7DD00176682 /* BalanceDataLabels.swift */; };
@@ -174,7 +177,9 @@
 		9AC2E2822C12742500B07EBE /* WatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AC2E2812C12742500B07EBE /* WatchApp.swift */; };
 		9AC2E2842C12742500B07EBE /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AC2E2832C12742500B07EBE /* ContentView.swift */; };
 		9AC2E28C2C12742700B07EBE /* Count.kcal.watch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 9AC2E27F2C12742500B07EBE /* Count.kcal.watch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		9AC319DF2C073A1B0039E3C3 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9AC319DE2C073A1B0039E3C3 /* PrivacyInfo.xcprivacy */; };
+		9AC319DF2C073A1B0039E3C3 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = BA6CC2000000000000000000 /* PrivacyInfo.xcprivacy */; };
+		BA6CC2000000000000000001 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = BA6CC2000000000000000000 /* PrivacyInfo.xcprivacy */; };
+		BA6CC2000000000000000002 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9AC319DE2C073A1B0039E3C3 /* PrivacyInfo.xcprivacy */; };
 		9AC319E02C073A1B0039E3C3 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9AC319DE2C073A1B0039E3C3 /* PrivacyInfo.xcprivacy */; };
 		9AD25EBE2A656A5E00C6E6E1 /* HealthInterface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AD25EBD2A656A5E00C6E6E1 /* HealthInterface.swift */; };
 		9AD25EC02A65A82000C6E6E1 /* WeightCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AD25EBF2A65A82000C6E6E1 /* WeightCard.swift */; };
@@ -487,6 +492,7 @@
 		9A4B72952C13BFF2004853F0 /* Count.kcal.watch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Count.kcal.watch.entitlements; sourceTree = "<group>"; };
 		9A5460342B27C0D3009BF0A4 /* Pager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pager.swift; sourceTree = "<group>"; };
 		9A54D7492C4FE79C0000A107 /* Onboarding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Onboarding.swift; sourceTree = "<group>"; };
+		BA6CC1000000000000000000 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		9A57F5382B66813D00B8DF6D /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		9A58E8E62C012F8A002C16D6 /* Streak.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Streak.swift; sourceTree = "<group>"; };
 		9A59C1EB2B0A2E180058A502 /* Settings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Settings.swift; sourceTree = "<group>"; };
@@ -527,6 +533,7 @@
 		9AC2E2812C12742500B07EBE /* WatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchApp.swift; sourceTree = "<group>"; };
 		9AC2E2832C12742500B07EBE /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		9AC319DE2C073A1B0039E3C3 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		BA6CC2000000000000000000 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		9AD25EBD2A656A5E00C6E6E1 /* HealthInterface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthInterface.swift; sourceTree = "<group>"; };
 		9AD25EBF2A65A82000C6E6E1 /* WeightCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeightCard.swift; sourceTree = "<group>"; };
 		9AD5F5572C28279C003FE1C5 /* BalanceCornerText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BalanceCornerText.swift; sourceTree = "<group>"; };
@@ -792,6 +799,7 @@
 				A3C000000000000000000002 /* Count.kcalTests */,
 				B7C001000000000000000003 /* AppIcon.icon */,
 				9A25A9272C1B7B29008AB1B4 /* Assets.xcassets */,
+				BA6CC1000000000000000000 /* InfoPlist.xcstrings */,
 				9A57F5382B66813D00B8DF6D /* Localizable.xcstrings */,
 				9AC319DE2C073A1B0039E3C3 /* PrivacyInfo.xcprivacy */,
 				9A001C3B29B6122500BB42B9 /* Count.kcal */,
@@ -822,6 +830,7 @@
 				5601119B8911426B91BFFC98 /* Progress */,
 				303ADDFCD6C04BD7B17C469D /* Persistence */,
 				9AE457DC2B169C72009FA321 /* Info.plist */,
+				BA6CC2000000000000000000 /* PrivacyInfo.xcprivacy */,
 				9AEA55C42A5AD1F5000AB057 /* Count.kcal.entitlements */,
 				9AF39CBE2B3E2EC10037628F /* Abstract */,
 				9A001C3C29B6122500BB42B9 /* CountApp.swift */,
@@ -1391,6 +1400,7 @@
 				Base,
 				es,
 				fr,
+				"zh-Hans",
 			);
 			mainGroup = 9A001C3029B6122500BB42B9;
 			packageReferences = (
@@ -1420,6 +1430,7 @@
 				B7C001000000000000000001 /* AppIcon.icon in Resources */,
 				9AC319DF2C073A1B0039E3C3 /* PrivacyInfo.xcprivacy in Resources */,
 				9A25A9282C1B7B29008AB1B4 /* Assets.xcassets in Resources */,
+				BA6CC1000000000000000001 /* InfoPlist.xcstrings in Resources */,
 				9A57F5392B66813D00B8DF6D /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1430,6 +1441,7 @@
 			files = (
 				9A25A9292C1B7B29008AB1B4 /* Assets.xcassets in Resources */,
 				9AC319E02C073A1B0039E3C3 /* PrivacyInfo.xcprivacy in Resources */,
+				BA6CC1000000000000000002 /* InfoPlist.xcstrings in Resources */,
 				9AADF00F2B6FC28100774AE7 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1439,6 +1451,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				9A7A4DA52C28AA1D0055C6CA /* Assets.xcassets in Resources */,
+				BA6CC2000000000000000002 /* PrivacyInfo.xcprivacy in Resources */,
 				9A7A4DA22C28A8B70055C6CA /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1449,6 +1462,8 @@
 			files = (
 				B7C001000000000000000002 /* AppIcon.icon in Resources */,
 				9A7A4DA42C28A9EC0055C6CA /* Assets.xcassets in Resources */,
+				BA6CC2000000000000000001 /* PrivacyInfo.xcprivacy in Resources */,
+				BA6CC1000000000000000003 /* InfoPlist.xcstrings in Resources */,
 				9A7A4DA32C28A9CB0055C6CA /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1968,15 +1983,15 @@
 				CODE_SIGN_ENTITLEMENTS = Count.kcal/Count.kcal.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Count.kcal/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Count.kcal;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "Grant permission to read nutritional, caloric and weight data.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Grant permission to read nutritional, caloric and weight data.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Count.kcal reads your active and resting energy, dietary energy, protein, carbohydrates, fat, steps and weight to show your calorie balance, nutrition and progress.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Development mode can save sample records to Health for simulator testing.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = NO;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -2011,15 +2026,14 @@
 				CODE_SIGN_ENTITLEMENTS = Count.kcal/Count.kcal.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Count.kcal/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Count.kcal;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "Grant permission to read nutritional, caloric and weight data.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Grant permission to read nutritional, caloric and weight data.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Count.kcal reads your active and resting energy, dietary energy, protein, carbohydrates, fat, steps and weight to show your calorie balance, nutrition and progress.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = NO;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -2053,13 +2067,12 @@
 				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = BackGroundColor;
 				CODE_SIGN_ENTITLEMENTS = Count.kcal.widgets/Count.kcal.widget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Count.kcal.widgets/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Count.kcal;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "Grant permission to read nutritional, caloric and weight data.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Grant permission to read nutritional, caloric and weight data.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Count.kcal reads your active and resting energy, dietary energy, protein, carbohydrates, fat, steps and weight to show your calorie balance, nutrition and progress.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				INFOPLIST_KEY_NSSupportsLiveActivities = NO;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -2091,13 +2104,12 @@
 				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = BackGroundColor;
 				CODE_SIGN_ENTITLEMENTS = Count.kcal.widgets/Count.kcal.widget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Count.kcal.widgets/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Count.kcal;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "Grant permission to read nutritional, caloric and weight data.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Grant permission to read nutritional, caloric and weight data.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Count.kcal reads your active and resting energy, dietary energy, protein, carbohydrates, fat, steps and weight to show your calorie balance, nutrition and progress.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				INFOPLIST_KEY_NSSupportsLiveActivities = NO;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -2129,7 +2141,7 @@
 				CODE_SIGN_ENTITLEMENTS = Count.kcal.complications/Count.kcal.complications.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Count.kcal.complications/Info.plist;
@@ -2163,7 +2175,7 @@
 				CODE_SIGN_ENTITLEMENTS = Count.kcal.complications/Count.kcal.complications.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Count.kcal.complications/Info.plist;
@@ -2197,15 +2209,14 @@
 				CODE_SIGN_ENTITLEMENTS = Count.kcal.watch/Count.kcal.watch.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_ASSET_PATHS = "";
 				ENABLE_PREVIEWS = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Count.kcal.watch/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Count.kcal;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "Grant permission to read nutritional, caloric and weight data.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Grant permission to read nutritional, caloric and weight data.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Count.kcal reads your active and resting energy, dietary energy, protein, carbohydrates, fat, steps and weight to show your calorie balance, nutrition and progress.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.count.kcal.app;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;
@@ -2237,15 +2248,14 @@
 				CODE_SIGN_ENTITLEMENTS = Count.kcal.watch/Count.kcal.watch.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_ASSET_PATHS = "";
 				ENABLE_PREVIEWS = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Count.kcal.watch/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Count.kcal;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "Grant permission to read nutritional, caloric and weight data.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Grant permission to read nutritional, caloric and weight data.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Count.kcal reads your active and resting energy, dietary energy, protein, carbohydrates, fat, steps and weight to show your calorie balance, nutrition and progress.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.count.kcal.app;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;

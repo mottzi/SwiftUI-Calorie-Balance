@@ -1,0 +1,41 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSHealthShareUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Count.kcal liest deine Aktivitäts- und Ruheenergie, Nahrungsenergie, Eiweiß, Kohlenhydrate, Fett, Schritte und Gewicht, um deine Kalorienbilanz, Nährstoffe und deinen Fortschritt anzuzeigen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Count.kcal reads your active and resting energy, dietary energy, protein, carbohydrates, fat, steps and weight to show your calorie balance, nutrition and progress."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Count.kcal lee tu energía en actividad y en reposo, calorías consumidas, proteínas, hidratos de carbono, grasas, pasos y peso para mostrar tu balance calórico, nutrición y progreso."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Count.kcal lit votre énergie en activité et au repos, vos calories consommées, protéines, glucides, lipides, pas et poids pour afficher votre bilan calorique, vos apports et vos progrès."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Count.kcal 读取你的活动能量、静息能量、膳食能量、蛋白质、碳水化合物、脂肪、步数和体重，用于显示热量平衡、营养摄入和进度。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
