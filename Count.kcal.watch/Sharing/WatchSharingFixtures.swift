@@ -181,7 +181,11 @@ enum WatchSharingFixtures {
         if args.contains("--watch-sharing-revoke-history") {
             // Allow time to open yesterday's card before the simulated phone update.
             Task {
-                try await Task.sleep(for: .seconds(10))
+                do {
+                    try await Task.sleep(for: .seconds(10))
+                } catch {
+                    return
+                }
                 guard var snapshot = store.snapshot else { return }
                 for index in snapshot.people.indices {
                     snapshot.people[index].scopes.remove(.history)
