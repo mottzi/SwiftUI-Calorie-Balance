@@ -116,24 +116,26 @@ private struct WatchSharingPersonContent: View {
 
     var body: some View {
         List {
-            VStack(spacing: 16) {
-                if person.scopes == [.goals] {
-                    if let streak = person.streak {
-                        WatchSharingStreakDetail(streak: streak)
+            if showsCardOrStatus || (person.streak?.days ?? 0) > 0 {
+                VStack(spacing: 16) {
+                    if person.scopes == [.goals] {
+                        if let streak = person.streak {
+                            WatchSharingStreakDetail(streak: streak)
+                        } else {
+                            Text(person.status)
+                                .font(.headline)
+                                .multilineTextAlignment(.center)
+                                .padding(.vertical)
+                        }
                     } else {
-                        Text(person.status)
-                            .font(.headline)
-                            .multilineTextAlignment(.center)
-                            .padding(.vertical)
+                        calorieContent
                     }
-                } else {
-                    calorieContent
                 }
+                .frame(maxWidth: .infinity)
+                .scenePadding(.horizontal)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
             }
-            .frame(maxWidth: .infinity)
-            .scenePadding(.horizontal)
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
 
             if !person.history.isEmpty {
                 WatchSharingHistory(snapshots: person.history, hidesGoalStatus: hidesGoalStatus)
@@ -168,6 +170,11 @@ private struct WatchSharingPersonContent: View {
 
 extension WatchSharingPersonContent {
 
+    /// A missing Today card matters only if Today was shared or there's no history to show.
+    private var showsCardOrStatus: Bool {
+        person.scopes.contains(.today) || person.history.isEmpty
+    }
+
     @ViewBuilder
     private var calorieContent: some View {
         if let today = person.today {
@@ -177,7 +184,7 @@ extension WatchSharingPersonContent {
                 hidesGoalStatus: hidesGoalStatus,
                 toggleMode: today.midnight == nil ? nil : toggleMode
             )
-        } else {
+        } else if showsCardOrStatus {
             WatchSharingEmptyPerson(person: person)
         }
         if let streak = person.streak, streak.days > 0 {
