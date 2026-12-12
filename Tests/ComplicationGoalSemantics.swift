@@ -20,6 +20,17 @@ struct ComplicationGoalSemantics {
         let negative = ComplicationCalorieBudget(burned: 2200, consumed: -1, balanceGoal: 500, isLoss: true)
         precondition(negative.consumed == 0)
 
+        let exact = ComplicationCalorieBudget(burned: 2950, consumed: 2450, balanceGoal: 500, isLoss: true)
+        let largeOver = ComplicationCalorieBudget(burned: 12000, consumed: 22000, balanceGoal: 2000, isLoss: true)
+        for identifier in ["de_CH", "en_US", "fr_FR", "es_ES", "zh_Hans_CN"] {
+            let locale = Locale(identifier: identifier)
+            precondition(missing.circularRemaining(locale: locale) == "–")
+            precondition(exact.circularRemaining(locale: locale) == "0")
+            precondition(kilojoules.circularRemaining(locale: locale) == "2678")
+            precondition(over.circularRemaining(locale: locale) == "−700")
+            precondition(largeOver.circularRemaining(locale: locale) == "−12000")
+        }
+
         let steps = ComplicationGoalProgress(amount: 7240, goal: 10000)
         precondition(steps.fraction == 0.724 && steps.remaining == 2760 && !steps.isComplete)
         precondition(steps.fractionForWholePercent == steps.fraction)

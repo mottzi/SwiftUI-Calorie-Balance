@@ -46,11 +46,10 @@ extension CalorieRoomComplicationView {
         CircularGoalDial(
             fraction: entry.budget.progress.fraction,
             color: color,
-            value: entry.budget.remaining.map { abs($0).formatted() },
-            caption: entry.budget.remaining == nil ? "No estimate" : isOver ? "over" : "left"
+            value: entry.budget.circularRemaining()
         ) { scale in
-            Image(systemName: isOver ? "plus" : "fork.knife")
-                .font(.system(size: 9 * scale, weight: .semibold))
+            Image(systemName: "fork.knife")
+                .font(.system(size: 10 * scale, weight: .semibold))
                 .foregroundStyle(color)
                 .widgetAccentable()
         }

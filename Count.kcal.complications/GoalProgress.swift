@@ -42,6 +42,13 @@ struct ComplicationCalorieBudget: Equatable {
 
     var remaining: Int? { allowance > 0 ? allowance - consumed : nil }
 
+    /// The sign distinguishes overspending even on a monochrome watch face.
+    func circularRemaining(locale: Locale = .autoupdatingCurrent) -> String {
+        guard let remaining else { return "–" }
+        let amount = abs(remaining).formatted(.number.grouping(.never).locale(locale))
+        return remaining < 0 ? "−\(amount)" : amount
+    }
+
     var progress: ComplicationGoalProgress { ComplicationGoalProgress(amount: consumed, goal: allowance) }
 
 }
