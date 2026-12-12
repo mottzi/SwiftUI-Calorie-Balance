@@ -45,3 +45,12 @@ Visual acceptance:
 The visual sweep is a representative matrix on the running iPhone 18 Pro
 simulator, including a 320-point card width. It is not an exhaustive check of every
 weight, locale, device, theme, or accessibility combination.
+
+Watch label regression
+
+On the paired 42 mm Watch, open Weight with a populated week and month.
+Check for four values across seven daily readings and one per week in the
+monthly chart. The latest value should be white and fit inside the plot.
+Scroll through the month to Sharing, then back through both weight charts.
+Repeat from Calories and after returning from the watch face. Confirm the
+values stay visible after each transition without relaunching the app.

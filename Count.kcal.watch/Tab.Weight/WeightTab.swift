@@ -133,17 +133,11 @@ private struct WeightChart: View {
 
     @Binding var plotInsets: EdgeInsets
 
-    @State private var plotHeight: CGFloat = 0
-    @State private var labelHeight: CGFloat = 0
-
     var body: some View {
+        let labelledData = history.labelledData(period)
+        let labelledDates = Set(labelledData.map(\.id))
         Chart {
             let data = history.validData(period)
-            let labelledData = history.labelledData(period)
-            let labelledDates = Set(labelledData.map(\.id))
-            let valueLabelDates = Set(labelledData.enumerated().compactMap { index, day in
-                period == .monthly || (labelledData.count - 1 - index).isMultiple(of: 2) ? day.id : nil
-            })
             let gradient = LinearGradient(
                 stops: [.init(color: trendColor, location: 0.5), .init(color: .clear, location: 1.5)],
                 startPoint: .trailing,
@@ -193,19 +187,6 @@ private struct WeightChart: View {
                         )
                         .foregroundStyle(.white.opacity(day.id == data.last?.id ? 1 : 0.6))
                         .symbolSize(day.id == data.last?.id ? 80 : 28)
-                        .annotation(position: labelPosition(for: weight), spacing: 8) {
-                            if valueLabelDates.contains(day.id) {
-                                Text(weight, format: .number.precision(.fractionLength(1)))
-                                    .font(.system(size: weightChartValueLabelSize, weight: .semibold))
-                                    .foregroundStyle(.white.opacity(day.id == data.last?.id ? 1 : 0.6))
-                                    .fixedSize()
-                                    .onGeometryChange(for: CGFloat.self) { geometry in
-                                        geometry.size.height
-                                    } action: { height in
-                                        labelHeight = height
-                                    }
-                            }
-                        }
                         .accessibilityHidden(true)
 
                         PointMark(
@@ -230,17 +211,11 @@ private struct WeightChart: View {
         .chartXScale(domain: dateRange)
         .chartYScale(domain: history.getYRange(period))
         .chartPlotStyle { plot in
-            plot
-                .onGeometryChange(for: CGFloat.self) { geometry in
-                    geometry.size.height
-                } action: { height in
-                    plotHeight = height
-                }
-                .overlay {
-                    Rectangle()
-                        .strokeBorder(.white.opacity(0.2), lineWidth: 0.5)
-                        .allowsHitTesting(false)
-                }
+            plot.overlay {
+                Rectangle()
+                    .strokeBorder(.white.opacity(0.2), lineWidth: 0.5)
+                    .allowsHitTesting(false)
+            }
         }
         .chartXAxis {
             AxisMarks(values: .stride(by: .day, count: period == .weekly ? 1 : 7)) { value in
@@ -269,7 +244,7 @@ private struct WeightChart: View {
         }
         .chartYAxis(.hidden)
         .chartOverlay { proxy in
-            Color.clear
+            valueLabels(for: labelledData, proxy: proxy)
                 .onGeometryChange(for: EdgeInsets.self) { geometry in
                     guard let anchor = proxy.plotFrame else { return EdgeInsets() }
                     let frame = geometry[anchor]
@@ -283,6 +258,7 @@ private struct WeightChart: View {
                     plotInsets = insets
                 }
                 .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
         .font(.caption)
         .accessibilityLabel(period == .weekly ? Text("Weekly weight") : Text("Monthly weight"))
@@ -300,15 +276,41 @@ extension WeightChart {
         }
     }
 
-    /// Matches the phone: prefer above, moving below when only that side has room.
-    private func labelPosition(for weight: Double) -> AnnotationPosition {
-        guard plotHeight > 0, labelHeight > 0 else { return .top }
-        let range = history.getYRange(period)
-        let spaceAbove = CGFloat(
-            (Double(range.upperBound) - weight) / Double(range.upperBound - range.lowerBound)
-        ) * plotHeight
-        let requiredSpace = labelHeight + 8 + 6
-        return spaceAbove < requiredSpace && plotHeight - spaceAbove >= requiredSpace ? .bottom : .top
+    /// Draw in the plot overlay because mark annotations can disappear on watchOS.
+    private func valueLabels(for days: [WeightChartData], proxy: ChartProxy) -> some View {
+        let average = history.average(for: period)
+        return GeometryReader { geometry in
+            if let anchor = proxy.plotFrame {
+                let plot = geometry[anchor]
+                Canvas { context, _ in
+                    var occupied: [CGRect] = []
+                    // Give the latest reading priority, then label alternate readings in the week.
+                    for (index, day) in days.reversed().enumerated() {
+                        guard period == .monthly || index.isMultiple(of: 2), let weight = day.weightAvg else { continue }
+                        // The marks use unit: .day, so their centers are halfway between day boundaries.
+                        let center = day.date.addingTimeInterval(day.date.tomorrow.timeIntervalSince(day.date) / 2)
+                        guard let point = proxy.position(for: (x: center, y: weight)) else { continue }
+                        let text = Text(weight, format: .number.precision(.fractionLength(1)))
+                            .font(.system(size: weightChartValueLabelSize, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white.opacity(index == 0 ? 1 : 0.6))
+                        let label = context.resolve(text)
+                        let size = label.measure(in: plot.size)
+                        let x = min(max(plot.minX + point.x - size.width / 2, plot.minX), plot.maxX - size.width)
+                        let y = plot.minY + point.y
+                        let above = y - 11 - size.height
+                        let below = y + 11
+                        let preferBelow = period == .monthly && weight < average
+                        for top in preferBelow ? [below, above] : [above, below] {
+                            let frame = CGRect(origin: CGPoint(x: x, y: top), size: size)
+                            guard plot.contains(frame), !occupied.contains(where: { $0.intersects(frame) }) else { continue }
+                            context.draw(label, in: frame)
+                            occupied.append(frame.insetBy(dx: -2, dy: -1))
+                            break
+                        }
+                    }
+                }
+            }
+        }
     }
 
 }
