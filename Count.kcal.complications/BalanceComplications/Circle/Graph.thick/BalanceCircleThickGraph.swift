@@ -19,17 +19,13 @@ struct BalanceCircleThickGraphComplicationView : View {
                     .environmentObject(Settings.shared)
                     .overlay {
                         Image(systemName: balanceSymbol)
-                            .font(.system(size: 10))
+                            .font(.system(size: 8))
                             .widgetAccentable()
                             .offset(y: 1)
                     }
                     .overlay(alignment: .bottom) {
-                        Text("\(abs(balance))")
-                            .font(.subheadline)
-                            .fontWeight(.semibold)
-                            .minimumScaleFactor(0.6)
-                            .lineLimit(1)
-                            .padding(.horizontal, 9)
+                        CircularBalanceAmount(balance: balance)
+                            .padding(.horizontal, 8)
                             .offset(y: -1)
                     }
             }

@@ -1,6 +1,20 @@
 import SwiftUI
 import WidgetKit
 
+/// Keeps the exact amount on one line in both circular graph styles.
+struct CircularBalanceAmount: View {
+    let balance: Int
+
+    var body: some View {
+        Text(abs(balance), format: .number.grouping(.never))
+            .font(.subheadline)
+            .fontWeight(.semibold)
+            .fontWidth(abs(balance) >= 10_000 ? .condensed : .standard)
+            .minimumScaleFactor(0.4)
+            .lineLimit(1)
+    }
+}
+
 /// Circular balance graph with an amount and status symbol for one mode.
 struct BalanceCircleGraphComplicationView : View {
 
@@ -18,15 +32,8 @@ struct BalanceCircleGraphComplicationView : View {
                     .environment(HealthInterface(entry.data))
                     .environmentObject(Settings.shared)
                     .overlay {
-                        GeometryReader { geo in
-                            Text("\(abs(balance))")
-                                .font(.subheadline)
-                                .fontWeight(.semibold)
-                                .minimumScaleFactor(0.6)
-                                .lineLimit(1)
-                                .frame(width: geo.size.width - 22)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        }
+                        CircularBalanceAmount(balance: balance)
+                            .padding(.horizontal, 10)
                     }
                     .overlay(alignment: .bottom) {
                         Image(systemName: balanceSymbol)
