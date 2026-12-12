@@ -179,6 +179,7 @@ private struct WatchSharingPersonContent: View {
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
 
     @State private var mode = GraphMode.now
+    @State private var showsBalance = true
 
     let person: WatchSharingSnapshot.Person
     let hidesGoalStatus: Bool
@@ -188,18 +189,28 @@ private struct WatchSharingPersonContent: View {
         List {
             if pauseFailed { pauseControl }
 
-            if showsCardOrStatus || (person.streak?.days ?? 0) > 0 {
-                VStack(spacing: 16) {
-                    if person.scopes == [.goals], let streak = person.streak {
-                        WatchSharingStreakDetail(streak: streak)
-                    } else {
-                        calorieContent
-                    }
+            if person.scopes == [.goals], let streak = person.streak {
+                WatchSharingStreakDetail(streak: streak)
+                    .sharingCardRow()
+            } else {
+                if let today = person.today {
+                    WatchSharingDayCard(
+                        snapshot: today,
+                        mode: mode,
+                        hidesGoalStatus: hidesGoalStatus,
+                        toggleMode: today.midnight == nil ? nil : toggleMode
+                    )
+                    .sharingCardRow()
+                    .onAppear { showsBalance = true }
+                    .onDisappear { showsBalance = false }
+                } else if showsCardOrStatus {
+                    WatchSharingEmptyPerson(person: person)
+                        .sharingCardRow()
                 }
-                .frame(maxWidth: .infinity)
-                .scenePadding(.horizontal)
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
+                if let streak = person.streak, streak.days > 0 {
+                    streakBadge(streak)
+                        .sharingCardRow()
+                }
             }
 
             if !person.history.isEmpty {
@@ -214,7 +225,7 @@ private struct WatchSharingPersonContent: View {
         }
         .listStyle(.plain)
         .toolbar {
-            if person.today?.midnight != nil {
+            if showsBalance, person.today?.midnight != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(action: toggleMode) {
                         Label(
@@ -233,6 +244,15 @@ private struct WatchSharingPersonContent: View {
 
 }
 
+private extension View {
+    func sharingCardRow() -> some View {
+        frame(maxWidth: .infinity)
+            .scenePadding(.horizontal)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+    }
+}
+
 extension WatchSharingPersonContent {
 
     private var pauseControl: some View {
@@ -246,33 +266,20 @@ extension WatchSharingPersonContent {
         person.scopes.contains(.today) || person.history.isEmpty
     }
 
-    @ViewBuilder
-    private var calorieContent: some View {
-        if let today = person.today {
-            WatchSharingDayCard(
-                snapshot: today,
-                mode: mode,
-                hidesGoalStatus: hidesGoalStatus,
-                toggleMode: today.midnight == nil ? nil : toggleMode
+    private func streakBadge(_ streak: CalorieCardSnapshot.StreakSummary) -> some View {
+        HStack(spacing: 5) {
+            StreakFlameIcon(
+                color: streak.color.color(in: .dark),
+                isAnimating: !isLuminanceReduced
             )
-        } else if showsCardOrStatus {
-            WatchSharingEmptyPerson(person: person)
+            Text(streak.days, format: .number)
+                .font(.callout.weight(.medium))
         }
-        if let streak = person.streak, streak.days > 0 {
-            HStack(spacing: 5) {
-                StreakFlameIcon(
-                    color: streak.color.color(in: .dark),
-                    isAnimating: !isLuminanceReduced
-                )
-                Text(streak.days, format: .number)
-                    .font(.callout.weight(.medium))
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(.quaternary, in: .capsule)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text("\(streak.days) day streak"))
-        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(.quaternary, in: .capsule)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("\(streak.days) day streak"))
     }
 
     private func toggleMode() {
