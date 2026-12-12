@@ -195,7 +195,7 @@ private struct WatchSharingPersonContent: View {
 
             if !person.history.isEmpty {
                 WatchSharingHistory(
-                    personName: person.name,
+                    connectionID: person.id,
                     snapshots: person.history,
                     hidesGoalStatus: hidesGoalStatus
                 )
@@ -475,8 +475,7 @@ private struct WatchSharingEnergyTotal: View {
 
 /// Available shared readings from the previous six days, each with a link to its card.
 private struct WatchSharingHistory: View {
-    @Environment(\.locale) private var locale
-    let personName: String
+    let connectionID: UUID
     let snapshots: [CalorieCardSnapshot]
     let hidesGoalStatus: Bool
 
@@ -484,21 +483,48 @@ private struct WatchSharingHistory: View {
         Section("Previous 6 Days") {
             ForEach(snapshots) { snapshot in
                 NavigationLink {
-                    ScrollView {
-                        WatchSharingDayCard(snapshot: snapshot, mode: .now, hidesGoalStatus: hidesGoalStatus)
-                            .scenePadding(.horizontal)
-                    }
-                    .navigationTitle(historyTitle(for: snapshot))
-                    .toolbarTitleDisplayMode(.inline)
+                    WatchSharingHistoryDay(connectionID: connectionID, day: snapshot.senderLocalDate)
                 } label: {
                     WatchSharingHistoryRow(snapshot: snapshot, hidesGoalStatus: hidesGoalStatus)
                 }
             }
         }
     }
+}
+
+/// Recheck the selected day when the phone updates access or the sender's day changes.
+private struct WatchSharingHistoryDay: View {
+    @Environment(WatchSharingStore.self) private var store
+    @Environment(\.locale) private var locale
+    let connectionID: UUID
+    let day: String
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            if let data = store.snapshot,
+               let person = data.people.first(where: { $0.id == connectionID })?.current(at: context.date) {
+                if let snapshot = person.history.first(where: { $0.senderLocalDate == day }) {
+                    ScrollView {
+                        WatchSharingDayCard(snapshot: snapshot, mode: .now, hidesGoalStatus: data.hidesGoalStatus)
+                            .scenePadding(.horizontal)
+                    }
+                    .navigationTitle(historyTitle(for: snapshot, personName: person.name))
+                } else if person.scopes.isEmpty {
+                    ContentUnavailableView("Sharing paused", systemImage: "pause.circle")
+                        .navigationTitle(person.name)
+                } else {
+                    ContentUnavailableView("Card unavailable", systemImage: "calendar")
+                        .navigationTitle(person.name)
+                }
+            } else {
+                ContentUnavailableView("Sharing ended", systemImage: "person.2.slash")
+            }
+        }
+        .toolbarTitleDisplayMode(.inline)
+    }
 
     /// Keep both the sender and date in the inline title without moving the dashboard.
-    private func historyTitle(for snapshot: CalorieCardSnapshot) -> Text {
+    private func historyTitle(for snapshot: CalorieCardSnapshot, personName: String) -> Text {
         let calendar = snapshot.senderCalendar
         let format = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
             .month(.twoDigits).day(.twoDigits)
