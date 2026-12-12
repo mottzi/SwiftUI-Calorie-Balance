@@ -551,19 +551,11 @@ extension SharingPermissionsView {
                 .padding(.horizontal, 16)
                 .accessibilityAddTraits(.isHeader)
             VStack(spacing: 0) {
-                Toggle(isOn: $draft.today) { permissionLabel("Today", scope: .today) }
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: 44)
+                permissionRow("Today", scope: .today, isOn: $draft.today)
                 Divider().padding(.leading, 16)
-                Toggle(isOn: $draft.history) { permissionLabel("Previous 6 Days", scope: .history) }
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: 44)
+                permissionRow("Previous 6 Days", scope: .history, isOn: $draft.history)
                 Divider().padding(.leading, 16)
-                Toggle(isOn: $draft.goals) {
-                    permissionLabel("Goal status & streak", scope: .goals)
-                }
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: 44)
+                permissionRow("Goal status & streak", scope: .goals, isOn: $draft.goals)
             }
             .padding(.vertical, 4)
             .background(.background.secondary, in: .rect(cornerRadius: 24))
@@ -571,9 +563,9 @@ extension SharingPermissionsView {
                 if draft.isEdited && !isStale {
                     editConsequence
                 } else {
-                    if draft.goals && !draft.today && !draft.history {
+                    if originalScopes == [.goals] {
                         Text("Only your full streak is shared.")
-                    } else if draft.goals {
+                    } else if originalScopes.contains(.goals) {
                         Text(
                             "Include goal results for shared days and your full streak. Your numeric goal target stays private."
                         )
@@ -592,14 +584,24 @@ extension SharingPermissionsView {
         }
     }
 
-    private func permissionLabel(_ title: LocalizedStringResource, scope: SharingScope) -> some View {
-        HStack {
-            Text(title)
-            if hasOutgoingRequest, draft.proposal?.scopes.contains(scope) == true,
-               !originalScopes.contains(scope) {
-                Text("Requested").font(.caption).foregroundStyle(.secondary)
+    private func permissionRow(_ title: LocalizedStringResource, scope: SharingScope, isOn: Binding<Bool>) -> some View {
+        Group {
+            if draft.baselineScopes.contains(scope) && !originalScopes.contains(scope) {
+                LabeledContent {
+                    Label("Requested", systemImage: "clock")
+                        .labelStyle(.titleAndIcon)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
+                } label: {
+                    Text(title)
+                }
+                .accessibilityElement(children: .combine)
+            } else {
+                Toggle(isOn: isOn) { Text(title) }
             }
         }
+        .padding(.horizontal, 16)
+        .frame(minHeight: 44)
     }
 
     private func resetDraft() {
