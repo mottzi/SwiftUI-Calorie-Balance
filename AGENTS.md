@@ -6,6 +6,14 @@ Use `~/.agents/skills/unslop/SKILL.md` for prose presented to the user when the 
 
 The downloads folder is `/Users/berken/Library/Mobile Documents/com~apple~CloudDocs/Downloads`.
 
+## Marketing assets and website
+
+The [Count.kcal website](https://count.mottzi.codes) lives in a separate Codex project at `../Count.kcal-Marketing/` relative to this repository’s root. Read the [marketing repository’s AGENTS.md](../Count.kcal-Marketing/AGENTS.md) before making changes there.
+
+- Keep marketing assets out of the app repository, including temporary exports. Save design masters, App Store screenshots and preview videos, social graphics, and promotional copies of app assets in `../Count.kcal-Marketing/Marketing/`. Put files served by the website in `../Count.kcal-Marketing/assets/`.
+- Keep original icons, asset catalogs, and other resources used by the app, watch app, widgets, builds, previews, or tests here, even when marketing also uses them. Screenshots and recordings used for development or QA can stay here.
+- Before finishing a task that creates or changes assets, check the files you worked on, including untracked and ignored outputs. Move any marketing-only files you created into the marketing repository and verify the copies before removing the originals. Avoid overwriting existing files. If you find unrelated or ambiguous files, leave them in place and flag them for review.
+
 ## App verification handoff
 
 After iOS app changes, install and launch the latest build on both Sharing Cloud B and the user's physical iPhone before finishing the task, so the user can verify it immediately. Leave the simulator app open on the affected screen, preserve both devices' data, Apple Account sign-ins, and existing sharing connection, and close owned debugger and log-capture sessions.
