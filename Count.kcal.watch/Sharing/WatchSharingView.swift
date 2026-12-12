@@ -190,17 +190,8 @@ private struct WatchSharingPersonContent: View {
 
             if showsCardOrStatus || (person.streak?.days ?? 0) > 0 {
                 VStack(spacing: 16) {
-                    if person.scopes == [.goals] {
-                        if let streak = person.streak {
-                            WatchSharingStreakDetail(streak: streak)
-                        } else {
-                            Text(person.status)
-                                .font(.headline)
-                                .lineLimit(nil)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .multilineTextAlignment(.center)
-                                .padding(.vertical)
-                        }
+                    if person.scopes == [.goals], let streak = person.streak {
+                        WatchSharingStreakDetail(streak: streak)
                     } else {
                         calorieContent
                     }
@@ -331,6 +322,9 @@ private struct WatchSharingEmptyPerson: View {
                     .font(.title2).foregroundStyle(.secondary).accessibilityHidden(true)
             } else if !person.isReady {
                 ProgressView().controlSize(.small).accessibilityHidden(true)
+            } else if person.scopes == [.goals] {
+                Image(systemName: "flame")
+                    .font(.title2).foregroundStyle(.secondary).accessibilityHidden(true)
             } else {
                 Image(systemName: person.scopes.contains(.today) ? "clock" : "calendar")
                     .font(.title3).foregroundStyle(.secondary).accessibilityHidden(true)
@@ -746,9 +740,8 @@ extension WatchSharingSnapshot.Person {
     fileprivate var status: LocalizedStringResource {
         if scopes.isEmpty { return "Sharing paused" }
         if !isReady { return "Connecting" }
-        if scopes.contains(.today) { return "No update today" }
-        if scopes.contains(.history) { return "No recent cards" }
-        return "Goal status & streak"
+        if scopes.contains(.today) || scopes == [.goals] { return "No update today" }
+        return "No recent cards"
     }
 
 }
