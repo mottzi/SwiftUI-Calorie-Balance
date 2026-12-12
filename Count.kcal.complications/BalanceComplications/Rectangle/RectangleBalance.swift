@@ -14,7 +14,7 @@ struct RectangleBalanceComplicationView : View {
         switch family {
             case .accessoryRectangular: do {
                 GeometryReader { geo in
-                    HStack(spacing: 0) {
+                    HStack(spacing: geo.size.width * 0.07) {
                         CircleBalanceGraphWatch(mode: mode, rendering: renderingMode, context: .circleFuller, cutout: 0.2)
                             .environment(HealthInterface(entry.data))
                             .environmentObject(Settings.shared)
@@ -24,63 +24,29 @@ struct RectangleBalanceComplicationView : View {
                                     .font(.system(size: 12))
                                     .offset(y: 20)
                             }
-                            .padding(.leading, 4)
                             .offset(y: 3)
                             .widgetAccentable()
 
-                        Spacer(minLength: 2)
-                        
-                        VStack(alignment: .leading, spacing: 0) {
-                            HStack(spacing: 0) {
-                                Image(systemName: "bolt.fill")
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 16, height: 16)
-                                    .fontWeight(.semibold)
-                                    .foregroundStyle(Settings.shared.burnedColor.brighten(0.3).gradient)
-                                
-                                energyValue(burnedTotal, color: Settings.shared.burnedColor.brighten(0.45))
-                            }
-                                         
-                            HStack(spacing: 0) {
-                                Image(systemName: "fork.knife")
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 16, height: 16)
-                                    .fontWeight(.semibold)
-                                    .foregroundStyle(Settings.shared.consumedColor.brighten(0.2).gradient)
+                        Grid(alignment: .trailing, horizontalSpacing: 2, verticalSpacing: 0) {
+                            energyRow(burnedTotal, symbol: "bolt.fill", color: Settings.shared.burnedColor)
+                            energyRow(entry.data.consumed, symbol: "fork.knife", color: Settings.shared.consumedColor)
 
-                                energyValue(entry.data.consumed, color: Settings.shared.consumedColor.brighten(0.3))
-                            }
-                            
                             Divider()
                                 .background(.primary.opacity(0.42))
-                                .padding(.vertical, 1)
-                                .padding(.top, 1)
-                            
-                            HStack(spacing: 0) {
-                                Image(systemName: "equal")
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 10, height: 10)
-                                    .frame(width: 16, height: 16)
-                                    .fontWeight(.medium)
-                                    .foregroundStyle(.primary)
+                                .padding(.vertical, 2)
+                                .gridCellUnsizedAxes(.horizontal)
 
-                                energyValue(balance, color: .primary)
-                            }
+                            energyRow(balance, symbol: "equal", color: nil)
                         }
-                        .padding(.trailing, 2)
                         .compositingGroup()
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
                         .fixedSize(horizontal: false, vertical: true)
-                        
-                        Spacer(minLength: 2)
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-                
+
             default: EmptyView()
         }
     }
@@ -89,11 +55,16 @@ struct RectangleBalanceComplicationView : View {
 
 extension RectangleBalanceComplicationView {
 
-    private func energyValue(_ amount: Int, color: Color) -> some View {
-        HStack(alignment: .lastTextBaseline, spacing: 2) {
+    private func energyRow(_ amount: Int, symbol: String, color: Color?) -> some View {
+        GridRow(alignment: .lastTextBaseline) {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(color?.brighten(0.3) ?? .primary)
+                .frame(width: 16)
+
             Text(amount, format: .number)
                 .font(.system(size: 14, weight: .medium, design: .rounded))
-                .foregroundStyle(color)
+                .foregroundStyle(color?.brighten(0.45) ?? .primary)
                 .frame(minWidth: 42, alignment: .trailing)
 
             Text(verbatim: entry.policy.energyUnit.rawValue)
