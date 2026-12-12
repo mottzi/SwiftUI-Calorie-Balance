@@ -1,13 +1,11 @@
 import SwiftUI
 
-/// Balance label with goal status or a sample data indicator.
+/// Balance and direction shared by the personal dashboard and shared cards.
 struct CircleBalanceGraphOverlay: View {
 
     var balance: Int
     var isSampleData = false
     var isMarketingMode = false
-    var unit: String? = nil
-    var goalReached: Bool? = nil
     
     var body: some View {
         VStack(spacing: 0) {
@@ -16,12 +14,6 @@ struct CircleBalanceGraphOverlay: View {
                 .fontWeight(.semibold)
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .contentTransition(.numericText(value: Double(abs(balance))))
-            if let unit {
-                Text(unit)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .padding(.bottom, 4)
-            }
 
             Text(
                 balance > 0
@@ -35,13 +27,7 @@ struct CircleBalanceGraphOverlay: View {
             .offset(y: -4)
         }
         .overlay(alignment: .bottom) {
-            if let goalReached {
-                Image(systemName: goalReached ? "checkmark" : "xmark")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel(goalReached ? "Goal reached" : "Goal not reached")
-                    .offset(y: 20)
-            } else if isSampleData && !isMarketingMode {
+            if isSampleData && !isMarketingMode {
                 Image(systemName: "testtube.2")
                     .font(.caption2)
                     .foregroundStyle(.secondary)

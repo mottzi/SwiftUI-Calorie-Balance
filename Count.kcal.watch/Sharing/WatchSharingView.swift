@@ -306,12 +306,12 @@ private struct WatchSharingDayCard: View {
                     ) {
                         if let toggleMode {
                             Button(action: toggleMode) {
-                                WatchSharingDashboardBalance(snapshot: snapshot, mode: mode, goalReached: goalReached)
+                                dashboardBalance
                             }
                             .buttonStyle(.plain)
                             .accessibilityHint(mode == .now ? "Show midnight estimate" : "Show current balance")
                         } else {
-                            WatchSharingDashboardBalance(snapshot: snapshot, mode: mode, goalReached: goalReached)
+                            dashboardBalance
                         }
                     }
                 }
@@ -333,19 +333,8 @@ extension WatchSharingDayCard {
         mode == .midnight ? snapshot.midnight ?? snapshot.now : snapshot.now
     }
 
-    private var goalReached: Bool? {
-        hidesGoalStatus || values.energy.isEmpty ? nil : values.visibleGoalReached
-    }
-
-}
-
-/// Shared calorie rings with the numeric balance and available goal status for VoiceOver.
-private struct WatchSharingDashboardBalance: View {
-    let snapshot: CalorieCardSnapshot
-    let mode: GraphMode
-    let goalReached: Bool?
-
-    var body: some View {
+    /// Use the dashboard label while retaining the shared unit and permitted goal status for VoiceOver.
+    private var dashboardBalance: some View {
         WatchCalorieDashboardRing(
             energy: values.energy,
             palette: .init(
@@ -355,30 +344,14 @@ private struct WatchSharingDashboardBalance: View {
             )
         )
         .overlay {
-            CircleBalanceGraphOverlay(
-                balance: values.balance,
-                unit: snapshot.energyUnit.rawValue,
-                goalReached: goalReached
-            )
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 32)
+            CircleBalanceGraphOverlay(balance: values.balance)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 32)
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("\(abs(values.balance)) \(snapshot.energyUnit.rawValue) \(Text(values.balanceTitle))"))
-        .accessibilityValue(goalAccessibility)
-    }
-}
-
-extension WatchSharingDashboardBalance {
-
-    private var values: CalorieCardSnapshot.ModeValues {
-        mode == .midnight ? snapshot.midnight ?? snapshot.now : snapshot.now
-    }
-
-    private var goalAccessibility: Text {
-        guard let goalReached else { return Text("") }
-        return goalReached ? Text("Goal reached") : Text("Goal not reached")
+        .accessibilityValue(values.goalAccessibility(hidesGoalStatus: hidesGoalStatus))
     }
 
 }
