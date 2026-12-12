@@ -76,7 +76,14 @@ private struct WatchSharingRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                 } else if let snapshot = person.summary {
                     WatchSharingBalanceText(values: snapshot.now, unit: snapshot.energyUnit.rawValue)
-                    WatchSharingTimestamp(date: snapshot.capturedAt, isMissing: false)
+                    if person.scopes.contains(.today) {
+                        WatchSharingTimestamp(date: snapshot.capturedAt, isMissing: false)
+                    } else {
+                        Text(snapshot.dayTitle())
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 } else {
                     Text(person.status).font(.caption2).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
