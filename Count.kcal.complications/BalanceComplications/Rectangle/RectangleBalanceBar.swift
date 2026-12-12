@@ -12,8 +12,8 @@ struct RectangleBalanceBarComplicationView : View {
     var body: some View {
         switch family {
             case .accessoryRectangular: do {
-                VStack {
-                    HStack {
+                VStack(spacing: 6) {
+                    HStack(spacing: 4) {
                         HStack(spacing: 0) {
                             Image(systemName: "bolt.fill")
                                 .font(.system(size: 11))
@@ -37,7 +37,7 @@ struct RectangleBalanceBarComplicationView : View {
                                 .foregroundStyle(Settings.shared.consumedColor.brighten(0.3))
                         }
                         
-                        Spacer()
+                        Spacer(minLength: 0)
                         
                         HStack(spacing: 0) {
                             Image(systemName: "equal")
@@ -52,17 +52,18 @@ struct RectangleBalanceBarComplicationView : View {
                         }
                     }
                     .compositingGroup()
-                    .minimumScaleFactor(0.5)
+                    .lineLimit(1)
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .minimumScaleFactor(0.65)
                     .padding(.top, 6)
                     .padding(.bottom, 2)
-                    .padding(.trailing, 4)
                     
                     BarBalanceGraphWatch(mode: mode)
                         .environmentObject(Settings.shared)
                         .environment(HealthInterface(entry.data))
-                        .padding(.bottom)
+                        .padding(.bottom, 8)
                 }
-                .padding(.horizontal)
+                .padding(.horizontal, 6)
             }
                 
             default: EmptyView()

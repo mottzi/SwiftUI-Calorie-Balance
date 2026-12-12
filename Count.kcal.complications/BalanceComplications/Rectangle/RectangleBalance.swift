@@ -24,11 +24,11 @@ struct RectangleBalanceComplicationView : View {
                                     .font(.system(size: 12))
                                     .offset(y: 20)
                             }
-                            .padding(.leading)
+                            .padding(.leading, 4)
                             .offset(y: 3)
                             .widgetAccentable()
 
-                        Spacer(minLength: mode == .midnight ? 2 : nil)
+                        Spacer(minLength: 2)
                         
                         VStack(alignment: .leading, spacing: 0) {
                             HStack(spacing: 0) {
@@ -39,17 +39,7 @@ struct RectangleBalanceComplicationView : View {
                                     .fontWeight(.semibold)
                                     .foregroundStyle(Settings.shared.burnedColor.brighten(0.3).gradient)
                                 
-                                HStack(alignment: .lastTextBaseline, spacing: 2) {
-                                    Text("\(burnedTotal)")
-                                        .fontWeight(.medium)
-                                        .foregroundStyle(Settings.shared.burnedColor.brighten(0.45))
-                                        .frame(minWidth: 50, alignment: .trailing)
-                                    
-                                    Text(verbatim: entry.policy.energyUnit.rawValue)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .fontWeight(.regular)
-                                }
+                                energyValue(burnedTotal, color: Settings.shared.burnedColor.brighten(0.45))
                             }
                                          
                             HStack(spacing: 0) {
@@ -60,17 +50,7 @@ struct RectangleBalanceComplicationView : View {
                                     .fontWeight(.semibold)
                                     .foregroundStyle(Settings.shared.consumedColor.brighten(0.2).gradient)
 
-                                HStack(alignment: .lastTextBaseline, spacing: 2) {
-                                    Text("\(entry.data.consumed)")
-                                        .fontWeight(.medium)
-                                        .foregroundStyle(Settings.shared.consumedColor.brighten(0.3))
-                                        .frame(minWidth: 50, alignment: .trailing)
-                                    
-                                    Text(verbatim: entry.policy.energyUnit.rawValue)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .fontWeight(.regular)
-                                }
+                                energyValue(entry.data.consumed, color: Settings.shared.consumedColor.brighten(0.3))
                             }
                             
                             Divider()
@@ -87,26 +67,16 @@ struct RectangleBalanceComplicationView : View {
                                     .fontWeight(.medium)
                                     .foregroundStyle(.primary)
 
-                                HStack(alignment: .lastTextBaseline, spacing: 2) {
-                                    Text("\(balance)")
-                                        .fontWeight(.medium)
-                                        .foregroundStyle(.primary)
-                                        .frame(minWidth: 50, alignment: .trailing)
-                                    
-                                    Text(verbatim: entry.policy.energyUnit.rawValue)
-                                        .font(.caption)
-                                        .fontWeight(.regular)
-                                        .foregroundStyle(.secondary)
-                                }
+                                energyValue(balance, color: .primary)
                             }
                         }
                         .padding(.trailing, 2)
                         .compositingGroup()
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
-                        .fixedSize()
+                        .fixedSize(horizontal: false, vertical: true)
                         
-                        Spacer(minLength: mode == .midnight ? 2 : nil)
+                        Spacer(minLength: 2)
                     }
                 }
             }
@@ -118,6 +88,19 @@ struct RectangleBalanceComplicationView : View {
 }
 
 extension RectangleBalanceComplicationView {
+
+    private func energyValue(_ amount: Int, color: Color) -> some View {
+        HStack(alignment: .lastTextBaseline, spacing: 2) {
+            Text(amount, format: .number)
+                .font(.system(size: 14, weight: .medium, design: .rounded))
+                .foregroundStyle(color)
+                .frame(minWidth: 42, alignment: .trailing)
+
+            Text(verbatim: entry.policy.energyUnit.rawValue)
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+        }
+    }
 
     private var balanceSymbol: String {
         switch mode {
