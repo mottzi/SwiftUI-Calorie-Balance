@@ -169,6 +169,8 @@ private struct WatchSharingPersonContent: View {
                         } else {
                             Text(person.status)
                                 .font(.headline)
+                                .lineLimit(nil)
+                                .fixedSize(horizontal: false, vertical: true)
                                 .multilineTextAlignment(.center)
                                 .padding(.vertical)
                         }
@@ -310,6 +312,8 @@ private struct WatchSharingEmptyPerson: View {
                     .font(.caption2).foregroundStyle(.secondary)
             }
         }
+        .lineLimit(nil)
+        .fixedSize(horizontal: false, vertical: true)
         .multilineTextAlignment(.center)
         .padding(.vertical, 4)
     }
