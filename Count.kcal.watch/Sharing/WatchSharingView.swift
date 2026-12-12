@@ -564,18 +564,28 @@ extension WatchSharingRing {
 
 }
 
-/// Inline balance that wraps at accessibility text sizes.
+/// Keep the value and unit together, with the direction underneath if space is tight.
 private struct WatchSharingBalanceText: View {
     @Environment(\.dynamicTypeSize) private var dynamicType
     let values: CalorieCardSnapshot.ModeValues
     let unit: String
 
     var body: some View {
-        Text(
-            "\(Text(abs(values.balance), format: .number)) \(unit) \(Text(values.balanceTitle).foregroundStyle(.secondary))"
-        )
+        let amount = Text("\(Text(abs(values.balance), format: .number)) \(unit)")
+        let direction = Text(values.balanceTitle).foregroundStyle(.secondary)
+
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 3) {
+                amount
+                direction
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                amount
+                direction
+            }
+        }
         .font(.footnote.monospacedDigit())
-        .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
+        .lineLimit(nil)
         .minimumScaleFactor(dynamicType.isAccessibilitySize ? 1 : 0.8)
         .fixedSize(horizontal: false, vertical: true)
     }
