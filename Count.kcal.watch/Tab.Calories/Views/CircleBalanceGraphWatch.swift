@@ -51,9 +51,10 @@ extension CircleBalanceGraphWatch {
 
         if rendering != .fullColor {
             palette.resting.opacity = 0.7
-            palette.prediction.color = .white.opacity(0.74)
-            palette.prediction.opacity = 0.4
             palette.empty.opacity = 0.2
+            // The forecast sits over the 20% track. Composite it to 58% of the face tint.
+            palette.prediction.color = .white
+            palette.prediction.opacity = (0.58 - palette.empty.opacity) / (1 - palette.empty.opacity)
         }
 
         return palette
