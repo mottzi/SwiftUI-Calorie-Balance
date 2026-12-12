@@ -373,8 +373,18 @@ private struct WatchSharingDayCard: View {
                 .padding(.bottom, 10)
             }
 
-            // A shared card is a captured reading, not a live HealthKit dashboard.
-            WatchSharingTimestamp(date: snapshot.capturedAt, isMissing: false)
+            VStack(spacing: 2) {
+                if mode == .midnight && snapshot.midnight != nil {
+                    Text("Midnight estimate")
+                        .font(.footnote.weight(.medium))
+                }
+                let age = Text(snapshot.capturedAt, format: .relative(presentation: .named, unitsStyle: .abbreviated))
+                Text("Updated \(age)")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
         }
         .animation(reduceMotion || isLuminanceReduced ? nil : .smooth, value: values)
     }

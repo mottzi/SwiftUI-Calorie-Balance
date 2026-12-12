@@ -7991,7 +7991,6 @@
     },
     "Midnight estimate" : {
       "comment" : "Shared person cards and sharing controls.",
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
