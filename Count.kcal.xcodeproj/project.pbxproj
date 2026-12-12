@@ -2034,6 +2034,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Count.kcal reads your active and resting energy, dietary energy, protein, carbohydrates, fat, steps and weight to show your calorie balance, nutrition and progress.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Count.kcal reads your Health data to calculate your calorie balance. It does not write data to Health.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = NO;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -2217,6 +2218,7 @@
 				INFOPLIST_FILE = Count.kcal.watch/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Count.kcal;
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Count.kcal reads your active and resting energy, dietary energy, protein, carbohydrates, fat, steps and weight to show your calorie balance, nutrition and progress.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Count.kcal reads your Health data to calculate your calorie balance. It does not write data to Health.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.count.kcal.app;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;
@@ -2256,6 +2258,7 @@
 				INFOPLIST_FILE = Count.kcal.watch/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Count.kcal;
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Count.kcal reads your active and resting energy, dietary energy, protein, carbohydrates, fat, steps and weight to show your calorie balance, nutrition and progress.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Count.kcal reads your Health data to calculate your calorie balance. It does not write data to Health.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.count.kcal.app;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;

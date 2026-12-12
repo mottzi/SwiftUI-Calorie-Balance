@@ -13,6 +13,7 @@ ROOT = Path("build/160b3")
 APP = "com.count.kcal.app"
 BUNDLES = {APP + suffix for suffix in ("", ".widget", ".watch", ".watch.complications")}
 LANGUAGES = ("en", "de", "fr", "es", "zh-Hans")
+HEALTH_UPDATE_KEY = "NSHealthUpdateUsageDescription"
 
 
 def read(path):
@@ -25,7 +26,12 @@ def inspect(bundle, distribution):
     assert identifier in BUNDLES, identifier
     assert (info["CFBundleShortVersionString"], info["CFBundleVersion"]) == ("1.6.0", "3")
     assert info["MinimumOSVersion"] == ("10.5" if ".watch" in identifier else "17.0")
-    assert "NSHealthUpdateUsageDescription" not in info, identifier
+    requires_update_purpose = identifier in (APP, APP + ".watch")
+    if requires_update_purpose:
+        purpose = info.get(HEALTH_UPDATE_KEY)
+        assert isinstance(purpose, str) and purpose.strip(), (identifier, HEALTH_UPDATE_KEY)
+    else:
+        assert HEALTH_UPDATE_KEY not in info, (identifier, HEALTH_UPDATE_KEY)
     subprocess.run(["codesign", "--verify", "--deep", "--strict", bundle], check=True)
     ent = plistlib.loads(subprocess.check_output(
         ["codesign", "-d", "--entitlements", ":-", bundle], stderr=subprocess.DEVNULL))
@@ -47,7 +53,11 @@ def inspect(bundle, distribution):
         assert read(locale / "Localizable.strings").get("Privacy"), (identifier, language)
         if identifier != APP + ".watch.complications":
             assert info["NSHealthShareUsageDescription"]
-            assert read(locale / "InfoPlist.strings")["NSHealthShareUsageDescription"]
+            strings = read(locale / "InfoPlist.strings")
+            assert strings["NSHealthShareUsageDescription"]
+            if requires_update_purpose:
+                purpose = strings.get(HEALTH_UPDATE_KEY)
+                assert isinstance(purpose, str) and purpose.strip(), (identifier, language, HEALTH_UPDATE_KEY)
     result = dict(identifier=identifier, minimumOS=info["MinimumOSVersion"], signature="verified",
                   userDefaults=reasons, debugging=ent.get("get-task-allow", False),
                   push=ent.get("aps-environment"), cloud=ent.get("com.apple.developer.icloud-container-environment"))

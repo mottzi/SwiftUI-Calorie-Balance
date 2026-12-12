@@ -35,6 +35,41 @@
           }
         }
       }
+    },
+    "NSHealthUpdateUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Count.kcal liest deine Gesundheitsdaten, um deine Kalorienbilanz zu berechnen. Die App speichert keine Daten in Health."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Count.kcal reads your Health data to calculate your calorie balance. It does not write data to Health."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Count.kcal lee tus datos de Salud para calcular tu balance calórico. No guarda datos en Salud."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Count.kcal lit vos données de Santé pour calculer votre bilan calorique. L’app n’enregistre aucune donnée dans Santé."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Count.kcal 读取你的健康数据以计算热量平衡，不会向“健康”写入数据。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
