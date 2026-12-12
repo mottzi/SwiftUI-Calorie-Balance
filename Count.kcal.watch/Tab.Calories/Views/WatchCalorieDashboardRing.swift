@@ -11,11 +11,7 @@ struct WatchCalorieDashboardRing: View {
             let diameter = geometry.size.width
             CalorieCircleGraph(
                 energy: energy,
-                configuration: .init(
-                    lineWidth: diameter * 0.08,
-                    ringSpacing: diameter * 0.02,
-                    openAngle: .degrees(cutout * 360)
-                ),
+                configuration: GraphContext.app.configuration(for: diameter, cutout: cutout),
                 palette: palette
             )
             .frame(width: diameter, height: diameter)

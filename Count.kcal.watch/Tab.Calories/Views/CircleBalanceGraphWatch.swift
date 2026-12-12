@@ -80,6 +80,15 @@ enum GraphContext {
             case .circleFull: (8, 2)
             case .circleFuller: (10, 2)
         }
-        return .init(lineWidth: lineWidth, ringSpacing: ringSpacing, openAngle: .degrees(cutout * 360))
+        var configuration = CalorieCircleConfiguration(
+            lineWidth: lineWidth,
+            ringSpacing: ringSpacing,
+            openAngle: .degrees(cutout * 360)
+        )
+        if self == .app || self == .toolbar {
+            // The dashboard ring shrinks into the toolbar. Keep its joins within the space between rings.
+            configuration.segmentGap = min(configuration.segmentGap, ringSpacing)
+        }
+        return configuration
     }
 }
