@@ -658,7 +658,7 @@ private struct WatchSharingRing: View {
     var body: some View {
         let size: CGFloat = 28
         let values = snapshot?.now
-        let configuration = configuration(for: size)
+        let configuration = GraphContext.circle.configuration(for: size, cutout: 0.2)
         CalorieCircleGraph(
             energy: values?.energy ?? EnergyBalance(active: 0, resting: 0, consumed: 0),
             configuration: configuration,
@@ -680,12 +680,6 @@ private struct WatchSharingRing: View {
         }
         .offset(y: 2)
         .accessibilityHidden(true)
-    }
-
-    private func configuration(for size: CGFloat) -> CalorieCircleConfiguration {
-        var configuration = GraphContext.circle.configuration(for: size, cutout: 0.2)
-        configuration.segmentGap = configuration.ringSpacing
-        return configuration
     }
 }
 

@@ -85,10 +85,8 @@ enum GraphContext {
             ringSpacing: ringSpacing,
             openAngle: .degrees(cutout * 360)
         )
-        if self == .app || self == .toolbar {
-            // The dashboard ring shrinks into the toolbar. Keep its joins within the space between rings.
-            configuration.segmentGap = min(configuration.segmentGap, ringSpacing)
-        }
+        // Keep segment separators no wider than the gap between rings on every Watch surface.
+        configuration.segmentGap = min(configuration.segmentGap, ringSpacing)
         return configuration
     }
 }
