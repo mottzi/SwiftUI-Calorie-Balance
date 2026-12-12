@@ -51,7 +51,7 @@ struct StepGoalComplicationView: View {
 extension StepGoalComplicationView {
 
     private var rectangular: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 6) {
             ZStack {
                 ComplicationProgressRing(fraction: entry.steps.fraction, color: color, lineWidth: 5)
                 Image(systemName: entry.steps.isComplete ? "checkmark" : "figure.walk")
@@ -69,6 +69,8 @@ extension StepGoalComplicationView {
             VStack(alignment: .leading, spacing: 1) {
                 Text("Steps today")
                     .font(.system(size: 10, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                     .foregroundStyle(color)
                     .widgetAccentable()
                 Text(entry.data.steps.formatted())
@@ -94,7 +96,7 @@ extension StepGoalComplicationView {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, 9)
+        .padding(.horizontal, 6)
         .padding(.vertical, 5)
     }
 

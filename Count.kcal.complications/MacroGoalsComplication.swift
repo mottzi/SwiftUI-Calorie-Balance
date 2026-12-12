@@ -40,12 +40,12 @@ struct MacroGoalsComplicationView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("Protein, \(entry.data.protein) grams, goal \(entry.proteinGoal) grams"))
         } else {
-            HStack(alignment: .top, spacing: 7) {
+            HStack(alignment: .top, spacing: 3) {
                 MacroGoalDial(title: "Protein", progress: entry.protein, color: Settings.shared.consumedColor.brighten(0.2))
-                MacroGoalDial(title: "Carbs", progress: entry.carbs, color: .cyan)
+                MacroGoalDial(title: "Carbs", compactTitle: "watch.complication.carbs.short", progress: entry.carbs, color: .cyan)
                 MacroGoalDial(title: "Fats", progress: entry.fats, color: Settings.shared.burnedColor.brighten(0.3))
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 4)
             .padding(.vertical, 5)
         }
     }
@@ -55,12 +55,13 @@ struct MacroGoalsComplicationView: View {
 private struct MacroGoalDial: View {
 
     let title: LocalizedStringKey
+    var compactTitle: LocalizedStringKey? = nil
     let progress: ComplicationGoalProgress
     let color: Color
 
     var body: some View {
         VStack(spacing: 3) {
-            Text(title)
+            Text(compactTitle ?? title)
                 .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(color)
                 .widgetAccentable()
@@ -70,9 +71,9 @@ private struct MacroGoalDial: View {
                 ComplicationProgressRing(fraction: progress.fraction, color: color, lineWidth: 3.5)
                 Text(progress.amount.formatted())
                     .font(.system(size: 18, weight: .semibold, design: .rounded))
-                    .minimumScaleFactor(0.6)
+                    .minimumScaleFactor(0.45)
                     .lineLimit(1)
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, 6.5)
             }
             .aspectRatio(1, contentMode: .fit)
             Group {
