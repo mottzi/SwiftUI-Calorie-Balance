@@ -2425,25 +2425,25 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : ""
+            "value" : "K"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : ""
+            "value" : "C"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : ""
+            "value" : "G"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : ""
+            "value" : "碳"
           }
         }
       }
@@ -3583,6 +3583,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "卡路里卡片上的勾号或叉号"
+          }
+        }
+      }
+    },
+    "Choose a nutrient for a round slot. Rectangular slots show all three goals." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle einen Nährstoff für die runde Komplikation. Die rechteckige zeigt alle drei Ziele."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige un nutriente para la complicación circular. La rectangular muestra los tres objetivos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez un nutriment pour la complication circulaire. La version rectangulaire affiche les trois objectifs."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "圆形复杂功能可选择一种营养素，矩形复杂功能显示全部三项目标。"
           }
         }
       }
@@ -5877,25 +5905,25 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : ""
+            "value" : "F"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : ""
+            "value" : "G"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : ""
+            "value" : "L"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : ""
+            "value" : "脂"
           }
         }
       }
@@ -8911,6 +8939,34 @@
         }
       }
     },
+    "Nutrient" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nährstoff"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nutriente"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nutriment"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "营养素"
+          }
+        }
+      }
+    },
     "Nutrients" : {
       "localizations" : {
         "de" : {
@@ -9408,25 +9464,25 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : ""
+            "value" : "P"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : ""
+            "value" : "P"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : ""
+            "value" : "P"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : ""
+            "value" : "蛋"
           }
         }
       }
@@ -10124,34 +10180,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "蛋白质，%1$lld 克，目标 %2$lld 克"
-          }
-        }
-      }
-    },
-    "Protein, carbs and fats against your saved goals. Round slots focus on protein." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eiweiß, Kohlenhydrate und Fett im Vergleich zu deinen gespeicherten Zielen. Runde Komplikationen zeigen vor allem Eiweiß."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Proteínas, carbohidratos y grasas en relación con tus objetivos guardados. Las complicaciones circulares se centran en las proteínas."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Protéines, glucides et lipides par rapport à vos objectifs enregistrés. Les complications circulaires se concentrent sur les protéines."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "对照已保存的目标显示蛋白质、碳水化合物和脂肪。圆形复杂功能主要显示蛋白质。"
           }
         }
       }

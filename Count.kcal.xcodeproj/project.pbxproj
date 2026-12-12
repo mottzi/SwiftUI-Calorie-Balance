@@ -279,6 +279,7 @@
 		DACD00000000000000000104 /* DashboardSettingsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = DACD00000000000000000004 /* DashboardSettingsPage.swift */; };
 		DACD00000000000000000201 /* MacroNutrient.swift in Sources */ = {isa = PBXBuildFile; fileRef = DACD00000000000000000005 /* MacroNutrient.swift */; };
 		DACD00000000000000000202 /* MacroNutrient.swift in Sources */ = {isa = PBXBuildFile; fileRef = DACD00000000000000000005 /* MacroNutrient.swift */; };
+		DACD00000000000000000203 /* MacroNutrient.swift in Sources */ = {isa = PBXBuildFile; fileRef = DACD00000000000000000005 /* MacroNutrient.swift */; };
 		DACD00000000000000000301 /* SettingsReorderRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = DACD00000000000000000006 /* SettingsReorderRows.swift */; };
 		DACD00000000000000000302 /* SettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = DACD00000000000000000007 /* SettingsSection.swift */; };
 		DACD00000000000000000303 /* SettingsCardRowBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = DACD00000000000000000008 /* SettingsCardRowBackground.swift */; };
@@ -1719,6 +1720,7 @@
 				9AA413102C2630D5005B9D73 /* Bundle.swift in Sources */,
 				13FF345D204E4D6790AA3C61 /* StepGoalComplication.swift in Sources */,
 				1DEF0F975154413E9451A223 /* MacroGoalsComplication.swift in Sources */,
+				DACD00000000000000000203 /* MacroNutrient.swift in Sources */,
 				75D3F0221DC84CABAAEF36C7 /* CalorieRoomComplication.swift in Sources */,
 				A6EBE056252C49D2AB8F807B /* GoalComplicationDrawing.swift in Sources */,
 				461CAAA75527422B9FC72B38 /* GoalTimelineProvider.swift in Sources */,

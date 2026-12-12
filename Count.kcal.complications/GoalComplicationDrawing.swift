@@ -30,8 +30,7 @@ struct CircularGoalDial<Header: View>: View {
 
     let fraction: Double
     let color: Color
-    let value: String?
-    var caption: LocalizedStringKey? = nil
+    let value: String
     @ViewBuilder var header: (CGFloat) -> Header
 
     var body: some View {
@@ -45,25 +44,12 @@ struct CircularGoalDial<Header: View>: View {
                 ZStack {
                     header(scale)
                         .frame(width: 23 * scale)
-                        .offset(y: (caption == nil ? -7 : -9.5) * scale)
-                    if let value {
-                        Text(value)
-                            .font(.system(size: 16 * scale, weight: .semibold, design: .rounded))
-                            // Leave room for six-digit step counts without shrinking the labels.
-                            .minimumScaleFactor(0.4)
-                            .frame(width: (caption == nil ? 27 : 30) * scale)
-                            .offset(y: (caption == nil ? 6 : 2.5) * scale)
-                    }
-                    if let caption {
-                        // Without a reading the message can use the center of the dial.
-                        Text(caption)
-                            .font(.system(size: 7.5 * scale, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .lineLimit(value == nil ? 2 : 1)
-                            .frame(width: (value == nil ? 27 : 19) * scale)
-                            .offset(y: (value == nil ? 5 : 16) * scale)
-                    }
+                        .offset(y: -7 * scale)
+                    Text(value)
+                        .font(.system(size: 16 * scale, weight: .semibold, design: .rounded))
+                        .minimumScaleFactor(0.4)
+                        .frame(width: 27 * scale)
+                        .offset(y: 6 * scale)
                 }
                 .minimumScaleFactor(0.55)
                 .lineLimit(1)

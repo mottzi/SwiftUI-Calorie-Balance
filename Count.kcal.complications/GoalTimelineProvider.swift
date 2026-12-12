@@ -24,9 +24,15 @@ struct GoalComplicationEntry: TimelineEntry {
         )
     }
 
-    var protein: ComplicationGoalProgress { ComplicationGoalProgress(amount: data.protein, goal: proteinGoal) }
-    var carbs: ComplicationGoalProgress { ComplicationGoalProgress(amount: data.carbs, goal: carbsGoal) }
-    var fats: ComplicationGoalProgress { ComplicationGoalProgress(amount: data.fats, goal: fatsGoal) }
+    func progress(for nutrient: MacroNutrient) -> ComplicationGoalProgress {
+        let goal = switch nutrient {
+        case .protein: proteinGoal
+        case .carbs: carbsGoal
+        case .fats: fatsGoal
+        }
+        return ComplicationGoalProgress(amount: nutrient.consumed(in: data), goal: goal)
+    }
+
     var steps: ComplicationGoalProgress { ComplicationGoalProgress(amount: data.steps, goal: stepsGoal) }
 
 }
@@ -35,37 +41,9 @@ struct GoalComplicationEntry: TimelineEntry {
 struct GoalComplicationTimelineProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<GoalComplicationEntry>) -> Void) {
-        Task { @MainActor in
-            let date = Date.now
-            var goals: HealthSnapshotPolicy
-            var revision: String
-            var data: HealthData
-            repeat {
-                revision = HealthRepository.shared.revision
-                goals = HealthSnapshotPolicy(settings: .shared)
-                data = await HealthRepository.shared.fetchDailySnapshot(for: date, policy: goals, now: date)
-            } while !Task.isCancelled && (
-                revision != HealthRepository.shared.revision || goals != HealthSnapshotPolicy(settings: .shared)
-            )
-
-            let entry = GoalComplicationEntry(
-                date: date,
-                data: data,
-                balanceGoal: goals.balanceGoal,
-                isLoss: goals.isLoss,
-                proteinGoal: goals.proteinGoal,
-                carbsGoal: goals.carbsGoal,
-                fatsGoal: goals.fatsGoal,
-                stepsGoal: goals.stepsGoal,
-                energyUnit: goals.energyUnit.rawValue,
-                isSampleData: data.isSampleData
-            )
-            let midnight = Calendar.current.nextDate(
-                after: date,
-                matching: DateComponents(hour: 0, minute: 0, second: 0),
-                matchingPolicy: .nextTime
-            )!
-            completion(Timeline(entries: [entry], policy: .after(min(date.addingTimeInterval(15 * 60), midnight))))
+        Task {
+            let entry = await GoalComplicationEntry.current()
+            completion(Timeline(entries: [entry], policy: entry.reloadPolicy))
         }
     }
 
@@ -73,9 +51,7 @@ struct GoalComplicationTimelineProvider: TimelineProvider {
         if context.isPreview {
             completion(placeholder(in: context))
         } else {
-            getTimeline(in: context) { timeline in
-                completion(timeline.entries.first ?? placeholder(in: context))
-            }
+            Task { completion(await GoalComplicationEntry.current()) }
         }
     }
 
@@ -84,6 +60,43 @@ struct GoalComplicationTimelineProvider: TimelineProvider {
 }
 
 extension GoalComplicationEntry {
+
+    var reloadPolicy: TimelineReloadPolicy {
+        let midnight = Calendar.current.nextDate(
+            after: date,
+            matching: DateComponents(hour: 0, minute: 0, second: 0),
+            matchingPolicy: .nextTime
+        )!
+        return .after(min(date.addingTimeInterval(15 * 60), midnight))
+    }
+
+    @MainActor
+    static func current() async -> GoalComplicationEntry {
+        let date = Date.now
+        var goals: HealthSnapshotPolicy
+        var revision: String
+        var data: HealthData
+        repeat {
+            revision = HealthRepository.shared.revision
+            goals = HealthSnapshotPolicy(settings: .shared)
+            data = await HealthRepository.shared.fetchDailySnapshot(for: date, policy: goals, now: date)
+        } while !Task.isCancelled && (
+            revision != HealthRepository.shared.revision || goals != HealthSnapshotPolicy(settings: .shared)
+        )
+
+        return GoalComplicationEntry(
+            date: date,
+            data: data,
+            balanceGoal: goals.balanceGoal,
+            isLoss: goals.isLoss,
+            proteinGoal: goals.proteinGoal,
+            carbsGoal: goals.carbsGoal,
+            fatsGoal: goals.fatsGoal,
+            stepsGoal: goals.stepsGoal,
+            energyUnit: goals.energyUnit.rawValue,
+            isSampleData: data.isSampleData
+        )
+    }
 
     static var preview: GoalComplicationEntry {
         let date = Date.now

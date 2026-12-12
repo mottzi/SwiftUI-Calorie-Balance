@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Shared row identity and value mapping for the iPhone dashboard and widgets.
-enum MacroNutrient: String, CaseIterable, Identifiable {
+/// Shared nutrient names, abbreviations and amounts for the dashboard, widgets and complications.
+enum MacroNutrient: String, CaseIterable, Identifiable, Sendable {
     case carbs, fats, protein
 
     var id: Self { self }

@@ -1,56 +1,134 @@
+import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// Three nutrient goals in a large slot, with protein in a circular slot.
-struct MacroGoalsComplication: Widget {
+extension MacroNutrient: AppEnum {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Nutrient"
+    static let caseDisplayRepresentations: [MacroNutrient: DisplayRepresentation] = [
+        .protein: "Protein",
+        .carbs: "Carbs",
+        .fats: "Fats"
+    ]
+}
 
+/// Each circular slot has its own selection. Existing slots default to protein.
+struct MacroGoalIntent: WidgetConfigurationIntent {
+    static let title: LocalizedStringResource = "Macro goals"
+
+    @Parameter(title: "Nutrient", default: .protein)
+    var nutrient: MacroNutrient
+
+    static var parameterSummary: some ParameterSummary {
+        When(widgetFamily: .equalTo, .accessoryCircular) {
+            Summary { \.$nutrient }
+        } otherwise: {
+            Summary { }
+        }
+    }
+
+    init() {}
+
+    init(nutrient: MacroNutrient) {
+        self.nutrient = nutrient
+    }
+}
+
+struct MacroGoalProvider: AppIntentTimelineProvider {
+    struct Entry: TimelineEntry {
+        let goals: GoalComplicationEntry
+        let nutrient: MacroNutrient
+        var date: Date { goals.date }
+    }
+
+    func recommendations() -> [AppIntentRecommendation<MacroGoalIntent>] {
+        // Earlier watchOS versions only support preconfigured choices.
+        if #available(watchOS 26, *) { return [] }
+        return [.protein, .carbs, .fats].map { (nutrient: MacroNutrient) in
+            AppIntentRecommendation(intent: MacroGoalIntent(nutrient: nutrient), description: nutrient.title)
+        }
+    }
+
+    func placeholder(in context: Context) -> Entry {
+        Entry(goals: .preview, nutrient: .protein)
+    }
+
+    func snapshot(for configuration: MacroGoalIntent, in context: Context) async -> Entry {
+        let goals = context.isPreview ? GoalComplicationEntry.preview : await GoalComplicationEntry.current()
+        return Entry(goals: goals, nutrient: configuration.nutrient)
+    }
+
+    func timeline(for configuration: MacroGoalIntent, in context: Context) async -> Timeline<Entry> {
+        let goals = await GoalComplicationEntry.current()
+        let entry = Entry(goals: goals, nutrient: configuration.nutrient)
+        return Timeline(entries: [entry], policy: goals.reloadPolicy)
+    }
+}
+
+/// The rectangular slot always shows all three goals.
+struct MacroGoalsComplication: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "Goals.macros", provider: GoalComplicationTimelineProvider()) { entry in
-            MacroGoalsComplicationView(entry: entry)
+        AppIntentConfiguration(kind: "Goals.macros", intent: MacroGoalIntent.self, provider: MacroGoalProvider()) { entry in
+            MacroGoalsComplicationView(entry: entry.goals, nutrient: entry.nutrient)
                 .containerBackground(.clear, for: .widget)
-                .accessibilityHint(entry.isSampleData ? Text("Sample Data") : Text(""))
-                .healthSnapshotAvailability(isUnavailable: entry.data.isUnavailable)
+                .accessibilityHint(entry.goals.isSampleData ? Text("Sample Data") : Text(""))
+                .healthSnapshotAvailability(isUnavailable: entry.goals.data.isUnavailable)
         }
         .configurationDisplayName("Macro goals")
-        .description("Protein, carbs and fats against your saved goals. Round slots focus on protein.")
+        .description("Choose a nutrient for a round slot. Rectangular slots show all three goals.")
         .supportedFamilies([.accessoryRectangular, .accessoryCircular])
         .contentMarginsDisabled()
     }
+}
 
+@MainActor
+private extension MacroNutrient {
+    var dialColor: Color {
+        switch self {
+        case .protein: Settings.shared.consumedColor.brighten(0.2)
+        case .carbs: .cyan
+        case .fats: Settings.shared.burnedColor.brighten(0.3)
+        }
+    }
 }
 
 struct MacroGoalsComplicationView: View {
-
     @Environment(\.widgetFamily) private var family
 
     let entry: GoalComplicationEntry
+    let nutrient: MacroNutrient
 
     var body: some View {
         if family == .accessoryCircular {
+            let progress = entry.progress(for: nutrient)
             CircularGoalDial(
-                fraction: entry.protein.fraction,
-                color: Settings.shared.consumedColor.brighten(0.2),
-                value: entry.data.protein.formatted(),
-                caption: "g"
+                fraction: progress.fraction,
+                color: nutrient.dialColor,
+                value: progress.amount.formatted(.number.grouping(.never))
             ) { scale in
-                Text("Protein")
-                    .font(.system(size: 7 * scale, weight: .medium))
-                    .foregroundStyle(.secondary)
+                Text(nutrient.shortTitle)
+                    .font(.system(size: 11 * scale, weight: .bold, design: .rounded))
+                    .foregroundStyle(nutrient.dialColor)
+                    .widgetAccentable()
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text("Protein, \(entry.data.protein) grams, goal \(entry.proteinGoal) grams"))
+            .accessibilityLabel(Text("\(Text(nutrient.title)), \(progress.amount) grams, goal \(progress.goal) grams"))
         } else {
             HStack(alignment: .top, spacing: 3) {
-                MacroGoalDial(title: "Protein", progress: entry.protein, color: Settings.shared.consumedColor.brighten(0.2))
-                MacroGoalDial(title: "Carbs", compactTitle: "watch.complication.carbs.short", progress: entry.carbs, color: .cyan)
-                MacroGoalDial(title: "Fats", progress: entry.fats, color: Settings.shared.burnedColor.brighten(0.3))
+                ForEach([MacroNutrient.protein, .carbs, .fats]) { macro in
+                    MacroGoalDial(
+                        title: macro.title,
+                        compactTitle: macro == .carbs ? "watch.complication.carbs.short" : nil,
+                        progress: entry.progress(for: macro),
+                        color: macro.dialColor
+                    )
+                }
             }
             .padding(.horizontal, 4)
             .padding(.vertical, 5)
         }
     }
-
 }
+
 
 private struct MacroGoalDial: View {
 
@@ -95,5 +173,12 @@ private struct MacroGoalDial: View {
 
 }
 
-#Preview(as: .accessoryRectangular) { MacroGoalsComplication() } timeline: { GoalComplicationEntry.preview }
-#Preview(as: .accessoryCircular) { MacroGoalsComplication() } timeline: { GoalComplicationEntry.preview }
+#Preview(as: .accessoryRectangular) { MacroGoalsComplication() } timeline: {
+    MacroGoalProvider.Entry(goals: .preview, nutrient: .protein)
+}
+
+#Preview(as: .accessoryCircular) { MacroGoalsComplication() } timeline: {
+    MacroGoalProvider.Entry(goals: .preview, nutrient: .protein)
+    MacroGoalProvider.Entry(goals: .preview, nutrient: .carbs)
+    MacroGoalProvider.Entry(goals: .preview, nutrient: .fats)
+}
