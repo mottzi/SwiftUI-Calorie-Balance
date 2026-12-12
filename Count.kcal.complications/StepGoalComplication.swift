@@ -59,7 +59,7 @@ extension StepGoalComplicationView {
                     .foregroundStyle(color)
                     .widgetAccentable()
                 if entry.stepsGoal > 0 {
-                    Text(entry.steps.fraction, format: .percent.precision(.fractionLength(0)))
+                    Text(entry.steps.fractionForWholePercent, format: .percent.precision(.fractionLength(0)))
                         .font(.system(size: 9, weight: .semibold, design: .rounded))
                         .offset(y: 26)
                 }

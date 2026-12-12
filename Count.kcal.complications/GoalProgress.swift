@@ -11,6 +11,11 @@ struct ComplicationGoalProgress: Equatable {
         return min(max(Double(amount) / Double(goal), 0), 1)
     }
 
+    /// Keep rounding from showing 100% before the goal is reached.
+    var fractionForWholePercent: Double {
+        isComplete ? 1 : min(fraction, 0.99)
+    }
+
     var remaining: Int? {
         goal > 0 ? max(goal - amount, 0) : nil
     }

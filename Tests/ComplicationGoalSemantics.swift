@@ -22,13 +22,20 @@ struct ComplicationGoalSemantics {
 
         let steps = ComplicationGoalProgress(amount: 7240, goal: 10000)
         precondition(steps.fraction == 0.724 && steps.remaining == 2760 && !steps.isComplete)
+        precondition(steps.fractionForWholePercent == steps.fraction)
+        let oneLeft = ComplicationGoalProgress(amount: 9999, goal: 10000)
+        precondition(oneLeft.fraction == 0.9999 && oneLeft.remaining == 1)
+        precondition(oneLeft.fractionForWholePercent == 0.99 && !oneLeft.isComplete)
         let reached = ComplicationGoalProgress(amount: 10000, goal: 10000)
         precondition(reached.fraction == 1 && reached.remaining == 0 && reached.isComplete)
+        precondition(reached.fractionForWholePercent == 1)
         let exceeded = ComplicationGoalProgress(amount: 12000, goal: 10000)
         precondition(exceeded.fraction == 1 && exceeded.remaining == 0 && exceeded.isComplete)
+        precondition(exceeded.fractionForWholePercent == 1)
         for goal in [0, -1] {
             let unset = ComplicationGoalProgress(amount: 100, goal: goal)
             precondition(unset.fraction == 0 && unset.remaining == nil && !unset.isComplete)
+            precondition(unset.fractionForWholePercent == 0)
         }
         let empty = ComplicationGoalProgress(amount: 0, goal: 140)
         precondition(empty.fraction == 0 && empty.remaining == 140)
