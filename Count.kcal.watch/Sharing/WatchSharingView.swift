@@ -127,7 +127,8 @@ extension WatchSharingRow {
     }
 
     private var goalAccessibility: Text {
-        person.summary?.now.goalAccessibility(hidesGoalStatus: hidesGoalStatus) ?? Text("")
+        guard !pauseRequested else { return Text("") }
+        return person.summary?.now.goalAccessibility(hidesGoalStatus: hidesGoalStatus) ?? Text("")
     }
 
 }
@@ -140,7 +141,15 @@ struct WatchSharingPersonView: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             if let person = store.snapshot?.people.first(where: { $0.id == connectionID })?.current(at: context.date) {
-                WatchSharingPersonContent(person: person, hidesGoalStatus: store.snapshot?.hidesGoalStatus ?? true)
+                Group {
+                    if store.pendingPauses.contains(where: { $0.connectionID == connectionID }) {
+                        WatchSharingPendingPause()
+                    } else {
+                        WatchSharingPersonContent(person: person, hidesGoalStatus: store.snapshot?.hidesGoalStatus ?? true)
+                    }
+                }
+                .navigationTitle(person.name)
+                .containerBackground((person.nameColor?.color(in: .dark) ?? .gray).opacity(0.18).gradient, for: .navigation)
             } else {
                 ContentUnavailableView("Sharing ended", systemImage: "person.2.slash")
             }
@@ -197,8 +206,6 @@ private struct WatchSharingPersonContent: View {
                 .listRowBackground(Color.clear)
         }
         .listStyle(.plain)
-        .navigationTitle(person.name)
-        .containerBackground((person.nameColor?.color(in: .dark) ?? .gray).opacity(0.18).gradient, for: .navigation)
         .toolbar {
             if person.today?.midnight != nil {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -527,24 +534,35 @@ private struct WatchSharingHistoryRow: View {
     }
 }
 
-/// Pause confirmation and status while the iPhone applies the change.
+/// Keep a queued pause visible until the phone confirms or rejects it.
+private struct WatchSharingPendingPause: View {
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 8) {
+                Image(systemName: "iphone.and.arrow.forward")
+                    .font(.title2).foregroundStyle(.secondary).accessibilityHidden(true)
+                Text("Pause requested").font(.headline)
+                Text("Sharing will pause when your iPhone connects. You can leave this screen.")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .scenePadding(.horizontal)
+            .padding(.vertical, 4)
+        }
+    }
+}
+
+/// Pause confirmation, retry and resumption guidance.
 private struct WatchSharingPauseControl: View {
     @Environment(WatchSharingStore.self) private var store
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var confirmsPause = false
     let person: WatchSharingSnapshot.Person
 
-    private var isPending: Bool { store.pendingPauses.contains { $0.connectionID == person.id } }
-
     var body: some View {
         VStack(spacing: 8) {
-            if isPending {
-                Label("Pause requested", systemImage: "iphone.and.arrow.forward")
-                    .font(.callout.weight(.medium))
-                Text("Sharing will pause when your iPhone connects. You can leave this screen.")
-                    .font(.caption2).foregroundStyle(.secondary)
-            } else if person.isRemovingAccess && person.scopes.isEmpty {
+            if person.isRemovingAccess && person.scopes.isEmpty {
                 // The paused heading is already visible above this explanation.
                 Text("iCloud access removal is pending. Your iPhone will retry automatically.")
                     .font(.caption2).foregroundStyle(.secondary)
@@ -572,7 +590,6 @@ private struct WatchSharingPauseControl: View {
             }
         }
         .multilineTextAlignment(.center)
-        .animation(reduceMotion ? nil : .smooth, value: isPending)
         .confirmationDialog("Pause sharing with \(person.name)?", isPresented: $confirmsPause, titleVisibility: .visible) {
             Button("Pause sharing", role: .destructive) {
                 store.requestPause(for: person)
