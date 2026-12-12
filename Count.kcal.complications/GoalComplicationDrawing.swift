@@ -49,6 +49,8 @@ struct CircularGoalDial<Header: View>: View {
                     if let value {
                         Text(value)
                             .font(.system(size: 16 * scale, weight: .semibold, design: .rounded))
+                            // Leave room for six-digit step counts without shrinking the labels.
+                            .minimumScaleFactor(0.4)
                             .frame(width: (caption == nil ? 27 : 30) * scale)
                             .offset(y: (caption == nil ? 6 : 2.5) * scale)
                     }

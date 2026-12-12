@@ -16,6 +16,11 @@ struct ComplicationGoalProgress: Equatable {
         isComplete ? 1 : min(fraction, 0.99)
     }
 
+    /// Compact notation can round an unfinished count up to the goal.
+    func circularStepCount(locale: Locale = .autoupdatingCurrent) -> String {
+        amount.formatted(.number.grouping(.never).locale(locale))
+    }
+
     var remaining: Int? {
         goal > 0 ? max(goal - amount, 0) : nil
     }

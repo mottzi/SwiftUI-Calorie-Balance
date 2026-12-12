@@ -31,7 +31,7 @@ struct StepGoalComplicationView: View {
                 CircularGoalDial(
                     fraction: entry.steps.fraction,
                     color: color,
-                    value: entry.data.steps.formatted(.number.notation(.compactName).precision(.fractionLength(0...1)))
+                    value: entry.steps.circularStepCount()
                 ) { scale in
                     Image(systemName: entry.steps.isComplete ? "checkmark" : "figure.walk")
                         .font(.system(size: 11 * scale, weight: .semibold))

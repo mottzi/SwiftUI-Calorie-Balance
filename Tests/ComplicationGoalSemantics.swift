@@ -29,6 +29,13 @@ struct ComplicationGoalSemantics {
         let reached = ComplicationGoalProgress(amount: 10000, goal: 10000)
         precondition(reached.fraction == 1 && reached.remaining == 0 && reached.isComplete)
         precondition(reached.fractionForWholePercent == 1)
+        for identifier in ["de_CH", "de_DE", "en_US", "fr_FR", "es_ES", "zh_Hans_CN"] {
+            let locale = Locale(identifier: identifier)
+            for count in [0, 7999, 8000, 9950, 9999, 10000, 10001, 19999, 20000, 100000] {
+                let progress = ComplicationGoalProgress(amount: count, goal: 10000)
+                precondition(progress.circularStepCount(locale: locale) == String(count))
+            }
+        }
         let exceeded = ComplicationGoalProgress(amount: 12000, goal: 10000)
         precondition(exceeded.fraction == 1 && exceeded.remaining == 0 && exceeded.isComplete)
         precondition(exceeded.fractionForWholePercent == 1)
