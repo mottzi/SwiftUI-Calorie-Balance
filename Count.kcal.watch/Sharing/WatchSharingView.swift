@@ -117,30 +117,17 @@ private struct WatchSharingPersonContent: View {
     var body: some View {
         List {
             VStack(spacing: 16) {
-                if let today = person.today {
-                    WatchSharingDayCard(
-                        snapshot: today,
-                        mode: mode,
-                        hidesGoalStatus: hidesGoalStatus,
-                        toggleMode: today.midnight == nil ? nil : toggleMode
-                    )
-                } else {
-                    WatchSharingEmptyPerson(person: person)
-                }
-                if let streak = person.streak, streak.days > 0 {
-                    HStack(spacing: 5) {
-                        StreakFlameIcon(
-                            color: streak.color.color(in: .dark),
-                            isAnimating: !isLuminanceReduced
-                        )
-                        Text(streak.days, format: .number)
-                            .font(.callout.weight(.medium))
+                if person.scopes == [.goals] {
+                    if let streak = person.streak {
+                        WatchSharingStreakDetail(streak: streak)
+                    } else {
+                        Text(person.status)
+                            .font(.headline)
+                            .multilineTextAlignment(.center)
+                            .padding(.vertical)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(.quaternary, in: .capsule)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text("\(streak.days) day streak"))
+                } else {
+                    calorieContent
                 }
             }
             .frame(maxWidth: .infinity)
@@ -181,12 +168,71 @@ private struct WatchSharingPersonContent: View {
 
 extension WatchSharingPersonContent {
 
+    @ViewBuilder
+    private var calorieContent: some View {
+        if let today = person.today {
+            WatchSharingDayCard(
+                snapshot: today,
+                mode: mode,
+                hidesGoalStatus: hidesGoalStatus,
+                toggleMode: today.midnight == nil ? nil : toggleMode
+            )
+        } else {
+            WatchSharingEmptyPerson(person: person)
+        }
+        if let streak = person.streak, streak.days > 0 {
+            HStack(spacing: 5) {
+                StreakFlameIcon(
+                    color: streak.color.color(in: .dark),
+                    isAnimating: !isLuminanceReduced
+                )
+                Text(streak.days, format: .number)
+                    .font(.callout.weight(.medium))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(.quaternary, in: .capsule)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("\(streak.days) day streak"))
+        }
+    }
+
     private func toggleMode() {
         withAnimation(reduceMotion ? nil : .bouncy(duration: 0.6)) {
             mode = mode == .now ? .midnight : .now
         }
     }
 
+}
+
+/// The streak is the entire shared reading when neither calorie scope is enabled.
+private struct WatchSharingStreakDetail: View {
+    @Environment(\.isLuminanceReduced) private var isLuminanceReduced
+    let streak: CalorieCardSnapshot.StreakSummary
+
+    var body: some View {
+        VStack(spacing: 0) {
+            StreakFlameIcon(
+                color: streak.days > 0 ? streak.color.color(in: .dark) : .secondary,
+                isAnimating: streak.days > 0 && !isLuminanceReduced
+            )
+            .dynamicTypeSize(.large)
+            .scaleEffect(2)
+            .frame(width: 50, height: 61)
+            Text("\(streak.days) days")
+                .font(.system(.title2, design: .rounded, weight: .semibold))
+                .minimumScaleFactor(0.8)
+                .padding(.top, 4)
+            Text("Current streak")
+                .font(.system(.caption, design: .rounded))
+                .foregroundStyle(.secondary)
+        }
+        .multilineTextAlignment(.center)
+        .padding(.top, 14)
+        .padding(.bottom, 24)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("\(streak.days) day streak"))
+    }
 }
 
 /// Sharing status and the available last update time if today's card is missing.

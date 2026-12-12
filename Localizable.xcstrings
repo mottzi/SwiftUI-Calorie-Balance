@@ -4425,6 +4425,35 @@
         }
       }
     },
+    "Current streak" : {
+      "comment" : "Label below the shared streak count on Apple Watch.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktuelle Serie"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Racha actual"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Série en cours"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前连续达标天数"
+          }
+        }
+      }
+    },
     "Currently sharing %@" : {
       "comment" : "Calorie card sharing interface and consent.",
       "extractionState" : "stale",
