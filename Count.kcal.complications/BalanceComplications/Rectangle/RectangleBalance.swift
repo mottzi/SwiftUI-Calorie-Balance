@@ -15,7 +15,7 @@ struct RectangleBalanceComplicationView : View {
             case .accessoryRectangular: do {
                 GeometryReader { geo in
                     HStack(spacing: 0) {
-                        CircleBalanceGraphWatch(mode: mode, rendering: renderingMode, context: .circleFuller, cutout: 0.22)
+                        CircleBalanceGraphWatch(mode: mode, rendering: renderingMode, context: .circleFuller, cutout: 0.2)
                             .environment(HealthInterface(entry.data))
                             .environmentObject(Settings.shared)
                             .frame(width: geo.size.height * 0.8)

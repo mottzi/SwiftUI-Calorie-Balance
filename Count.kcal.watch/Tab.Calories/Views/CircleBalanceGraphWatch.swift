@@ -79,15 +79,15 @@ enum GraphContext {
             case .circle: (4, 1)
             case .circleThick: (6, 2.5)
             case .circleFull: (8, 2)
-            case .circleFuller: (10, 2)
+            case .circleFuller: (10, 2.5)
         }
         var configuration = CalorieCircleConfiguration(
             lineWidth: lineWidth,
             ringSpacing: ringSpacing,
             openAngle: .degrees(cutout * 360)
         )
-        // Keep segment separators no wider than the gap between rings on every Watch surface.
-        configuration.segmentGap = min(configuration.segmentGap, ringSpacing)
+        // The rectangular complication scales both gaps with the full circular graph's stroke.
+        configuration.segmentGap = self == .circleFuller ? ringSpacing : min(configuration.segmentGap, ringSpacing)
         return configuration
     }
 }
