@@ -54,7 +54,8 @@ struct CalorieModeToolbarButton: View {
         Button(action: action) {
             Image(systemName: symbolName)
                 .foregroundStyle(Color("TextColor"))
-                .contentTransition(.symbolEffect(.replace))
+                // Keep the Today arrow intact instead of letting Magic Replace draw its path.
+                .contentTransition(.symbolEffect(.replace.downUp))
                 .fontWeight(.medium)
                 .frame(width: symbolWidth)
         }
