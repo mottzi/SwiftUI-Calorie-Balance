@@ -1,7 +1,7 @@
 import Foundation
 
 @MainActor
-/// Uses the dashboard's full streak calculation and saved excluded days.
+/// Uses the dashboard's full streak calculation.
 enum SharingStreakBuilder {
     static func summary(_ streak: Streak, settings: Settings) -> CalorieCardSnapshot.StreakSummary? {
         guard streak.hasLoadedCount else { return nil }
@@ -25,13 +25,11 @@ enum SharingStreakBuilder {
         return snapshot
     }
 
-    static func build(repository: HealthRepository, settings: Settings, choices: [StoredDayChoice],
-                      sampleData: Bool) async -> CalorieCardSnapshot.StreakSummary? {
+    static func build(repository: HealthRepository, settings: Settings) async -> CalorieCardSnapshot.StreakSummary? {
         let policy = HealthSnapshotPolicy(settings: settings)
         let revision = repository.revision
         let day = Calendar.current.startOfDay(for: .now)
         let streak = Streak(repository: repository, settings: settings)
-        streak.updateDayChoices(AppDatabase.choices(choices, sampleData: sampleData))
         await streak.updateStreaks()
         guard !Task.isCancelled, streak.hasLoadedCount,
               policy == HealthSnapshotPolicy(settings: settings), repository.revision == revision,

@@ -35,9 +35,6 @@ struct CalorieCardSnapshot: Codable, Equatable, Sendable, Identifiable {
     /// Sender colors needed to reproduce the card.
     var appearance: Appearance
 
-    /// Sender exclusion used by the shared week, absent in older snapshots.
-    var isExcluded: Bool?
-
     /// Optional full streak, published only through the Goal status & streak scope.
     var streak: StreakSummary? = nil
 
@@ -55,8 +52,7 @@ struct CalorieCardSnapshot: Codable, Equatable, Sendable, Identifiable {
         now: ModeValues,
         midnight: ModeValues?,
         energyUnit: EnergyUnit,
-        appearance: Appearance,
-        isExcluded: Bool? = nil
+        appearance: Appearance
     ) {
         self.id = id
         self.schemaVersion = schemaVersion
@@ -69,7 +65,6 @@ struct CalorieCardSnapshot: Codable, Equatable, Sendable, Identifiable {
         self.midnight = midnight
         self.energyUnit = energyUnit
         self.appearance = appearance
-        self.isExcluded = isExcluded
     }
 
     /// Reject unknown versions and malformed remote values before rendering or caching.
@@ -246,7 +241,6 @@ extension CalorieCardSnapshot {
         let calorieGeneration: UUID
         let now: Bool?
         let midnight: Bool?
-        let isExcluded: Bool?
 
         var isValid: Bool {
             (calorieScope == .today || calorieScope == .history)
@@ -261,7 +255,6 @@ extension CalorieCardSnapshot {
         result.midnight = midnight.map { .init(energy: $0.energy, visibleGoalReached: nil) }
         result.streak = nil
         result.goalResult = nil
-        result.isExcluded = nil
         return result
     }
 
@@ -278,8 +271,8 @@ extension CalorieCardSnapshot {
         if scope == .goals, let calorieGrant {
             result.goalResult = .init(calorieScope: calorieGrant.scope,
                 calorieGeneration: calorieGrant.generation, now: now.visibleGoalReached,
-                midnight: calorieGrant.scope == .today ? midnight?.visibleGoalReached : nil,
-                isExcluded: isExcluded)
+                midnight: calorieGrant.scope == .today ? midnight?.visibleGoalReached : nil
+            )
         }
         return result
     }
@@ -290,7 +283,6 @@ extension CalorieCardSnapshot {
         if let status = goal.goalResult, goal.id == id, goal.capturedAt == capturedAt {
             result.now = .init(energy: now.energy, visibleGoalReached: status.now)
             result.midnight = midnight.map { .init(energy: $0.energy, visibleGoalReached: status.midnight) }
-            result.isExcluded = status.isExcluded
         }
         return result
     }

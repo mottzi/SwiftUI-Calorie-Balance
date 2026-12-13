@@ -1,6 +1,4 @@
 import Foundation
-import Dependencies
-import SQLiteData
 import SwiftUI
 import Testing
 import UIKit
@@ -113,46 +111,41 @@ struct SharingSnapshotTests {
 
     @MainActor @Test
     /// Ensures publication snapshots match the current unit and source policy.
-    func publicationSnapshotRequiresTheCurrentUnitAndSourcePolicy() async throws {
-
-        let database = try AppDatabase.makeDatabase(path: nil)
-        await withDependencies { $0.defaultDatabase = database } operation: {
-
-            let settings = Settings.shared
-            let original = (settings.energyUnit, settings.dataSource, settings.customCalActive, settings.customCalPassive)
-            defer {
-                settings.energyUnit = original.0
-                settings.dataSource = original.1
-                settings.customCalActive = original.2
-                settings.customCalPassive = original.3
-            }
-            settings.energyUnit = .kcal
-            settings.dataSource = .apple
-            let repository = HealthRepository(source: SampleHealthDataSource(now: .now))
-            let day = HealthInterface(.empty(for: .now), repository: repository, settings: settings)
-            #expect(!day.hasCurrentSnapshot)
-            await day.updateMetrics(animated: false)
-            #expect(day.hasCurrentSnapshot)
-            let oldCapture = day.sample.lastDataSync
-            settings.energyUnit = .kJ
-            #expect(day.hasLoadedSnapshot)
-            #expect(!day.hasCurrentSnapshot)
-            #expect(CalorieCardSnapshotBuilder.buildForTodayDisplay(from: day, settings: settings) == nil)
-            #expect(day.sample.lastDataSync == oldCapture)
-            await day.updateMetrics(animated: false)
-            #expect(day.hasCurrentSnapshot)
-            settings.customCalActive = 500
-            settings.customCalPassive = 1500
-            settings.dataSource = .custom
-            #expect(!day.hasCurrentSnapshot)
-            #expect(CalorieCardSnapshotBuilder.buildForTodayDisplay(from: day, settings: settings) == nil)
-            await day.updateMetrics(animated: false)
-            #expect(day.hasCurrentSnapshot)
-            settings.customCalActive = 600
-            #expect(!day.hasCurrentSnapshot)
-            await day.updateMetrics(animated: false)
-            #expect(day.hasCurrentSnapshot)
+    func publicationSnapshotRequiresTheCurrentUnitAndSourcePolicy() async {
+        let settings = Settings.shared
+        let original = (settings.energyUnit, settings.dataSource, settings.customCalActive, settings.customCalPassive)
+        defer {
+            settings.energyUnit = original.0
+            settings.dataSource = original.1
+            settings.customCalActive = original.2
+            settings.customCalPassive = original.3
         }
+        settings.energyUnit = .kcal
+        settings.dataSource = .apple
+        let repository = HealthRepository(source: SampleHealthDataSource(now: .now))
+        let day = HealthInterface(.empty(for: .now), repository: repository, settings: settings)
+        #expect(!day.hasCurrentSnapshot)
+        await day.updateMetrics(animated: false)
+        #expect(day.hasCurrentSnapshot)
+        let oldCapture = day.sample.lastDataSync
+        settings.energyUnit = .kJ
+        #expect(day.hasLoadedSnapshot)
+        #expect(!day.hasCurrentSnapshot)
+        #expect(CalorieCardSnapshotBuilder.buildForTodayDisplay(from: day, settings: settings) == nil)
+        #expect(day.sample.lastDataSync == oldCapture)
+        await day.updateMetrics(animated: false)
+        #expect(day.hasCurrentSnapshot)
+        settings.customCalActive = 500
+        settings.customCalPassive = 1500
+        settings.dataSource = .custom
+        #expect(!day.hasCurrentSnapshot)
+        #expect(CalorieCardSnapshotBuilder.buildForTodayDisplay(from: day, settings: settings) == nil)
+        await day.updateMetrics(animated: false)
+        #expect(day.hasCurrentSnapshot)
+        settings.customCalActive = 600
+        #expect(!day.hasCurrentSnapshot)
+        await day.updateMetrics(animated: false)
+        #expect(day.hasCurrentSnapshot)
     }
 
     @Test
@@ -285,21 +278,20 @@ struct SharingSnapshotTests {
     }
 
     @Test
-    /// Checks that the week uses the sender’s dates and stops counting at gaps or exclusions.
-    func sharedWeekUsesSevenSenderDatesAndStopsStreakAtGapsOrExclusions() throws {
+    /// Checks that the week uses the sender’s dates and stops counting at gaps or missed goals.
+    func sharedWeekUsesSevenSenderDatesAndStopsStreakAtGapsOrMissedGoals() throws {
         let now = date("2026-10-25T22:30:00Z")
         let calendar = calendar("Asia/Tokyo")
-        func card(_ offset: Int, excluded: Bool = false, goal: Bool? = true) -> CalorieCardSnapshot {
+        func card(_ offset: Int, goal: Bool? = true) -> CalorieCardSnapshot {
             SharingFixtures.snapshot(
                 day: calendar.date(byAdding: .day, value: offset, to: now)!,
                 capturedAt: now,
                 timeZone: calendar.timeZone,
                 includeProjection: offset == 0,
-                goalReached: goal,
-                isExcluded: excluded
+                goalReached: goal
             )
         }
-        let snapshots = [card(0), card(-1), card(-2), card(-3, excluded: true), card(-4), card(-6), card(-7)]
+        let snapshots = [card(0), card(-1), card(-2), card(-3, goal: false), card(-4), card(-6), card(-7)]
         let week = SharedCalorieWeek(snapshots: snapshots, now: now)
         #expect(week.days.count == 7)
         #expect(week.calendar.timeZone == calendar.timeZone)
@@ -320,7 +312,6 @@ struct SharingSnapshotTests {
         let now = date("2026-10-25T10:00:00Z")
         let snapshot = SharingFixtures.snapshot(day: now, capturedAt: now)
         var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(snapshot)) as? [String: Any])
-        object.removeValue(forKey: "isExcluded")
         object.removeValue(forKey: "streak")
         object.removeValue(forKey: "goalResult")
         var appearance = try #require(object["appearance"] as? [String: Any])
@@ -337,7 +328,6 @@ struct SharingSnapshotTests {
         #expect(decoded.appearance.pageBackground == nil)
         #expect(decoded.appearance.nameColor == nil)
         #expect(decoded.appearance.resolvedNameColor == decoded.appearance.burned)
-        #expect(decoded.isExcluded == nil)
         #expect(decoded.streak == nil)
         #expect(decoded.goalResult == nil)
     }

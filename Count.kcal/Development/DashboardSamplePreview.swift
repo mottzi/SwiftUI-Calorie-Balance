@@ -4,7 +4,7 @@ import SwiftUI
 // without querying HealthKit or changing the simulator's saved data.
 var PreviewPager: some View {
     #if DEBUG
-    DatabaseGate { DashboardSamplePreview() }
+    DashboardSamplePreview()
     #else
     EmptyView()
     #endif
@@ -22,7 +22,7 @@ var PreviewPager: some View {
 }
 
 #Preview("Midnight balance") {
-    DatabaseGate { DashboardSamplePreview(todayPageMode: .second) }
+    DashboardSamplePreview(todayPageMode: .second)
 }
 
 private struct DashboardSamplePreview: View {

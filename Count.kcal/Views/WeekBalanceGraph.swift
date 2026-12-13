@@ -1,5 +1,4 @@
 import SwiftUI
-import SQLiteData
 
 /// Week paging and day selection share the dashboard's calendar navigation.
 struct WeekBalanceGraph: View {
@@ -8,14 +7,11 @@ struct WeekBalanceGraph: View {
 
     @Environment(\.scenePhase) private var scenePhase
 
-    @FetchAll private var dayChoices: [StoredDayChoice]
-
     let navigation: DayPager
     let refreshRevision: Int
     let selectDay: (Date) -> Void
 
     var body: some View {
-        let excludedDayIDs = Set(dayChoices.filter { $0.choice == DayChoice.excluded.rawValue }.map(\.id))
         ScrollView(.horizontal) {
             // Loaded weeks retain their identities; SwiftUI creates only nearby charts.
             LazyHStack(spacing: 0) {
@@ -23,8 +19,7 @@ struct WeekBalanceGraph: View {
                     WeekBalanceChart(
                         dataPoints: week.days,
                         selectedDay: navigation.selectedDay,
-                        selectDay: selectDay,
-                        excludedDayIDs: excludedDayIDs
+                        selectDay: selectDay
                     )
                     // Keep chart insets inside each page so the pager clips at the screen edge.
                     .padding(.horizontal, CardMetrics.horizontalInset + 4)
@@ -283,7 +278,6 @@ struct WeekBalanceChart: View {
     let dataPoints: [HealthInterface]
     let selectedDay: Date
     let selectDay: (Date) -> Void
-    var excludedDayIDs: Set<String> = []
 
     var body: some View {
         let streakRange = streak.currentRange
@@ -298,10 +292,6 @@ struct WeekBalanceChart: View {
                         energy: energy,
                         isToday: point.id.isToday,
                         goalReached: energy.meetsGoal(settings.balanceGoal, isLoss: settings.weightGoal == .lose),
-                        isExcluded: excludedDayIDs.contains(AppDatabase.recordID(
-                            for: point.id,
-                            sampleData: point.sample.isSampleData
-                        )),
                         burned: settings.burnedColor,
                         consumed: settings.consumedColor
                     ),
@@ -613,11 +603,10 @@ extension WeekBalanceChartContent.VBarBalanceGraph {
         energy: EnergyBalance,
         isToday: Bool,
         goalReached: Bool,
-        isExcluded: Bool,
         burned: Color,
         consumed: Color
     ) -> Color {
-        if isExcluded || (energy.consumed <= 0 && !isToday) { return .secondary }
+        if energy.consumed <= 0 && !isToday { return .secondary }
         let color = energy.balance > 0 ? burned : consumed
         return goalReached && !isToday ? color.brighten(0.3) : color
     }

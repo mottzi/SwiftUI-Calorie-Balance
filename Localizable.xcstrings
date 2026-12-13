@@ -970,69 +970,6 @@
         }
       }
     },
-    "%lld of %lld completed days included" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld von %lld abgeschlossenen Tagen berücksichtigt"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld de %lld días completos incluidos"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld jours terminés sur %lld inclus"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已计入 %2$lld 个已结束日期中的 %1$lld 个"
-          }
-        }
-      }
-    },
-    "%lld of %lld days included" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$lld of %2$lld days included"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld von %lld Tagen berücksichtigt"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld de %lld días incluidos"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld jours sur %lld inclus"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "计入 %lld 天，共 %lld 天"
-          }
-        }
-      }
-    },
     "%lld steps today, goal %lld, %lld steps to go" : {
       "localizations" : {
         "de" : {
@@ -1703,35 +1640,6 @@
         }
       }
     },
-    "Affects your average deficit and streak" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Betrifft dein durchschnittliches Defizit und deine Serie"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Afecta a tu déficit medio y a tu racha"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Modifie votre déficit moyen et votre série"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "影响你的平均热量缺口和连续达标天数"
-          }
-        }
-      }
-    },
     "Agree and continue" : {
       "comment" : "Calorie card sharing interface and consent.",
       "extractionState" : "stale",
@@ -1764,34 +1672,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "同意并继续"
-          }
-        }
-      }
-    },
-    "All %lld days included" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle %lld Tage berücksichtigt"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se incluyen los %lld días"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les %lld jours sont inclus"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已计入全部 %lld 天"
           }
         }
       }
@@ -2175,92 +2055,6 @@
         }
       }
     },
-    "At least 2 days needed for an average." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Für den Durchschnitt sind mindestens 2 Tage nötig."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se necesitan al menos 2 días para calcular la media."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il faut au moins 2 jours pour calculer la moyenne."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "至少需要 2 天的数据才能计算平均值。"
-          }
-        }
-      }
-    },
-    "At least two included days are needed for an average. Recorded data can still be incomplete. Exclude any day you know is unreliable." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Für einen Durchschnitt sind mindestens zwei berücksichtigte Tage nötig. Erfasste Daten können unvollständig sein. Schließe Tage aus, deren Daten du für unzuverlässig hältst."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se necesitan al menos dos días incluidos para calcular un promedio. Los datos registrados pueden estar incompletos. Excluye los días que sepas que no son fiables."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La moyenne nécessite au moins deux jours inclus. Les données enregistrées peuvent être incomplètes. Excluez les jours dont les données ne sont pas fiables."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "至少需要计入两天才能计算平均值。已记录的数据仍可能不完整。请排除你认为不可靠的日期。"
-          }
-        }
-      }
-    },
-    "Automatic" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Automatisch"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Automático"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Automatique"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自动"
-          }
-        }
-      }
-    },
     "Average" : {
       "localizations" : {
         "de" : {
@@ -2285,64 +2079,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "平均值"
-          }
-        }
-      }
-    },
-    "Average deficit / day" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Defizit Ø / Tag"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Déficit medio / día"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Déficit moyen / jour"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "日均热量缺口"
-          }
-        }
-      }
-    },
-    "Average deficit is energy burned minus food intake, averaged over included days. A negative value means a surplus. Today is still in progress and stays out." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das durchschnittliche Defizit ist die verbrannte Energie minus Kalorienaufnahme, gemittelt über die berücksichtigten Tage. Ein negativer Wert bedeutet Überschuss. Heute ist noch nicht abgeschlossen und bleibt unberücksichtigt."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El déficit medio es la energía quemada menos las calorías consumidas, promediado sobre los días incluidos. Un valor negativo indica superávit. Hoy aún no ha terminado y queda fuera."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le déficit moyen correspond à l’énergie dépensée moins les calories consommées, en moyenne sur les jours inclus. Une valeur négative indique un surplus. Aujourd’hui n’est pas terminé et reste exclu."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "平均热量缺口是计入日期内消耗的热量减去摄入的热量后的平均值。负值表示热量盈余。今天尚未结束，因此不计入。"
           }
         }
       }
@@ -2427,34 +2163,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "平衡"
-          }
-        }
-      }
-    },
-    "Balance average" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Durchschnittliche Bilanz"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Balance medio"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bilan moyen"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "平均热量差"
           }
         }
       }
@@ -2762,34 +2470,6 @@
         }
       }
     },
-    "Burned energy unavailable" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Energieverbrauch fehlt"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Energía quemada no disponible"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dépense énergétique indisponible"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法获取消耗的热量"
-          }
-        }
-      }
-    },
     "C" : {
       "localizations" : {
         "de" : {
@@ -2814,35 +2494,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "碳"
-          }
-        }
-      }
-    },
-    "Calculation" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Berechnung"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cálculo"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Calcul"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "计算"
           }
         }
       }
@@ -3053,35 +2704,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "热量数据不完整"
-          }
-        }
-      }
-    },
-    "Calorie data unavailable" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kaloriendaten nicht verfügbar"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Datos de calorías no disponibles"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Données caloriques indisponibles"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法获取热量数据"
           }
         }
       }
@@ -4251,64 +3873,6 @@
         }
       }
     },
-    "Close this sheet and pull down on the dashboard to try again." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schließe diese Ansicht und ziehe das Dashboard nach unten, um es erneut zu versuchen."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cierra esta vista y desliza hacia abajo en el panel para reintentar."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fermez cette vue et tirez le tableau de bord vers le bas pour réessayer."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关闭此面板，然后在仪表盘上下拉重试。"
-          }
-        }
-      }
-    },
-    "Close this sheet and reopen the app to try again. Your saved choices have not been changed." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schließe diese Ansicht und öffne die App erneut. Deine gespeicherte Auswahl wurde nicht geändert."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cierra esta vista y vuelve a abrir la app para reintentar. Tus opciones guardadas no han cambiado."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fermez cette vue et rouvrez l’app pour réessayer. Vos choix enregistrés n’ont pas été modifiés."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关闭此面板，然后重新打开应用重试。已保存的选择未更改。"
-          }
-        }
-      }
-    },
     "Colors" : {
       "localizations" : {
         "de" : {
@@ -4369,35 +3933,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "确认显示名称"
-          }
-        }
-      }
-    },
-    "Confirm fasting" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fastentag bestätigen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirmar ayuno"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirmer le jeûne"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "确认禁食"
           }
         }
       }
@@ -4658,63 +4193,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法刷新体重"
-          }
-        }
-      }
-    },
-    "Could not save" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Speichern fehlgeschlagen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se pudo guardar"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enregistrement impossible"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法保存"
-          }
-        }
-      }
-    },
-    "Could not save this choice" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Auswahl konnte nicht gespeichert werden"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se pudo guardar esta opción"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Impossible d’enregistrer ce choix"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法保存此选择"
           }
         }
       }
@@ -5026,34 +4504,6 @@
         }
       }
     },
-    "Daily balance" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tagesbilanz"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Balance diario"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bilan quotidien"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "每日热量差"
-          }
-        }
-      }
-    },
     "Daily cards" : {
       "localizations" : {
         "de" : {
@@ -5082,64 +4532,36 @@
         }
       }
     },
-    "Daily cards, macros, and progress" : {
+    "Daily cards, macros, and weight" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tageskarten, Makros und Fortschritt"
+            "value" : "Tageskarten, Makros und Gewicht"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Daily cards, macros, and progress"
+            "value" : "Daily cards, macros, and weight"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tarjetas diarias, macronutrientes y progreso"
+            "value" : "Tarjetas diarias, macronutrientes y peso"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cartes du jour, macronutriments et progression"
+            "value" : "Cartes du jour, macronutriments et poids"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每日卡片、宏量营养素和进度"
-          }
-        }
-      }
-    },
-    "Daily deficit" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tägliches Defizit"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Déficit diario"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Déficit quotidien"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "每日热量缺口"
+            "value" : "每日卡片、宏量营养素和体重"
           }
         }
       }
@@ -5168,34 +4590,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "每日目标"
-          }
-        }
-      }
-    },
-    "Daily surplus" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Täglicher Überschuss"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Superávit diario"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Excédent quotidien"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "每日热量盈余"
           }
         }
       }
@@ -5379,93 +4773,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "日期和更新"
-          }
-        }
-      }
-    },
-    "Day calculation options" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Berechnungsoptionen für diesen Tag"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Opciones de cálculo del día"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Options de calcul du jour"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "当日计算选项"
-          }
-        }
-      }
-    },
-    "Days included" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Berücksichtigte Tage"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Días incluidos"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jours inclus"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "计入天数"
-          }
-        }
-      }
-    },
-    "Days without recorded food or resting energy are left out automatically. Confirm fasting only if you had no calorie intake. Your choice stays saved until you change it." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tage ohne Essensdaten oder Ruheenergie werden automatisch ausgelassen. Bestätige Fasten nur, wenn du keine Kalorien zu dir genommen hast. Deine Auswahl bleibt gespeichert, bis du sie änderst."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Los días sin comida o energía en reposo registradas se omiten automáticamente. Confirma el ayuno solo si no consumiste calorías. Tu opción se guarda hasta que la cambies."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les jours sans aliments ou énergie au repos enregistrés sont exclus automatiquement. Confirmez le jeûne uniquement si vous n’avez consommé aucune calorie. Votre choix reste enregistré jusqu’à modification."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未记录饮食或静息热量数据的日期会自动排除。仅在没有摄入任何热量时确认禁食。你的选择会一直保存，直到你更改它。"
           }
         }
       }
@@ -6266,121 +5573,6 @@
         }
       }
     },
-    "Exclude days" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tage ausschließen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Excluir días"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exclure des jours"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "排除日期"
-          }
-        }
-      }
-    },
-    "Exclude this day" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diesen Tag ausschließen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Excluir este día"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exclure ce jour"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "排除此日期"
-          }
-        }
-      }
-    },
-    "Excluded" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ausgeschlossen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Excluido"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exclu"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已排除"
-          }
-        }
-      }
-    },
-    "Excluded by you" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Von dir ausgeschlossen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Excluido por ti"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exclu par vous"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "由你排除"
-          }
-        }
-      }
-    },
     "Excluded information" : {
       "comment" : "Sharing invitation and consent clarity.",
       "extractionState" : "stale",
@@ -6413,62 +5605,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不共享的信息"
-          }
-        }
-      }
-    },
-    "Exclusions affect your average and streak, not weight." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ausgeschlossene Tage beeinflussen deinen Durchschnitt und deine Serie. Deine Gewichtswerte bleiben unverändert."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Excluir días afecta a la media y a la racha. Los datos de peso no cambian."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les jours exclus modifient la moyenne et la série. Les données de poids restent inchangées."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "排除日期会影响平均值和连续达标天数，体重数据不变。"
-          }
-        }
-      }
-    },
-    "Exclusions affect your calorie average and streak." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ausgeschlossene Tage beeinflussen deinen Kaloriendurchschnitt und deine Serie."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Excluir días afecta a la media de calorías y a la racha."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les jours exclus modifient la moyenne calorique et la série."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "排除日期会影响热量平均值和连续达标天数。"
           }
         }
       }
@@ -6569,64 +5705,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "脂"
-          }
-        }
-      }
-    },
-    "Fasting confirmed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fastentag bestätigt"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ayuno confirmado"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jeûne confirmé"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已确认禁食"
-          }
-        }
-      }
-    },
-    "Fasting conflicts with food" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fastentag mit Essensdaten"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ayuno con comida registrada"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jeûne avec aliments enregistrés"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "禁食与饮食记录冲突"
           }
         }
       }
@@ -6746,35 +5824,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在完成邀请…"
-          }
-        }
-      }
-    },
-    "Food was recorded after fasting was confirmed." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nach der Fastenbestätigung wurden Essensdaten erfasst."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se registró comida después de confirmar el ayuno."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Des aliments ont été enregistrés après la confirmation du jeûne."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "确认禁食后又记录了饮食。"
           }
         }
       }
@@ -6954,35 +6003,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "目标 %@"
-          }
-        }
-      }
-    },
-    "Goal %lld %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ziel %lld %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Objetivo %lld %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Objectif %lld %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "目标 %1$lld %2$@"
           }
         }
       }
@@ -7546,35 +6566,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "包含共享日期的目标达成情况和完整连续达标天数。具体目标数值仍保持私密。"
-          }
-        }
-      }
-    },
-    "Included" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Berücksichtigt"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Incluido"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inclus"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已计入"
           }
         }
       }
@@ -8310,63 +7301,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在加载热量…"
-          }
-        }
-      }
-    },
-    "Loading completed days…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abgeschlossene Tage werden geladen…"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cargando días completos…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chargement des jours terminés…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在加载已结束日期…"
-          }
-        }
-      }
-    },
-    "Loading days…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tage werden geladen …"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cargando días…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chargement des jours…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在载入每日数据…"
           }
         }
       }
@@ -9297,35 +8231,6 @@
         }
       }
     },
-    "No food recorded" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keine Essensdaten"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sin comida registrada"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aucun aliment enregistré"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未记录饮食"
-          }
-        }
-      }
-    },
     "No goal" : {
       "localizations" : {
         "de" : {
@@ -9582,63 +8487,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无体重测量记录"
-          }
-        }
-      }
-    },
-    "Not enough data" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nicht genügend Daten"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Datos insuficientes"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Données insuffisantes"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "数据不足"
-          }
-        }
-      }
-    },
-    "Not included" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nicht berücksichtigt"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sin incluir"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Non inclus"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未计入"
           }
         }
       }
@@ -10839,59 +9687,30 @@
         }
       }
     },
-    "Progress" : {
-      "extractionState" : "manual",
+    "Weight position" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fortschritt"
+            "value" : "Position von „Gewicht“"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Progreso"
+            "value" : "Posición de «Peso»"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Progression"
+            "value" : "Position de « Poids »"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "进度"
-          }
-        }
-      }
-    },
-    "Progress position" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Position von „Fortschritt“"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Posición de «Progreso»"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Position de « Progression »"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "进度卡片位置"
+            "value" : "体重卡片位置"
           }
         }
       }
@@ -11061,34 +9880,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "从这部 iPhone 发布"
-          }
-        }
-      }
-    },
-    "Pull down on the dashboard to try again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ziehe die Übersicht nach unten, um es erneut zu versuchen."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desliza hacia abajo en el panel para volver a intentarlo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tirez le tableau de bord vers le bas pour réessayer."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在概览页下拉以重试。"
           }
         }
       }
@@ -11610,34 +10401,6 @@
         }
       }
     },
-    "Reopen the app to try again. Your choices are unchanged." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Öffne die App erneut und versuche es noch einmal. Deine Auswahl ist unverändert."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vuelve a abrir la app para intentarlo de nuevo. Tu selección no ha cambiado."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rouvrez l’app pour réessayer. Vos choix restent inchangés."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重新打开 App 后再试。你的选择未更改。"
-          }
-        }
-      }
-    },
     "Request %@ from %@. %@ stops when you send. Adding or restoring days requires %@'s approval." : {
       "comment" : "Mixed change confirmation. Arguments are added scopes, recipient name, removed scopes, and recipient name again. Removals apply when sending; additions and restoring removed scopes need approval.",
       "localizations" : {
@@ -12019,35 +10782,6 @@
         }
       }
     },
-    "Resting energy unavailable" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ruheenergie nicht verfügbar"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Energía en reposo no disponible"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Énergie au repos indisponible"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法获取静息热量"
-          }
-        }
-      }
-    },
     "Resume on iPhone" : {
       "comment" : "Apple Watch sharing. Keep wording concise for the watch display.",
       "localizations" : {
@@ -12328,34 +11062,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "查看"
-          }
-        }
-      }
-    },
-    "Review omitted days and manage exclusions" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ausgelassene Tage prüfen und Ausschlüsse verwalten"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Revisar los días omitidos y gestionar las exclusiones"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vérifier les jours omis et gérer les exclusions"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "查看未计入的日期并管理排除项"
           }
         }
       }
@@ -12729,35 +11435,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "保存更改"
-          }
-        }
-      }
-    },
-    "Saved choices unavailable" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gespeicherte Auswahl nicht verfügbar"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Opciones guardadas no disponibles"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choix enregistrés indisponibles"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法获取已保存的选择"
           }
         }
       }
@@ -14903,35 +13580,6 @@
         }
       }
     },
-    "Shows the calculation and lets you review individual days" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zeigt die Berechnung und die Auswahl für einzelne Tage"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Muestra el cálculo y permite revisar cada día"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Affiche le calcul et permet de vérifier chaque jour"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示计算方式，并可查看各日期的详情"
-          }
-        }
-      }
-    },
     "Shows your macronutrients." : {
       "localizations" : {
         "de" : {
@@ -15798,35 +14446,6 @@
         }
       }
     },
-    "These choices affect your average deficit. Food and energy data stay unchanged, and weight measurements stay included." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diese Auswahl gilt für dein durchschnittliches Defizit. Essens- und Energiedaten bleiben unverändert. Gewichtsmessungen werden weiterhin berücksichtigt."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Estas opciones afectan a tu déficit medio. Los datos de comida y energía no cambian, y las mediciones de peso siguen incluidas."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ces choix concernent votre déficit moyen. Les données alimentaires et énergétiques restent inchangées, et les pesées restent incluses."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "这些选择会影响平均热量缺口。饮食和热量数据保持不变，体重测量记录仍会计入。"
-          }
-        }
-      }
-    },
     "These choices apply to both people." : {
       "comment" : "Calorie card sharing.",
       "extractionState" : "stale",
@@ -15930,35 +14549,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法显示此卡片。请检查 App 是否有更新。"
-          }
-        }
-      }
-    },
-    "This day stays out of the average until you use the recorded food or exclude the day." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieser Tag bleibt unberücksichtigt, bis du die Essensdaten verwendest oder den Tag ausschließt."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este día queda fuera del promedio hasta que uses la comida registrada o excluyas el día."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ce jour reste exclu de la moyenne jusqu’à ce que vous utilisiez les aliments enregistrés ou excluiez ce jour."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在你选择使用已记录的饮食或排除此日期之前，此日期不会计入平均值。"
           }
         }
       }
@@ -16788,62 +15378,6 @@
         }
       }
     },
-    "Undo" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rückgängig"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deshacer"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Annuler"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "撤销"
-          }
-        }
-      }
-    },
-    "Undo exclusion for %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ausschluss für %@ rückgängig machen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deshacer la exclusión del %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Annuler l’exclusion du %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "撤销对 %@ 的排除"
-          }
-        }
-      }
-    },
     "Units" : {
       "localizations" : {
         "de" : {
@@ -17246,64 +15780,6 @@
         }
       }
     },
-    "Use recorded data" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Erfasste Daten verwenden"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usar datos registrados"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Utiliser les données enregistrées"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用已记录的数据"
-          }
-        }
-      }
-    },
-    "Use recorded food" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Erfasste Essensdaten verwenden"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usar comida registrada"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Utiliser les aliments enregistrés"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用已记录的饮食"
-          }
-        }
-      }
-    },
     "Use the email address they use for iCloud. Check it with them before sending." : {
       "comment" : "Calorie card sharing interface and consent.",
       "extractionState" : "stale",
@@ -17434,64 +15910,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "值"
-          }
-        }
-      }
-    },
-    "vs previous 7 days" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "zu vorherigen 7 Tagen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "vs. 7 días anteriores"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "vs 7 jours précédents"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "与前 7 天相比"
-          }
-        }
-      }
-    },
-    "vs previous 30 days" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "zu den vorherigen 30 Tagen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "vs. 30 días anteriores"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "vs 30 jours précédents"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "与前 30 天相比"
           }
         }
       }
@@ -17943,64 +16361,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "体重"
-          }
-        }
-      }
-    },
-    "Weight change" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gewichtsänderung"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cambio de peso"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Variation du poids"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "体重变化"
-          }
-        }
-      }
-    },
-    "Weight change compares average recorded weight with the previous period. Missing weigh-ins are skipped. At least two recorded days are needed in each period." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Gewichtsänderung vergleicht das durchschnittlich erfasste Gewicht mit dem vorherigen Zeitraum. Fehlende Messungen werden ausgelassen. Pro Zeitraum sind mindestens zwei Tage mit Messungen nötig."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El cambio de peso compara el peso medio registrado con el periodo anterior. Se omiten los días sin pesaje. Se necesitan al menos dos días registrados en cada periodo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La variation du poids compare le poids moyen enregistré à la période précédente. Les pesées manquantes sont ignorées. Chaque période nécessite au moins deux jours de mesures."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "体重变化是已记录的平均体重与上一时段的比较。未测量体重的日期会跳过。每个时段至少需要两天的体重记录。"
           }
         }
       }
@@ -18824,34 +17184,6 @@
         }
       }
     },
-    "Your average daily calorie deficit or surplus, based on the days included." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dein durchschnittliches tägliches Kaloriendefizit oder dein Kalorienüberschuss an den berücksichtigten Tagen."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu déficit o superávit calórico diario medio en los días incluidos."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Votre déficit ou excédent calorique quotidien moyen sur les jours inclus."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "根据计入的天数计算出的日均热量缺口或盈余。"
-          }
-        }
-      }
-    },
     "Your calorie card includes burned and eaten energy, their active and resting parts, deficit or surplus, and any visible goal result. Today also includes the Midnight estimate. Cards use your selected energy unit and colors." : {
       "comment" : "Calorie card sharing.",
       "extractionState" : "stale",
@@ -18920,34 +17252,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你的热量模式"
-          }
-        }
-      }
-    },
-    "Your choice is unchanged. Try again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deine Auswahl ist unverändert. Versuche es erneut."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu selección no ha cambiado. Inténtalo de nuevo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Votre choix reste inchangé. Réessayez."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的选择未更改。请重试。"
           }
         }
       }
@@ -19090,64 +17394,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你的另一台 iPhone 将停止为此 Apple 账户发送热量卡片更新。"
-          }
-        }
-      }
-    },
-    "Your previous choice is unchanged. Please try again." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deine bisherige Auswahl bleibt erhalten. Versuche es erneut."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu opción anterior no ha cambiado. Inténtalo de nuevo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Votre choix précédent est conservé. Réessayez."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你之前的选择未更改。请重试。"
-          }
-        }
-      }
-    },
-    "Your saved choices could not be opened. Try again to continue." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deine gespeicherte Auswahl konnte nicht geöffnet werden. Versuche es erneut."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se pudieron abrir tus opciones guardadas. Inténtalo de nuevo para continuar."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Impossible d’ouvrir vos choix enregistrés. Réessayez pour continuer."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法打开已保存的选择。请重试以继续。"
           }
         }
       }

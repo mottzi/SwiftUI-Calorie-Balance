@@ -592,7 +592,7 @@ enum SharingDateWindow {
             return false
         case .goals:
             guard snapshot.now.energy.isEmpty, snapshot.now.visibleGoalReached == nil,
-                  snapshot.midnight == nil, snapshot.isExcluded == nil else { return false }
+                  snapshot.midnight == nil else { return false }
             if snapshot.senderLocalDate == todayLabel {
                 return snapshot.goalResult == nil || snapshot.goalResult?.calorieScope == .today
             }

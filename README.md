@@ -99,15 +99,14 @@ Shared snapshots carry the sender's page background as well as card colors. The 
 detail uses the latest received background, including behind the cards and navigation bar.
 Older snapshots without this field use the viewer's background until an updated sender publishes.
 
-Sharing settings include a separate **Streak** option. Both people must accept it before the
-sender's full streak appears; existing Today and History permissions do not include it. The
-count follows the dashboard's completed-day and excluded-day rules and is hidden with hidden
-goal status. Streak records contain no calorie values and expire at sender midnight. The
+Sharing settings include **Goal status & streak**. Both people must accept it before the
+sender's full streak appears. The count ends yesterday and can extend beyond the shared
+calorie history. It expires at sender midnight. Hiding goal icons affects only their display. The
 overview and detail use the dashboard-size flame, with positive flames animated together by
 one clock per visible screen. The overview centers a number-then-flame column beside the
 chevron, keeping the original name and calorie spacing. Detail and dashboard toolbars keep
 flame-then-number order. Zero counts stay still, and Reduce Motion disables the animation.
-The local sample people have Streak enabled for manual testing and marketing captures.
+The local sample people have Goal status & streak enabled for manual testing and marketing captures.
 
 Sample mode provides 200 days of energy, nutrition, steps, and weight measurements. It does not
 read, write, or delete HealthKit records, and it leaves your saved goals and units unchanged.
@@ -138,7 +137,7 @@ The existing models calculate streaks and weight trends from those results. Only
 seeder can save HealthKit samples. Sample mode changes invalidate cached data and discard results
 from earlier requests, including when the mode is switched twice during a query.
 
-The Count.kcal scheme includes Swift Testing checks for progress calculations and SQLite persistence.
+The Count.kcal scheme includes Swift Testing checks for streak calculations and the sharing store.
 
 Run `zsh Tests/run-weight-semantics.sh` for focused checks of the shared weight model.
 The runner compiles the production `WeightHistory` and date helpers with query fixtures.
@@ -165,26 +164,12 @@ the average symbol with the localized period label. An older phone supplement sh
 Independent device reads share calculation semantics; their values can differ while HealthKit
 synchronization is pending.
 
-The iPhone Progress card retains the weight charts and adds two completed-period summaries.
-Average deficit uses the last 7 or 30 completed calendar days, excluding today. Missing food or
-measured resting energy excludes a day automatically; zero active energy is valid. Custom mode
-uses the current configured daily burn, as before. A surplus contributes a negative deficit.
-At least two included days are required. Weight change compares unrounded daily means with the
-previous consecutive period, with at least two measured days in each period. Calorie exclusions
-do not remove weights or change daily Health readings. An excluded day breaks the iPhone streak
-and does not receive a streak highlight in the chart or calendar.
+The iPhone Weight card shows the latest measurement and weekly and monthly averages.
+Switch periods by tapping the selector or swiping the chart. Dashboard settings let you
+place Weight above or below the daily cards.
 
-The Calories heading offers an option to exclude a completed day or restore its recorded data.
-Manual exclusions remain saved until the user changes them. The coverage row opens a compact sheet
-with inline calculation guidance and only the omitted days. Manual exclusions can be undone there;
-the separate day picker offers included days to exclude. Both screens fit their content and scroll
-for longer periods or larger text. Automatic exclusions can resolve when missing readings arrive.
-
-SQLiteData 1.12.0 stores only explicit choices in the iPhone App Group's Application Support folder,
-with a versioned migration and file protection. Sample-mode choices use a separate record namespace.
-Database failures do not erase records or substitute an empty database. Resolved dependency versions
-are checked in for reproducible builds. CloudKit sync is deferred. Widgets and Watch keep their current
-read-only Health displays and do not consume these iPhone-only summary choices yet.
+The dashboard and sharing use the same streak calculation. Starting with yesterday, the
+app counts up to 200 consecutive days on which you logged food and met your calorie goal.
 
 ## Watch energy contour
 

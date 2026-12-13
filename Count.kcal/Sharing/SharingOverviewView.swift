@@ -1,7 +1,5 @@
 import SwiftUI
 import UserNotifications
-import Dependencies
-import SQLiteData
 
 extension EnvironmentValues {
     @Entry fileprivate var sharingShowsBarGraphs = false
@@ -414,14 +412,6 @@ private final class SharingOwnCard {
     }
 
     func refreshStreak() async {
-        @Dependency(\.defaultDatabase) var database
-        let choices = try? await database.read { try StoredDayChoice.fetchAll($0) }
-        guard !Task.isCancelled else { return }
-        guard let choices else {
-            streakTracker.reset()
-            return
-        }
-        streakTracker.updateDayChoices(AppDatabase.choices(choices, sampleData: repository.usesSampleMeasurements))
         await streakTracker.updateStreaks()
     }
 

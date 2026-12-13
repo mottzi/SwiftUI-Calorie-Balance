@@ -1,6 +1,6 @@
 # Count.kcal
 
-Count.kcal reads energy data through HealthRepository and presents calorie cards in SwiftUI. Existing app settings and day choices retain their current storage. Calorie-card sharing has a separate SQLiteData store and an explicit CloudKit adapter.
+Count.kcal reads energy data through HealthRepository and presents calorie cards in SwiftUI. Calorie-card sharing has a separate SQLiteData store and an explicit CloudKit adapter.
 
 A snapshot is an immutable sender presentation, including coherent Now/Midnight values, sender calendar date, unit and appearance, including card and page backgrounds. A metadata invitation establishes a CloudKit relationship and grants no calorie permission. A proposal requests one or more mutual scopes: Today, Previous 6 Days, and Goal status & streak. A grant records accepted scope and consent generation. Reciprocal readiness verifies both sender-owned read-only hierarchies. Publisher authority selects one publishing device per account. A reduction removes permissions and retains durable work until server removal is confirmed.
 

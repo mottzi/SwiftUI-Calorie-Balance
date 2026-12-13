@@ -1,6 +1,5 @@
 import SwiftUI
 import CloudKit
-import SQLiteData
 
 /// Dashboard lifecycle hooks for sharing refresh side effects.
 struct SharingLifecycleModifier: ViewModifier {
@@ -14,8 +13,6 @@ struct SharingLifecycleModifier: ViewModifier {
     /// Whether the user has opened sharing before.
     @AppStorage("sharing.used") private var hasUsedSharing = false
 
-    @FetchAll private var dayChoices: [StoredDayChoice]
-
     /// Runtime that handles sharing refresh, publication, and invitation work.
     let runtime: SharingRuntime
 
@@ -28,7 +25,6 @@ struct SharingLifecycleModifier: ViewModifier {
                 await runtime.refreshIfUsed(settings: settings)
                 await runtime.expireWhileActive()
             }
-            .onChange(of: dayChoices) { runtime.schedulePublication(settings: settings) }
             .onChange(of: HealthRepository.shared.revision) { runtime.schedulePublication(settings: settings) }
             .onChange(of: publicationSettings) { runtime.schedulePublication(settings: settings) }
             .onReceive(

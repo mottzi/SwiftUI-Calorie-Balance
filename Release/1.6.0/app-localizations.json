@@ -29,12 +29,6 @@
     "fr": "%lld %@ %@",
     "zh-Hans": "%lld %@ %@"
   },
-  "%lld of %lld days included": {
-    "de": "%lld von %lld Tagen berücksichtigt",
-    "es": "%lld de %lld días incluidos",
-    "fr": "%lld jours sur %lld inclus",
-    "zh-Hans": "计入 %lld 天，共 %lld 天"
-  },
   "-/-": {
     "de": "-/-",
     "es": "-/-",
@@ -64,24 +58,6 @@
     "es": "Aumenta el contraste de los valores de las barras en la app y los widgets",
     "fr": "Améliorer le contraste des valeurs sur les barres dans l’app et les widgets",
     "zh-Hans": "提高 App 和小组件中条形图数值的对比度"
-  },
-  "All %lld days included": {
-    "de": "Alle %lld Tage berücksichtigt",
-    "es": "Se incluyen los %lld días",
-    "fr": "Les %lld jours sont inclus",
-    "zh-Hans": "已计入全部 %lld 天"
-  },
-  "At least 2 days needed for an average.": {
-    "de": "Für den Durchschnitt sind mindestens 2 Tage nötig.",
-    "es": "Se necesitan al menos 2 días para calcular la media.",
-    "fr": "Il faut au moins 2 jours pour calculer la moyenne.",
-    "zh-Hans": "至少需要 2 天的数据才能计算平均值。"
-  },
-  "Balance average": {
-    "de": "Durchschnittliche Bilanz",
-    "es": "Balance medio",
-    "fr": "Bilan moyen",
-    "zh-Hans": "平均热量差"
   },
   "Below daily cards": {
     "de": "Unter den Tageskarten",
@@ -113,35 +89,11 @@
     "fr": "Fermer",
     "zh-Hans": "关闭"
   },
-  "Could not save": {
-    "de": "Speichern fehlgeschlagen",
-    "es": "No se pudo guardar",
-    "fr": "Enregistrement impossible",
-    "zh-Hans": "无法保存"
-  },
-  "Daily balance": {
-    "de": "Tagesbilanz",
-    "es": "Balance diario",
-    "fr": "Bilan quotidien",
-    "zh-Hans": "每日热量差"
-  },
   "Daily cards": {
     "de": "Tageskarten",
     "es": "Tarjetas diarias",
     "fr": "Cartes du jour",
     "zh-Hans": "每日卡片"
-  },
-  "Daily deficit": {
-    "de": "Tägliches Defizit",
-    "es": "Déficit diario",
-    "fr": "Déficit quotidien",
-    "zh-Hans": "每日热量缺口"
-  },
-  "Daily surplus": {
-    "de": "Täglicher Überschuss",
-    "es": "Superávit diario",
-    "fr": "Excédent quotidien",
-    "zh-Hans": "每日热量盈余"
   },
   "Dashboard": {
     "de": "Übersicht",
@@ -149,35 +101,11 @@
     "fr": "Tableau de bord",
     "zh-Hans": "概览"
   },
-  "Exclude days": {
-    "de": "Tage ausschließen",
-    "es": "Excluir días",
-    "fr": "Exclure des jours",
-    "zh-Hans": "排除日期"
-  },
-  "Exclusions affect your average and streak, not weight.": {
-    "de": "Ausgeschlossene Tage beeinflussen deinen Durchschnitt und deine Serie. Deine Gewichtswerte bleiben unverändert.",
-    "es": "Excluir días afecta a la media y a la racha. Los datos de peso no cambian.",
-    "fr": "Les jours exclus modifient la moyenne et la série. Les données de poids restent inchangées.",
-    "zh-Hans": "排除日期会影响平均值和连续达标天数，体重数据不变。"
-  },
-  "Exclusions affect your calorie average and streak.": {
-    "de": "Ausgeschlossene Tage beeinflussen deinen Kaloriendurchschnitt und deine Serie.",
-    "es": "Excluir días afecta a la media de calorías y a la racha.",
-    "fr": "Les jours exclus modifient la moyenne calorique et la série.",
-    "zh-Hans": "排除日期会影响热量平均值和连续达标天数。"
-  },
   "F": {
     "de": "F",
     "es": "G",
     "fr": "L",
     "zh-Hans": "脂"
-  },
-  "Loading days…": {
-    "de": "Tage werden geladen …",
-    "es": "Cargando días…",
-    "fr": "Chargement des jours…",
-    "zh-Hans": "正在载入每日数据…"
   },
   "Macros": {
     "de": "Makros",
@@ -203,12 +131,6 @@
     "fr": "Monter",
     "zh-Hans": "上移"
   },
-  "Not included": {
-    "de": "Nicht berücksichtigt",
-    "es": "Sin incluir",
-    "fr": "Non inclus",
-    "zh-Hans": "未计入"
-  },
   "P": {
     "de": "P",
     "es": "P",
@@ -221,29 +143,11 @@
     "fr": "Période",
     "zh-Hans": "时间范围"
   },
-  "Progress position": {
-    "de": "Position von „Fortschritt“",
-    "es": "Posición de «Progreso»",
-    "fr": "Position de « Progression »",
-    "zh-Hans": "进度卡片位置"
-  },
-  "Pull down on the dashboard to try again.": {
-    "de": "Ziehe die Übersicht nach unten, um es erneut zu versuchen.",
-    "es": "Desliza hacia abajo en el panel para volver a intentarlo.",
-    "fr": "Tirez le tableau de bord vers le bas pour réessayer.",
-    "zh-Hans": "在概览页下拉以重试。"
-  },
-  "Reopen the app to try again. Your choices are unchanged.": {
-    "de": "Öffne die App erneut und versuche es noch einmal. Deine Auswahl ist unverändert.",
-    "es": "Vuelve a abrir la app para intentarlo de nuevo. Tu selección no ha cambiado.",
-    "fr": "Rouvrez l’app pour réessayer. Vos choix restent inchangés.",
-    "zh-Hans": "重新打开 App 后再试。你的选择未更改。"
-  },
-  "Review omitted days and manage exclusions": {
-    "de": "Ausgelassene Tage prüfen und Ausschlüsse verwalten",
-    "es": "Revisar los días omitidos y gestionar las exclusiones",
-    "fr": "Vérifier les jours omis et gérer les exclusions",
-    "zh-Hans": "查看未计入的日期并管理排除项"
+  "Weight position": {
+    "de": "Position von „Gewicht“",
+    "es": "Posición de «Peso»",
+    "fr": "Position de « Poids »",
+    "zh-Hans": "体重卡片位置"
   },
   "Select weight graph period": {
     "de": "Zeitraum für den Gewichtsverlauf auswählen",
@@ -287,18 +191,6 @@
     "fr": "En haut",
     "zh-Hans": "顶部"
   },
-  "Undo": {
-    "de": "Rückgängig",
-    "es": "Deshacer",
-    "fr": "Annuler",
-    "zh-Hans": "撤销"
-  },
-  "Undo exclusion for %@": {
-    "de": "Ausschluss für %@ rückgängig machen",
-    "es": "Deshacer la exclusión del %@",
-    "fr": "Annuler l’exclusion du %@",
-    "zh-Hans": "撤销对 %@ 的排除"
-  },
   "Value": {
     "de": "Wert"
   },
@@ -319,18 +211,6 @@
     "es": "Periodo de la gráfica de peso",
     "fr": "Période de la courbe de poids",
     "zh-Hans": "体重曲线时间范围"
-  },
-  "Your average daily calorie deficit or surplus, based on the days included.": {
-    "de": "Dein durchschnittliches tägliches Kaloriendefizit oder dein Kalorienüberschuss an den berücksichtigten Tagen.",
-    "es": "Tu déficit o superávit calórico diario medio en los días incluidos.",
-    "fr": "Votre déficit ou excédent calorique quotidien moyen sur les jours inclus.",
-    "zh-Hans": "根据计入的天数计算出的日均热量缺口或盈余。"
-  },
-  "Your choice is unchanged. Try again.": {
-    "de": "Deine Auswahl ist unverändert. Versuche es erneut.",
-    "es": "Tu selección no ha cambiado. Inténtalo de nuevo.",
-    "fr": "Votre choix reste inchangé. Réessayez.",
-    "zh-Hans": "你的选择未更改。请重试。"
   },
   "Your weekly or monthly weight graph.": {
     "de": "Dein Gewichtsverlauf in der Wochen- oder Monatsansicht.",

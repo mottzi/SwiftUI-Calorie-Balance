@@ -1,6 +1,6 @@
 import Foundation
 
-enum ProgressPosition: String, CaseIterable, Identifiable {
+enum WeightPosition: String, CaseIterable, Identifiable {
     case above, below
 
     var id: Self { self }
@@ -14,15 +14,15 @@ enum ProgressPosition: String, CaseIterable, Identifiable {
 
     var sections: [DashboardSection] {
         switch self {
-        case .above: [.progress, .daily]
-        case .below: [.daily, .progress]
+        case .above: [.weight, .daily]
+        case .below: [.daily, .weight]
         }
     }
 }
 
 extension Settings {
-    var dashboardProgressPosition: ProgressPosition {
-        get { ProgressPosition(rawValue: progressPosition) ?? .below }
-        set { progressPosition = newValue.rawValue }
+    var dashboardWeightPosition: WeightPosition {
+        get { WeightPosition(rawValue: weightPosition) ?? .below }
+        set { weightPosition = newValue.rawValue }
     }
 }

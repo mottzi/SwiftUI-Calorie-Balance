@@ -28,7 +28,7 @@ struct WeightChartScenarioView: View {
                             .font(.subheadline.weight(.medium))
                             .padding(.horizontal, 22)
                             .padding(.top, 12)
-                        ProgressWeightChart(page: page)
+                        WeightChart(page: page)
                             .padding(.top, 22)
                             .frame(height: 130)
                             .padding(.top, 12)

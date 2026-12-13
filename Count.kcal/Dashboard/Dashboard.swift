@@ -71,12 +71,6 @@ private struct DashboardCalories: View {
                 showsProgressIndicator: true
             ))
         }
-        .overlay(alignment: .topTrailing) {
-            DayChoiceButton()
-                .disabled(!day.hasLoadedSnapshot)
-                .padding(.trailing, 16)
-                .offset(y: -12)
-        }
     }
 
 }

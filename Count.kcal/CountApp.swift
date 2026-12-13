@@ -81,27 +81,25 @@ struct CountApp: App {
 
     /// Builds the dashboard and attaches app-scene sharing lifecycle work.
     private var dashboard: some View {
-        DatabaseGate {
-            NavigationStack {
-                ZStack {
-                    AppSettings.AppBackground
-                        .ignoresSafeArea(.all)
+        NavigationStack {
+            ZStack {
+                AppSettings.AppBackground
+                    .ignoresSafeArea(.all)
 
-                    Pager(lb: 5, tb: 1)
-                        .environmentObject(AppSettings)
-                        .environment(weightHistory)
-                        .environment(StreakManager)
-                }
-                #if DEBUG && targetEnvironment(simulator)
-                .task { await SimulatorHealthSeeder.runIfRequested() }
-                #endif
-                #if os(iOS)
-                .modifier(SettingsContextSync(weightHistory: weightHistory))
-                #endif
+                Pager(lb: 5, tb: 1)
+                    .environmentObject(AppSettings)
+                    .environment(weightHistory)
+                    .environment(StreakManager)
             }
-            .modifier(SharingLifecycleModifier(runtime: .shared))
-            .environmentObject(AppSettings)
+            #if DEBUG && targetEnvironment(simulator)
+            .task { await SimulatorHealthSeeder.runIfRequested() }
+            #endif
+            #if os(iOS)
+            .modifier(SettingsContextSync(weightHistory: weightHistory))
+            #endif
         }
+        .modifier(SharingLifecycleModifier(runtime: .shared))
+        .environmentObject(AppSettings)
     }
 
 }

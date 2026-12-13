@@ -38,7 +38,7 @@ final class Settings: ObservableObject {
     var macroOrder: String = "carbs,fats,protein"
 
     @AppStorage("progressPosition", store: UserDefaults(suiteName: "group.4DXABR577J.com.count.kcal.app"))
-    var progressPosition: String = "below"
+    var weightPosition: String = "below"
 
     @AppStorage("weightGoal", store: UserDefaults(suiteName: "group.4DXABR577J.com.count.kcal.app"))
     public var weightGoal: WeightGoals = .lose {

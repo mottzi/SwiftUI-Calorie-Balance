@@ -1,7 +1,5 @@
 import Network
 import CloudKit
-import Dependencies
-import SQLiteData
 import Observation
 import SwiftUI
 import UserNotifications
@@ -761,15 +759,11 @@ extension SharingRuntime {
         let needsHistory = coordinator.connections.contains { $0.scopes.contains(.history) }
         let needsStreak = coordinator.connections.contains { $0.scopes.contains(.goals) }
         let offsets = needsCards ? [0] + (needsHistory ? (1...SharingDateWindow.historyDayCount).map { -$0 } : []) : []
-        @Dependency(\.defaultDatabase) var database
-        guard let choices = try? await database.read({ try StoredDayChoice.fetchAll($0) }) else { return }
         var streakSnapshot: CalorieCardSnapshot?
         if needsStreak {
             let summary = await SharingStreakBuilder.build(
                 repository: repository,
-                settings: settings,
-                choices: choices,
-                sampleData: repository.usesSampleMeasurements
+                settings: settings
             )
             if sourceRevision == repository.revision, policy == HealthSnapshotPolicy(settings: settings),
                Calendar.current.isDateInToday(now), calendar.timeZone == Calendar.current.timeZone,
@@ -777,7 +771,6 @@ extension SharingRuntime {
                 streakSnapshot = SharingStreakBuilder.snapshot(summary, settings: settings, now: now)
             }
         }
-        let excludedIDs = Set(choices.filter { $0.choice == DayChoice.excluded.rawValue }.map(\.id))
         var snapshots: [CalorieCardSnapshot] = []
         for offset in offsets {
             guard !Task.isCancelled, coordinator.state.publisherLease == lease,
@@ -798,14 +791,11 @@ extension SharingRuntime {
                 streakSnapshot = nil
                 break
             }
-            guard var snapshot = CalorieCardSnapshotBuilder.build(
+            guard let snapshot = CalorieCardSnapshotBuilder.build(
                 sample: sample,
                 settings: settings,
                 calendar: calendar
             ) else { continue }
-            snapshot.isExcluded = excludedIDs.contains(
-                AppDatabase.recordID(for: sample.date, sampleData: sample.isSampleData)
-            )
             snapshots.append(snapshot)
         }
         // ordinary failures do not stop other dates or peers, and every pass tries retention cleanup

@@ -20,10 +20,10 @@ struct DashboardOrderingControls: View {
                 }
             }
 
-            SettingsSection("Progress") {
-                Picker("Progress position", selection: $settings.dashboardProgressPosition) {
-                    Text("Top").tag(ProgressPosition.above)
-                    Text("Bottom").tag(ProgressPosition.below)
+            SettingsSection("Weight") {
+                Picker("Weight position", selection: $settings.dashboardWeightPosition) {
+                    Text("Top").tag(WeightPosition.above)
+                    Text("Bottom").tag(WeightPosition.below)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()

@@ -3,20 +3,12 @@ import CloudKit
 import HealthKit
 import SwiftUI
 import Testing
-import Dependencies
-import SQLiteData
 @testable import Count_kcal
 
 @Suite(.serialized, .timeLimit(.minutes(1)))
 @MainActor
 /// Runtime tests for action overlap, removal, and publication coordination.
 struct SharingRuntimeTests {
-
-    /// Supplies an in-memory database for the runtime under test.
-    init() throws {
-        let database = try AppDatabase.makeDatabase(path: nil)
-        prepareDependencies { $0.defaultDatabase = database }
-    }
 
     @Test
     /// Checks that opening the sharing screen tracks pending Today reads for a single refresh pass.
@@ -533,8 +525,8 @@ struct SharingRuntimeTests {
     }
 
     @Test
-    /// Checks that the sender’s exclusions determine streak length regardless of the viewer’s icon setting.
-    func senderStreakUsesFullHistoryAndExcludedDaysIndependentlyOfViewerIcons() async throws {
+    /// Checks that the full sender streak is shared regardless of the viewer’s icon setting.
+    func senderStreakUsesFullHistoryIndependentlyOfViewerIcons() async throws {
         let settings = Settings.shared
         let original = (settings.hideCalorieStatusIcons, settings.balanceGoal, settings.weightGoal,
                         settings.dataSource, settings.energyUnit)
@@ -556,23 +548,9 @@ struct SharingRuntimeTests {
         try await session.alice.takeOverPublisher()
         let full = try #require(await SharingStreakBuilder.build(
             repository: session.repository,
-            settings: settings,
-            choices: [],
-            sampleData: false
+            settings: settings
         ))
         #expect(full.days == 200)
-        let excludedDate = Calendar.current.date(byAdding: .day, value: -3, to: Date.now)!
-        let choices = [StoredDayChoice(
-            id: AppDatabase.recordID(for: excludedDate, sampleData: false),
-            choice: DayChoice.excluded.rawValue
-        )]
-        let shortened = try #require(await SharingStreakBuilder.build(
-            repository: session.repository,
-            settings: settings,
-            choices: choices,
-            sampleData: false
-        ))
-        #expect(shortened.days == 2)
         await session.runtime.publishCurrentWindow(settings: settings)
         await session.bob.refresh()
         #expect(session.bob.streak(connectionID: id)?.days == 200)

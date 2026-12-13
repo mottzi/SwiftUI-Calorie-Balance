@@ -1,7 +1,6 @@
 import SwiftUI
 import WidgetKit
 import StoreKit
-import SQLiteData
 
 /// Daily dashboard with calendar, streak, and settings controls.
 struct Pager: View {
@@ -60,16 +59,16 @@ struct Pager: View {
                                 .padding(.bottom, 14)
                             }
 
-                            ForEach(AppSettings.dashboardProgressPosition.sections) { section in
+                            ForEach(AppSettings.dashboardWeightPosition.sections) { section in
                                 switch section {
                                     case .daily:
                                         DayPageStrip(
                                             navigation: navigation,
                                             todayPageMode: $todayPageMode
                                         )
-                                    case .progress:
+                                    case .weight:
                                         VStack(spacing: 20) {
-                                            WeightCard(refreshRevision: manualRefresh + calendarRefresh)
+                                            WeightCard()
                                             NavigationLink {
                                                 SharingOverviewView(runtime: .shared)
                                             } label: {
@@ -79,7 +78,7 @@ struct Pager: View {
                                             .padding(.top, 14)
                                             .accessibilityHint("Open shared calorie cards and requests")
                                         }
-                                        .padding(.bottom, AppSettings.dashboardProgressPosition == .above ? 20 : 0)
+                                        .padding(.bottom, AppSettings.dashboardWeightPosition == .above ? 20 : 0)
                                 }
                             }
                         } else {
@@ -148,7 +147,6 @@ struct Pager: View {
         .toolbar { Toolbar }
         .navigationDestination(isPresented: $showSettings) { settingsDestination }
         .safeAreaPadding(.top, AppSettings.showWelcome ? 0 : 10)
-        .modifier(StreakDayChoices())
     }
 
 }
@@ -269,22 +267,6 @@ extension Pager {
                     #endif
                 }
             }
-    }
-
-}
-
-/// Saved exclusions update the streak even if its weekly chart is hidden.
-private struct StreakDayChoices: ViewModifier {
-
-    @Environment(Streak.self) private var streak
-
-    @FetchAll private var records: [StoredDayChoice]
-
-    func body(content: Content) -> some View {
-        let choices = AppDatabase.choices(records, sampleData: HealthDataMode.shared.usesSampleData)
-        content.onChange(of: choices, initial: true) {
-            streak.updateDayChoices(choices)
-        }
     }
 
 }

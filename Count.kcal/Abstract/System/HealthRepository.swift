@@ -112,8 +112,6 @@ extension HealthRepository {
 
     /// Indicates that the repository uses the marketing sample profile.
     var usesMarketingSamples: Bool { injectedSource == nil && HealthDataMode.isMarketingDataEnabled }
-    /// Indicates that the repository uses sample data selected by the app.
-    var usesSampleMeasurements: Bool { injectedSource == nil && HealthDataMode.isSampleDataEnabled }
 
     /// Invalidates consumers after a source change or a temporary measurement edit.
     var revision: String {

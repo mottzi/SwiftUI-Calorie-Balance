@@ -12,7 +12,7 @@ struct StoredSharingAccount: Identifiable, Equatable, Sendable {
 }
 
 @MainActor
-/// A separate database. No HealthKit samples, day choices, or app settings enter it.
+/// A separate database. No HealthKit samples or app settings enter it.
 final class SharingStore {
 
     /// Database writer for sharing state and request alert claims.

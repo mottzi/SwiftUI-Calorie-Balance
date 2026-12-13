@@ -186,7 +186,6 @@ struct SharingProtocolTests {
             day: pair.time.now,
             capturedAt: pair.time.now,
             goalReached: true,
-            isExcluded: false,
             nameColor: accent
         )
         card.midnight = card.midnight.map { .init(energy: $0.energy, visibleGoalReached: false) }
@@ -210,7 +209,6 @@ struct SharingProtocolTests {
         let displayed = try #require(pair.bob.snapshots(connectionID: id, scope: .today).first?.snapshot)
         #expect(displayed.now.visibleGoalReached == true)
         #expect(displayed.midnight?.visibleGoalReached == false)
-        #expect(displayed.isExcluded == false)
         let raw = try #require(pair.server.snapshots.values.first { $0.scope == .today }?.snapshot)
         #expect(raw == card.withoutGoalInformation())
         #expect(pair.bob.state.snapshots.first { $0.scope == .today }?.snapshot == raw)
@@ -239,8 +237,7 @@ struct SharingProtocolTests {
         let card = SharingFixtures.snapshot(
             day: pair.time.now,
             capturedAt: pair.time.now,
-            goalReached: true,
-            isExcluded: true
+            goalReached: true
         )
         try await pair.alice.publish(snapshot: card)
         let key = try #require(pair.server.snapshots.keys.first)
@@ -260,8 +257,7 @@ struct SharingProtocolTests {
         var card = SharingFixtures.snapshot(
             day: pair.time.now,
             capturedAt: pair.time.now,
-            goalReached: true,
-            isExcluded: true
+            goalReached: true
         )
         card.streak = .init(days: 50, color: card.appearance.burned)
         try await pair.alice.publish(snapshot: card)
@@ -269,7 +265,7 @@ struct SharingProtocolTests {
         let received = try #require(pair.bob.snapshots(connectionID: id, scope: .goals).first?.snapshot)
         #expect(received.streak?.days == 50)
         #expect(received.goalResult == nil && received.now.visibleGoalReached == nil)
-        #expect(received.now.energy.isEmpty && received.midnight == nil && received.isExcluded == nil)
+        #expect(received.now.energy.isEmpty && received.midnight == nil)
         #expect(pair.bob.snapshots(connectionID: id, scope: .today).isEmpty)
         #expect(pair.bob.streak(connectionID: id)?.days == 50)
         pair.time.now = card.dayEnd
@@ -404,7 +400,6 @@ struct SharingProtocolTests {
         #expect(received.now.energy.isEmpty)
         #expect(received.now.visibleGoalReached == nil)
         #expect(received.midnight == nil)
-        #expect(received.isExcluded == nil)
         #expect(pair.bob.snapshots(connectionID: id, scope: .today).first?.snapshot.now == card.withoutGoalInformation().now)
         #expect(pair.bob.snapshots(connectionID: id, scope: .today).first?.snapshot.streak == nil)
 

@@ -115,7 +115,6 @@ struct SharedCalorieWeek {
         // Today never contributes to the completed-day streak. Missing or hidden results break it.
         for index in days.indices.dropLast().reversed() {
             guard let snapshot = days[index].snapshot,
-                  snapshot.isExcluded != true,
                   snapshot.now.consumed > 0, snapshot.now.visibleGoalReached == true else { break }
             days[index].isInCurrentStreak = true
         }
@@ -150,7 +149,6 @@ struct SharedWeekBalanceChart: View {
                         energy: energy,
                         isToday: isToday,
                         goalReached: values?.visibleGoalReached == true,
-                        isExcluded: snapshot?.isExcluded == true,
                         burned: snapshot?.appearance.burned.color(in: scheme) ?? .secondary,
                         consumed: snapshot?.appearance.consumed.color(in: scheme) ?? .secondary
                     ),

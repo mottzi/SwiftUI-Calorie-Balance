@@ -1,6 +1,6 @@
 # Calorie card sharing specification
 
-Agreed product specification, 2026-10-23. Count.kcal will let two people share the same calorie-card values they see themselves. Sharing is mutual, private, and separately configurable for today and the previous six completed days. The dashboard keeps its existing toolbar and gains a Sharing button below the Progress card.
+Agreed product specification, 2026-10-23. Count.kcal will let two people share the same calorie-card values they see themselves. Sharing is mutual, private, and separately configurable for today and the previous six completed days. The dashboard keeps its existing toolbar and gains a Sharing button below the Weight card.
 
 The product decisions are settled. The date window governs app display and caching, with eventual cloud cleanup. Account changes stop publication and clear account-specific received data from the device. The CloudKit architecture below is the preferred design, subject to Apple's clarification about this payload and a two-account technical experiment. The implementation is on `codex/calorie-card-sharing`, with local verification and remaining release checks recorded in [the verification report](calorie-card-sharing-verification.md).
 
@@ -23,7 +23,7 @@ A connection is the mutual relationship between two identified accounts. A scope
 | Off | On | The sender's previous six completed days. |
 | On | On | Today and the previous six completed days. |
 
-Goal status & streak requires explicit mutual acceptance. It includes daily reached/not-reached results and excluded-day choices only for the calorie dates already permitted by Today or History, together with the full streak count ending yesterday. The count may extend beyond six days and can be shared without calorie dates. Numeric goal targets are never shared. Its count expires at sender midnight. The viewer’s Hide goal status icons preference controls rendering only.
+Goal status & streak requires explicit mutual acceptance. It includes daily reached/not-reached results only for the calorie dates already permitted by Today or History, together with the full streak count ending yesterday. The count may extend beyond six days and can be shared without calorie dates. Numeric goal targets are never shared. Its count expires at sender midnight. The viewer’s Hide goal status icons preference controls rendering only.
 
 Remove the development-only Streak permission and its upgrade UI. Retire existing count-only grants through normal revocation, preserving the connection and its calorie permissions. The sole Goal status & streak switch is off until a fresh request is accepted. See ADR 0005.
 
@@ -39,7 +39,7 @@ The navigation follows Apple's compact overview followed by a person's detail sc
 
 ### Dashboard
 
-Keep the toolbar unchanged. Place a Sharing button below the Progress card. It opens a dedicated Sharing screen in the existing navigation structure.
+Keep the toolbar unchanged. Place a Sharing button below the Weight card. It opens a dedicated Sharing screen in the existing navigation structure.
 
 ### Sharing overview
 
@@ -148,7 +148,7 @@ Offline reductions stop the initiating device's affected publication and display
 
 ## Preferred persistence and architecture
 
-Keep SQLiteData for the local sharing store and its CloudKit synchronization support. Isolate sharing tables and account lifecycle from the existing local day choices. Enabling sharing must not silently synchronize the HealthKit store or unrelated app settings.
+Keep SQLiteData for the local sharing store and its CloudKit synchronization support. Enabling sharing must not silently synchronize the HealthKit store or unrelated app settings.
 
 Use CloudKit private records for outgoing data and the shared database for received data. Each direction belongs to its sender. Recipients receive read-only access. Use private, account-addressed shares with no public link access. Apple's standard CloudKit protection is accepted; universal end-to-end encryption and mandatory Advanced Data Protection are not requirements. Describe the actual protection accurately.
 
@@ -251,4 +251,4 @@ The [testing research](research/calorie-card-sharing-cloudkit.md#testing-on-simu
 - Notification previews contain no calorie numbers. Denying notification permission leaves all sharing controls usable.
 - The implementation and user-facing copy match the accepted expiry guarantee. Tests must not substitute UI hiding for server revocation.
 
-The person screen uses dashboard card headers and spacing, with one latest-capture timestamp beneath the navigation title. When both scopes are enabled, it shows a fixed seven-day balance chart ending today in the sender's calendar. The chart reuses the dashboard drawing and streak shine without day selection or paging. Missing days remain placeholders. Hidden goal results do not contribute to a visible streak; excluded days break it. The sender's label background accompanies calorie snapshots. Excluded-day choices arrive only with separately permitted goal results; older snapshots remain readable.
+The person screen uses dashboard card headers and spacing, with one latest-capture timestamp beneath the navigation title. When both scopes are enabled, it shows a fixed seven-day balance chart ending today in the sender's calendar. The chart reuses the dashboard drawing and streak shine without day selection or paging. Missing days remain placeholders. A missing goal result or missed goal ends the visible streak. The sender's label background accompanies calorie snapshots.

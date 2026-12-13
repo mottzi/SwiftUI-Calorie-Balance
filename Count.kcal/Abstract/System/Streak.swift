@@ -8,7 +8,6 @@ final class Streak {
 
     var showStreaksView = true
     private var result: Result?
-    private var excludedDays: Set<String> = []
 
     @ObservationIgnored private let repository: HealthRepository
     @ObservationIgnored private let settings: Settings
@@ -52,30 +51,21 @@ final class Streak {
 extension Streak {
 
     /// The count and membership are available only for their original measurements and goals.
-    var hasLoadedCount: Bool { result?.key == inputKey }
-
-    /// Number of consecutive qualifying days before the first saved exclusion.
-    var streaks: Int {
-
-        guard hasLoadedCount, let result else { return 0 }
-        let calendar = Calendar.current
-        for offset in 0..<result.count {
-            let day = calendar.date(byAdding: .day, value: -offset - 1, to: result.key.today)!
-            if excludedDays.contains(DayKey.make(day)) { return offset }
-        }
-        return result.count
+    private var currentResult: Result? {
+        guard let result, result.key == inputKey else { return nil }
+        return result
     }
 
-    /// Applies saved exclusions to the count and membership without reloading measurements.
-    func updateDayChoices(_ choices: [String: DayChoice]) {
-        excludedDays = Set(choices.filter { $0.value == .excluded }.keys)
-    }
+    var hasLoadedCount: Bool { currentResult != nil }
 
-    /// Range from the oldest counted day up to the start of today, after exclusions.
+    /// Consecutive completed goal days ending yesterday.
+    var streaks: Int { currentResult?.count ?? 0 }
+
+    /// Range from the oldest counted day up to the start of today.
     var currentRange: Range<Date>? {
-        guard hasLoadedCount, let result else { return nil }
+        guard let result = currentResult else { return nil }
         let calendar = Calendar.current
-        let start = calendar.date(byAdding: .day, value: -streaks, to: result.key.today)!
+        let start = calendar.date(byAdding: .day, value: -result.count, to: result.key.today)!
         return start..<result.key.today
     }
 

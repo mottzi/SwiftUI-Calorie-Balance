@@ -15,7 +15,7 @@ struct DashboardCustomizationRow: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Color("TextColor"))
 
-                    Text("Daily cards, macros, and progress")
+                    Text("Daily cards, macros, and weight")
                         .font(.caption)
                         .foregroundStyle(Color("SecondaryTextColor"))
                 }
