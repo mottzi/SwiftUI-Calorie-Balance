@@ -2,15 +2,53 @@ import SwiftUI
 import WidgetKit
 import StoreKit
 
+extension EnvironmentValues {
+    /// Height available to the dashboard before its content scrolls.
+    @Entry var dashboardViewportHeight: CGFloat = 0
+}
+
+/// Keep enough room for both daily columns before docking the calendar beside them.
+enum DashboardDateBrowser: Equatable {
+    case unavailable, collapsed, sidebar, header
+
+    static let sidebarWidth: CGFloat = 380
+    static let monthWidth: CGFloat = 320
+
+    var isExpanded: Bool { self == .sidebar || self == .header }
+
+    init(size: CGSize, regularPad: Bool, dynamicType: DynamicTypeSize, showsWeek: Bool, collapsed: Bool) {
+        guard regularPad, !dynamicType.isAccessibilitySize else {
+            self = .unavailable
+            return
+        }
+        let detailWidth = size.width - Self.sidebarWidth
+        if size.height >= 600 && DailyCardMetrics(width: detailWidth, dynamicType: dynamicType).usesColumns {
+            self = collapsed ? .collapsed : .sidebar
+        } else if showsWeek, size.width >= 744, size.height >= 1000,
+                  DailyCardMetrics(width: size.width, dynamicType: dynamicType).usesColumns {
+            self = collapsed ? .collapsed : .header
+        } else {
+            self = .unavailable
+        }
+    }
+
+    func contentWidth(in width: CGFloat) -> CGFloat {
+        let available = width - (self == .sidebar ? Self.sidebarWidth : 0)
+        let inset = min(12, max(0, (available - 880) / 12))
+        return min(1140, max(0, available - 2 * inset))
+    }
+}
+
 /// Daily dashboard with calendar, streak, and settings controls.
 struct Pager: View {
 
     @State private var navigation: DayPager
     @State private var todayPageMode = TodayPageMode()
     
+    @State private var browserCollapsed = false
     @State private var showCalendar: Bool = false
     @State private var showSettings: Bool = false
-    @State private var currentMonth: Date = .now
+    @State private var currentMonth = Calendar.current.startOfDay(for: .now)
     @State private var calendarDays: [HealthInterface] = []
 
     @EnvironmentObject private var AppSettings: Settings
@@ -18,6 +56,9 @@ struct Pager: View {
     @Environment(WeightHistory.self) private var weightHistory
     @Environment(Streak.self) private var streak
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var dynamicType
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.requestReview) private var requestReview
     
     @State private var SliderData = HSlider()
@@ -36,64 +77,31 @@ struct Pager: View {
                 Onboarding()
                     .environment(SliderData)
             } else {
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 0) {
-                        if AppSettings.calorieDataState != .incomplete {
-                            if showCalendar {
-                                CDatePicker(
-                                    currentMonth: $currentMonth,
-                                    days: calendarDays,
-                                    navigation: navigation,
-                                    sceneActive: scenePhase == .active,
-                                    refreshRevision: calendarRefresh,
-                                    selectDay: { selectDay($0) }
-                                )
+                GeometryReader { geometry in
+                    let browser = DashboardDateBrowser(
+                        size: geometry.size,
+                        regularPad: isRegularPad && AppSettings.calorieDataState != .incomplete,
+                        dynamicType: dynamicType,
+                        showsWeek: streak.showStreaksView,
+                        collapsed: browserCollapsed
+                    )
+                    dashboard(browser: browser, width: browser.contentWidth(in: geometry.size.width))
+                        .environment(\.dashboardViewportHeight, geometry.size.height)
+                        .toolbar { toolbar(browser: browser) }
+                        .onChange(of: browser, initial: true) { previous, current in
+                            if current != .unavailable { showCalendar = false }
+                            if current.isExpanded && (!previous.isExpanded || calendarDays.isEmpty) {
+                                displayMonth(navigation.selectedDay)
                             }
-
-                            if streak.showStreaksView {
-                                WeekBalanceGraph(
-                                    navigation: navigation,
-                                    refreshRevision: manualRefresh + calendarRefresh,
-                                    selectDay: { selectDay($0) }
-                                )
-                                .padding(.bottom, 14)
-                            }
-
-                            ForEach(AppSettings.dashboardWeightPosition.sections) { section in
-                                switch section {
-                                    case .daily:
-                                        DayPageStrip(
-                                            navigation: navigation,
-                                            todayPageMode: $todayPageMode
-                                        )
-                                    case .weight:
-                                        VStack(spacing: 20) {
-                                            WeightCard()
-                                            NavigationLink {
-                                                SharingOverviewView(runtime: .shared)
-                                            } label: {
-                                                Label("Sharing", systemImage: "person.2.fill")
-                                            }
-                                            .modifier(SharingActionAppearance())
-                                            .padding(.top, 14)
-                                            .accessibilityHint("Open shared calorie cards and requests")
-                                        }
-                                        .padding(.bottom, AppSettings.dashboardWeightPosition == .above ? 20 : 0)
-                                }
-                            }
-                        } else {
-                            ContentUnavailableView(
-                                "Calorie data incomplete",
-                                systemImage: "gear.badge.xmark",
-                                description: Text("Set up calorie data and goals")
-                            )
-                            .padding(.top, 35)
                         }
-                    }
+                        .onChange(of: navigation.selectedDay) { _, day in
+                            if browser.isExpanded { displayMonth(day) }
+                            // Extend the range without animating inserted pages.
+                            withTransaction(Transaction(animation: nil)) {
+                                navigation.ensureSelectionBuffer()
+                            }
+                        }
                 }
-                .softTopScrollEdge()
-                .scrollDisabled(AppSettings.showWelcome || AppSettings.calorieDataState == .incomplete)
-                .frame(maxHeight: .infinity)
                 .onChange(of: scenePhase) { _, newPhase in
                     if newPhase == .active {
                         navigation.rolloverIfNeeded()
@@ -105,12 +113,6 @@ struct Pager: View {
                 .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
                     navigation.rolloverIfNeeded()
                 }
-                .onChange(of: navigation.selectedDay) { _, _ in
-                    // extend the range without animating inserted pages
-                    withTransaction(Transaction(animation: nil)) {
-                        navigation.ensureSelectionBuffer()
-                    }
-                }
                 .onChange(of: repository.revision) {
                     // Keep the visible day's model and refresh it with the new source revision.
                     weightHistory.reset()
@@ -121,10 +123,6 @@ struct Pager: View {
                 .onChange(of: repository.measurementRevision) {
                     manualRefresh += 1
                     calendarRefresh += 1
-                }
-                .onChange(of: currentMonth) { _, month in
-                    guard showCalendar else { return }
-                    calendarDays = navigation.calendarPages(for: month)
                 }
                 .task(id: selectedRefreshKey) { await refreshSelectedDay() }
                 .task(id: summaryRefreshKey) { await refreshSummary() }
@@ -144,7 +142,6 @@ struct Pager: View {
         // Keep navigation attached while onboarding replaces the dashboard.
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(AppSettings.showWelcome ? .hidden : .visible, for: .navigationBar)
-        .toolbar { Toolbar }
         .navigationDestination(isPresented: $showSettings) { settingsDestination }
         .safeAreaPadding(.top, AppSettings.showWelcome ? 0 : 10)
     }
@@ -153,6 +150,170 @@ struct Pager: View {
 
 extension Pager {
 
+    private var usesWideToolbar: Bool { horizontalSizeClass == .regular }
+    private var isRegularPad: Bool { usesWideToolbar && UIDevice.current.userInterfaceIdiom == .pad }
+
+    // SharingRuntime can only publish and accept invitations on iPhone.
+    private var supportsSharing: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+
+    private func dashboard(browser: DashboardDateBrowser, width: CGFloat) -> some View {
+        // Keep one detail scroll view and one set of stateful cards through every resize.
+        HStack(spacing: 0) {
+            if browser == .sidebar {
+                ScrollView {
+                    VStack(spacing: 18) {
+                        browserCalendar
+                        if streak.showStreaksView {
+                            Divider().frame(width: DashboardDateBrowser.monthWidth)
+                            browserWeek(width: DashboardDateBrowser.monthWidth + 16)
+                        }
+                    }
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity)
+                }
+                .softTopScrollEdge()
+                .frame(width: DashboardDateBrowser.sidebarWidth)
+                .background(Color("TextColor").opacity(0.025))
+                .overlay(alignment: .trailing) { Divider() }
+            }
+
+            ScrollView(showsIndicators: false) {
+                dashboardContent(browser: browser, width: width)
+                    .frame(width: width)
+                    .environment(\.dashboardContentWidth, width)
+                    .frame(maxWidth: .infinity)
+            }
+            .softTopScrollEdge()
+            .scrollDisabled(AppSettings.calorieDataState == .incomplete)
+        }
+    }
+
+    private func dashboardContent(browser: DashboardDateBrowser, width: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            if AppSettings.calorieDataState != .incomplete {
+                switch browser {
+                case .sidebar:
+                    selectedDateHeading
+                        .padding(.horizontal, CardMetrics.horizontalInset + 4)
+                        .padding(.vertical, 12)
+                case .header:
+                    let weekWidth = width - DashboardDateBrowser.monthWidth - 2 * CardMetrics.horizontalInset - 16
+                    HStack(spacing: 24) {
+                        browserCalendar
+                        VStack(spacing: 24) {
+                            selectedDateHeading.padding(.horizontal, 8)
+                            browserWeek(width: weekWidth)
+                        }
+                    }
+                    .padding(.leading, CardMetrics.horizontalInset)
+                    .padding(.trailing, CardMetrics.horizontalInset - 8)
+                    .padding(.bottom, 16)
+                case .unavailable, .collapsed:
+                    if showCalendar && !usesWideToolbar {
+                        calendarPicker(.inline)
+                    }
+                    if streak.showStreaksView {
+                        weekGraph
+                            .frame(width: width)
+                            .clipped()
+                            .padding(.bottom, 14)
+                    }
+                }
+
+                ForEach(AppSettings.dashboardWeightPosition.sections) { section in
+                    switch section {
+                        case .daily:
+                            DayPageStrip(
+                                navigation: navigation,
+                                todayPageMode: $todayPageMode
+                            )
+                            .frame(width: width)
+                            .clipped()
+                        case .weight:
+                            VStack(spacing: 20) {
+                                WeightCard()
+                                if supportsSharing {
+                                    NavigationLink {
+                                        SharingOverviewView(runtime: .shared)
+                                            .environment(\.dashboardContentWidth, 0)
+                                    } label: {
+                                        Label("Sharing", systemImage: "person.2.fill")
+                                    }
+                                    .modifier(SharingActionAppearance())
+                                    .padding(.top, 14)
+                                    .accessibilityHint("Open shared calorie cards and requests")
+                                }
+                            }
+                            .padding(.bottom, !supportsSharing || AppSettings.dashboardWeightPosition == .above ? 20 : 0)
+                    }
+                }
+            } else {
+                ContentUnavailableView(
+                    "Calorie data incomplete",
+                    systemImage: "gear.badge.xmark",
+                    description: Text("Set up calorie data and goals")
+                )
+                .padding(.top, 35)
+            }
+        }
+    }
+
+    private var selectedDateHeading: some View {
+        SelectedDateToolbarLabel(navigation: navigation, controlsDisabled: false, showsFullDate: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var weekGraph: some View {
+        WeekBalanceGraph(
+            navigation: navigation,
+            refreshRevision: manualRefresh + calendarRefresh,
+            selectDay: { selectDay($0) }
+        )
+    }
+
+    private func browserWeek(width: CGFloat) -> some View {
+        weekGraph
+            .frame(width: width)
+            .clipped()
+            .environment(\.dashboardContentWidth, width)
+            .environment(\.isDashboardDateBrowser, true)
+    }
+
+    private var browserCalendar: some View {
+        calendarPicker(.docked)
+            .frame(width: DashboardDateBrowser.monthWidth)
+            .environment(\.isDashboardDateBrowser, true)
+    }
+
+    /// Keep the month and its cells in sync without reloading on every day swipe.
+    private func displayMonth(_ month: Date) {
+        guard calendarDays.isEmpty || !month.isSameMonth(as: currentMonth) else { return }
+        currentMonth = month
+        calendarDays = navigation.calendarPages(for: month)
+    }
+
+    private var calendarMonth: Binding<Date> {
+        Binding(get: { currentMonth }, set: displayMonth)
+    }
+
+    private enum CalendarPresentation { case inline, docked, popover }
+
+    private func calendarPicker(_ presentation: CalendarPresentation) -> some View {
+        CDatePicker(
+            currentMonth: calendarMonth,
+            days: calendarDays,
+            navigation: navigation,
+            sceneActive: scenePhase == .active,
+            refreshRevision: calendarRefresh,
+            presentedAsPopover: presentation == .popover,
+            selectDay: { date in
+                // Jump directly between dates when comparing days in the docked calendar.
+                selectDay(date, animated: presentation != .docked)
+                if presentation == .popover && !isRegularPad { showCalendar = false }
+            }
+        )
+    }
+
     /// Selects a day, optionally animating the dashboard scroll.
     private func selectDay(_ date: Date, animated: Bool = true) {
         let day = Calendar.current.startOfDay(for: date)
@@ -160,7 +321,7 @@ extension Pager {
         withTransaction(Transaction(animation: nil)) {
             navigation.ensurePagesForSelection(day)
         }
-        if animated {
+        if animated && !reduceMotion {
             withAnimation(.smooth) { navigation.selectDay(day, animated: true) }
         } else {
             var transaction = Transaction(animation: nil)
@@ -236,14 +397,19 @@ extension Pager {
         _ = await (estimatesRefresh, weightRefresh, streakRefresh)
     }
 
-    private var Toolbar: some ToolbarContent {
-        DashboardToolbar(
+    private func toolbar(browser: DashboardDateBrowser) -> some ToolbarContent {
+        let usesBrowser = browser != .unavailable
+        let expanded = Binding(get: { !browserCollapsed }, set: { browserCollapsed = !$0 })
+        return DashboardToolbar(
             navigation: navigation,
             todayPageMode: $todayPageMode,
-            showCalendar: $showCalendar,
+            showCalendar: usesBrowser ? expanded : $showCalendar,
             showSettings: $showSettings,
-            currentMonth: $currentMonth,
-            calendarDays: $calendarDays,
+            currentMonth: calendarMonth,
+            usesBrowser: usesBrowser,
+            prepareCalendar: { displayMonth(usesWideToolbar ? navigation.selectedDay : currentMonth) },
+            isWide: usesWideToolbar,
+            calendarContent: { calendarPicker(.popover) },
             controlsDisabled: AppSettings.showWelcome || AppSettings.calorieDataState == .incomplete,
             streakColor: AppSettings.weightGoal == .lose ? AppSettings.burnedColor : AppSettings.consumedColor,
             selectDay: { selectDay($0) }

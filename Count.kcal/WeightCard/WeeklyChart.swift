@@ -4,6 +4,7 @@ import Charts
 struct WeeklyChart: View {
 
     var showsAlternateLabels = false
+    var isRoomy = false
 
     @EnvironmentObject private var AppSettings: Settings
 
@@ -16,9 +17,10 @@ struct WeeklyChart: View {
 
     var body: some View {
         if let dateRange = weightHistory.chartDateRange(for: .weekly) {
+            let average = weightHistory.average(for: .weekly)
             Chart {
                 // average line horizontal
-                RuleMark(y: .value("Value", weightHistory.average(for: .weekly)))
+                RuleMark(y: .value("Value", average))
                     .foregroundStyle(trendColor.opacity(0.8))
                     .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [2, 3]))
                 
@@ -55,10 +57,16 @@ struct WeeklyChart: View {
                     )
                     .foregroundStyle(Color(index == validData.count - 1 ? "SecondaryTextColor1" : "SecondaryTextColor"))
                     .symbolSize(index == validData.count - 1 ? 113 : 50)
-                    .annotation(position: labelPosition(for: item.weightAvg!, spacing: spacing), spacing: spacing) {
+                    .annotation(position: weightLabelPosition(
+                        for: item.weightAvg!, range: weightHistory.getYRange(.weekly),
+                        avoiding: isRoomy ? average : nil, spacing: spacing,
+                        plotHeight: plotSize.height, labelHeight: labelHeight
+                    ), spacing: spacing) {
                         if !showsAlternateLabels || (validData.count - 1 - index).isMultiple(of: 2) {
-                            Text(verbatim: String(format: "%.1f", item.weightAvg!))
-                                .font(.system(size: 11, weight: .semibold))
+                            Text(verbatim: isRoomy
+                                ? item.weightAvg!.formatted(.number.precision(.fractionLength(1)))
+                                : String(format: "%.1f", item.weightAvg!))
+                                .font(isRoomy ? .footnote.weight(.semibold) : .system(size: 11, weight: .semibold))
                                 .foregroundStyle(Color(index == validData.count - 1 ? "TextColor" : "SecondaryTextColor"))
                                 .fixedSize()
                                 .onGeometryChange(for: CGSize.self) { geometry in
@@ -92,6 +100,7 @@ struct WeeklyChart: View {
             .chartYAxis {
                 AxisMarks(values: weightHistory.createYRangeArray(.weekly)) {
                     AxisValueLabel()
+                        .font(isRoomy ? .footnote : nil)
                         .foregroundStyle(Color("SecondaryTextColor"))
                 }
                 
@@ -109,7 +118,8 @@ struct WeeklyChart: View {
                         AxisGridLine(stroke: .init(lineWidth: 0.5))
                     }
                     
-                    AxisValueLabel(format: .dateTime.weekday(.narrow), centered: true)
+                    AxisValueLabel(format: .dateTime.weekday(isRoomy ? .abbreviated : .narrow), centered: true)
+                        .font(isRoomy ? .footnote : nil)
                         .foregroundStyle(Color("SecondaryTextColor"))
                 }
             }
@@ -119,16 +129,25 @@ struct WeeklyChart: View {
     
 }
 
-extension WeeklyChart {
-
-    private func labelPosition(for weight: Double, spacing: CGFloat) -> AnnotationPosition {
-        let plotHeight = plotSize.height
-        guard plotHeight > 0, labelHeight > 0 else { return .top }
-        let range = weightHistory.getYRange(.weekly)
-        let spaceAbove = CGFloat((Double(range.upperBound) - weight) / Double(range.upperBound - range.lowerBound)) * plotHeight
-        let requiredSpace = labelHeight + spacing + 6
-        return spaceAbove < requiredSpace && plotHeight - spaceAbove >= requiredSpace ? .bottom : .top
+/// Both periods prefer labels above their points. On larger charts, move the
+/// label below when the dashed average would cross it and there is room.
+func weightLabelPosition(
+    for weight: Double, range: ClosedRange<Int>, avoiding average: Double?,
+    spacing: CGFloat, plotHeight: CGFloat, labelHeight: CGFloat
+) -> AnnotationPosition {
+    guard plotHeight > 0, labelHeight > 0 else { return .top }
+    let span = Double(range.upperBound - range.lowerBound)
+    let spaceAbove = CGFloat((Double(range.upperBound) - weight) / span) * plotHeight
+    let requiredSpace = labelHeight + spacing + 6
+    guard plotHeight - spaceAbove >= requiredSpace else { return .top }
+    if let average {
+        let distance = CGFloat((average - weight) / span) * plotHeight
+        if (spacing...requiredSpace).contains(distance) { return .bottom }
     }
+    return spaceAbove < requiredSpace ? .bottom : .top
+}
+
+extension WeeklyChart {
 
     /// Uses the period trend to select the existing chart color.
     private var trendColor: Color {

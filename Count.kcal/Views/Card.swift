@@ -46,27 +46,31 @@ struct Card<Content: View>: View {
 struct CardHeader: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicType
+    @Environment(\.dashboardContentWidth) private var dashboardWidth
 
     let title: LocalizedStringKey
     let secondaryTitle: String?
 
     var body: some View {
+        let isRoomy = dashboardWidth >= 500
         let layout = dynamicType.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
             : AnyLayout(HStackLayout(spacing: 0))
         layout {
             Text(title)
+                .font(isRoomy ? .headline.weight(.semibold) : .subheadline.weight(.medium))
                 .foregroundStyle(Color("TextColor"))
+                .accessibilityAddTraits(isRoomy ? .isHeader : [])
 
             if let secondaryTitle {
                 if !dynamicType.isAccessibilitySize { Spacer() }
                 Text(secondaryTitle.isEmpty ? " " : secondaryTitle)
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(Color("SecondaryTextColor"))
                     .transaction { $0.animation = nil }
                     .accessibilityHidden(secondaryTitle.isEmpty)
             }
         }
-        .font(.subheadline.weight(.medium))
         .fontDesign(.rounded)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .fixedSize(horizontal: false, vertical: true)

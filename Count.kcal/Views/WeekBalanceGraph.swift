@@ -6,12 +6,50 @@ struct WeekBalanceGraph: View {
     @EnvironmentObject private var settings: Settings
 
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.isDashboardDateBrowser) private var isDateBrowser
+    @Environment(\.dashboardContentWidth) private var contentWidth
 
     let navigation: DayPager
     let refreshRevision: Int
     let selectDay: (Date) -> Void
 
     var body: some View {
+        Group {
+            if isDateBrowser {
+                ScrollViewReader { proxy in
+                    weekPager
+                        .onGeometryChange(for: CGFloat.self) { geometry in
+                            geometry.size.width
+                        } action: { width in
+                            guard width > 0 else { return }
+                            alignWeek(using: proxy)
+                        }
+                        .onChange(of: navigation.selectedDay) { previous, day in
+                            // Cross-week moves already animate through calendarPaging.
+                            guard navigation.balanceWeekStart(for: previous) == navigation.balanceWeekStart(for: day)
+                            else { return }
+                            alignWeek(using: proxy)
+                        }
+                }
+            } else {
+                weekPager
+            }
+        }
+        .task(id: refreshKey) { await refreshWeek() }
+    }
+
+    /// A restored point offset can represent a different week in a narrower column.
+    /// Reanchor by ID after layout without changing the selection or restarting the fetch.
+    private func alignWeek(using proxy: ScrollViewProxy) {
+        guard !navigation.weekIsScrolling else { return }
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            proxy.scrollTo(navigation.balanceWeekStart(for: navigation.selectedDay), anchor: .center)
+        }
+    }
+
+    private var weekPager: some View {
         ScrollView(.horizontal) {
             // Loaded weeks retain their identities; SwiftUI creates only nearby charts.
             LazyHStack(spacing: 0) {
@@ -22,8 +60,10 @@ struct WeekBalanceGraph: View {
                         selectDay: selectDay
                     )
                     // Keep chart insets inside each page so the pager clips at the screen edge.
-                    .padding(.horizontal, CardMetrics.horizontalInset + 4)
-                    .containerRelativeFrame(.horizontal)
+                    .padding(.horizontal, isDateBrowser ? WeekGraphMetrics.browserInset : WeekGraphMetrics.compactInset)
+                    .containerRelativeFrame(.horizontal) { length, _ in
+                        isDateBrowser && contentWidth > 0 ? contentWidth : length
+                    }
                     .id(week.id)
                 }
             }
@@ -53,7 +93,6 @@ struct WeekBalanceGraph: View {
             navigation.ensurePagesForSelection(day)
             navigation.selectDay(day, animated: true)
         }
-        .task(id: refreshKey) { await refreshWeek() }
     }
 
 }
@@ -157,6 +196,7 @@ extension View {
 @available(iOS 18, *)
 /// Calendar paging that selects the visible page during a drag and follows external selection.
 private struct CalendarPaging: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var position: ScrollPosition
     @State private var phase: ScrollPhase = .idle
     @State private var visibleID: Date?
@@ -190,7 +230,7 @@ private struct CalendarPaging: ViewModifier {
                 isScrolling: phase == .interacting || phase == .decelerating
             )
             .scrollPosition($position, anchor: .center)
-            .animation(animated ? .smooth : nil, value: position)
+            .animation(animated && !reduceMotion ? .smooth : nil, value: position)
             .onScrollGeometryChange(for: CGFloat.self) { geometry in
                 guard let dragOrigin,
                       phase == .tracking || phase == .interacting || phase == .decelerating
@@ -227,6 +267,7 @@ private struct CalendarPaging: ViewModifier {
 
 /// iOS 17 uses SwiftUI's ID binding for native paging and selection.
 private struct LegacyCalendarPaging: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var position: Date?
     @State private var programmaticTarget: Date?
 
@@ -252,7 +293,7 @@ private struct LegacyCalendarPaging: ViewModifier {
         content
             .scrollTargetBehavior(.paging)
             .scrollPosition(id: $position, anchor: .center)
-            .animation(animated ? .smooth : nil, value: position)
+            .animation(animated && !reduceMotion ? .smooth : nil, value: position)
             .onChange(of: position) { _, day in
                 guard let day else { return }
                 if let target = programmaticTarget {
@@ -306,13 +347,48 @@ struct WeekBalanceChart: View {
     }
 }
 
+/// Scale the signed bars, not the one-point gap on each side of the baseline.
+@MainActor
+struct WeekGraphMetrics {
+    static let compactInset = CardMetrics.horizontalInset + 4
+    static let browserInset: CGFloat = 8
+    static let compact = WeekGraphMetrics(height: 60, valueOffset: 14)
+
+    let height: CGFloat
+    let valueOffset: CGFloat
+
+    static func browser(width: CGFloat) -> Self {
+        typealias Bar = WeekBalanceChartContent.VBarBalanceGraph
+        let phoneBar = Bar.barWidth((390 - 2 * compactInset) / 7, isWide: false)
+        let browserBar = Bar.barWidth((width - 2 * browserInset) / 7, isWide: true)
+        let scale = max(1, browserBar / phoneBar)
+        let maximum = Bar.barHeight(graphHeight: compact.height, ratio: 1) * scale
+        return Self(height: 2 * (maximum + Bar.baselineGap), valueOffset: min(20, compact.valueOffset * scale))
+    }
+}
+
 /// Seven-day balance chart for the dashboard and received calorie cards, with optional day selection.
 struct WeekBalanceChartContent: View {
 
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private let graphHeight: CGFloat = 60
+    @Environment(\.dashboardContentWidth) private var contentWidth
+    @Environment(\.dashboardViewportHeight) private var viewportHeight
+    @Environment(\.isDashboardDateBrowser) private var isDateBrowser
+    @Environment(\.dynamicTypeSize) private var dynamicType
+
+    // Received charts retain their compact dimensions regardless of their host.
+    private var usesDateBrowser: Bool { selectDay != nil && isDateBrowser }
+    private var isWide: Bool { usesDateBrowser || (selectDay != nil && contentWidth >= 560) }
+    private var metrics: WeekGraphMetrics {
+        if usesDateBrowser { return .browser(width: contentWidth) }
+        guard isWide else { return .compact }
+        let preferredHeight = min(112, contentWidth / 7)
+        // Leave room for the offset value labels on either side of the baseline.
+        let height = viewportHeight > 0 ? min(preferredHeight, max(80, viewportHeight * 0.105)) : preferredHeight
+        return WeekGraphMetrics(height: height, valueOffset: 20)
+    }
 
     let dataPoints: [Day]
     let selectedDay: Date
@@ -321,6 +397,7 @@ struct WeekBalanceChartContent: View {
     var selectDay: ((Date) -> Void)? = nil
 
     var body: some View {
+        let graphHeight = metrics.height
         let energyBalances = dataPoints.map(\.energy)
         let maxEnergy = energyBalances.map { abs($0.balance) }.max() ?? 0
         HStack(spacing: 0) {
@@ -355,6 +432,7 @@ struct WeekBalanceChartContent: View {
                         Path { mask in
                             mask.addRect(CGRect(origin: .zero, size: geometry.size))
                             let columnWidth = geometry.size.width / CGFloat(dataPoints.count)
+                            let barWidth = VBarBalanceGraph.barWidth(columnWidth, isWide: isWide)
                             for (index, point) in dataPoints.enumerated() {
                                 let energy = point.energy
                                 let isDeficit = energy.balance > 0
@@ -364,13 +442,22 @@ struct WeekBalanceChartContent: View {
                                 )
                                 let barRect = CGRect(
                                     x: CGFloat(layoutDirection == .leftToRight ? index : dataPoints.count - index - 1)
-                                        * columnWidth + columnWidth * 0.125,
+                                        * columnWidth + (columnWidth - barWidth) / 2,
                                     y: isDeficit ? baseline - height - VBarBalanceGraph.baselineGap
                                         : baseline + VBarBalanceGraph.baselineGap,
-                                    width: columnWidth * 0.75,
+                                    width: barWidth,
                                     height: height
                                 )
                                 mask.addPath(VBarBalanceGraph.barShape(isDeficit: isDeficit).path(in: barRect))
+                                // In narrow date columns the dotted goal can run through the value
+                                // opposite a bar. Leave a gap only at the height of that label.
+                                if usesDateBrowser && !dynamicType.isAccessibilitySize {
+                                    let labelY = baseline + (isDeficit ? metrics.valueOffset : -metrics.valueOffset)
+                                    mask.addRect(CGRect(
+                                        x: barRect.midX - columnWidth / 2 + 2, y: labelY - 13,
+                                        width: max(0, columnWidth - 4), height: 26
+                                    ))
+                                }
                             }
                         }
                         .fill(style: FillStyle(eoFill: true))
@@ -401,29 +488,36 @@ extension WeekBalanceChartContent {
         if let selectDay {
             Button { selectDay(point.id) } label: { dayContent(point, maxEnergy: maxEnergy) }
                 .buttonStyle(.plain)
+                .hoverEffect(.highlight)
         } else {
             dayContent(point, maxEnergy: maxEnergy)
         }
     }
 
     private func dayContent(_ point: Day, maxEnergy: Int) -> some View {
-        VStack(spacing: 6) {
+        VStack(spacing: isWide ? 10 : 6) {
             WeekDayLabel(
                 date: point.id,
                 calendar: calendar,
+                isWide: isWide,
+                isNarrowBrowser: usesDateBrowser && contentWidth < 400,
                 isSelected: isDaySelected(barDay: point.id)
             )
+            .padding(.horizontal, usesDateBrowser ? 2 : 0)
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
 
             VBarBalanceGraph(
                 energy: point.energy,
                 maxEnergy: maxEnergy,
                 color: point.color,
+                valueOffset: metrics.valueOffset,
+                isWide: isWide,
+                usesDateBrowser: usesDateBrowser,
                 isSelected: isDaySelected(barDay: point.id),
                 isInCurrentStreak: point.isInCurrentStreak,
                 showsValue: point.isLoaded
             )
-            .frame(height: graphHeight)
+            .frame(height: metrics.height)
             .opacity(point.isLoaded ? 1 : 0)
             .accessibilityHidden(!point.isLoaded)
             .overlay {
@@ -462,27 +556,30 @@ private struct WeekDayLabel: View {
 
     let date: Date
     let calendar: Calendar
+    let isWide: Bool
+    let isNarrowBrowser: Bool
     let isSelected: Bool
 
     var body: some View {
         let isToday = calendar.isDateInToday(date)
         let todayFill = Color("SecondaryTextColor").opacity(colorScheme == .dark ? 0.28 : 0.15)
+        let diameter = isNarrowBrowser ? min(34, dateDiameter * 1.25) : isWide ? dateDiameter * 1.25 : dateDiameter
 
-        VStack(spacing: 0) {
+        VStack(spacing: isWide ? 3 : 0) {
             Text(date.formatted(Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).weekday(.abbreviated)))
                 .textCase(.uppercase)
-                .font(.caption2.weight(.medium))
+                .font(isNarrowBrowser ? .caption.weight(.medium) : isWide ? .footnote.weight(.medium) : .caption2.weight(.medium))
                 .foregroundStyle(isSelected ? Color("TextColor") : Color("SecondaryTextColor"))
 
             Text(date.formatted(Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).day()))
-                .font(.footnote.weight(.semibold))
+                .font(isWide ? .body.weight(.semibold) : .footnote.weight(.semibold))
                 .foregroundStyle(isSelected ? Color("BackGroundColor") : Color("TextColor"))
                 .frame(maxWidth: .infinity)
-                .frame(height: dateDiameter)
+                .frame(height: diameter)
                 .background {
                     Circle()
                         .fill(isSelected ? Color("TextColor") : todayFill)
-                        .frame(maxWidth: dateDiameter)
+                        .frame(maxWidth: diameter)
                         .opacity(isSelected || isToday ? 1 : 0)
                 }
         }
@@ -507,6 +604,9 @@ extension WeekBalanceChartContent {
         let energy: EnergyBalance
         let maxEnergy: Int
         let color: Color
+        let valueOffset: CGFloat
+        var isWide = false
+        var usesDateBrowser = false
         var isSelected: Bool = false
         var isInCurrentStreak = false
         var showsValue = true
@@ -517,7 +617,10 @@ extension WeekBalanceChartContent {
                     Self.barShape(isDeficit: barChartRatio > 0)
                         .fill(color.brighten(0.1).gradient)
                         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: color)
-                        .frame(width: geo.size.width * 0.75, height: barChartHeight(graphHeight: geo.size.height))
+                        .frame(
+                            width: Self.barWidth(geo.size.width, isWide: isWide),
+                            height: barChartHeight(graphHeight: geo.size.height)
+                        )
                         .overlay {
                             LinearGradient(
                                 colors: [scheme == .dark ? .black : .white, color.brighten(0.1)],
@@ -550,14 +653,21 @@ extension WeekBalanceChartContent {
                         Text("\(abs(energy.balance))")
                             .lineLimit(1)
                             .minimumScaleFactor(0.5)
-                            .font(.caption)
+                            .font(valueFont(columnWidth: geo.size.width))
                             .fontDesign(.rounded)
                             .fontWeight(isSelected ? .bold : .semibold)
                             .foregroundStyle(Color("TextColor"))
-                            .offset(y: energy.balance > 0 ? 14 : -14)
+                            .padding(.horizontal, usesDateBrowser ? 2 : 0)
+                            .offset(y: energy.balance > 0 ? valueOffset : -valueOffset)
                     }
                 }
             }
+        }
+
+        private func valueFont(columnWidth: CGFloat) -> Font {
+            if usesDateBrowser && columnWidth < 50 && dynamicType >= .xLarge { return .caption }
+            if usesDateBrowser && columnWidth < 60 { return .footnote }
+            return isWide ? .subheadline : .caption
         }
 
     }
@@ -579,6 +689,11 @@ extension WeekBalanceChartContent.VBarBalanceGraph {
 }
 
 extension WeekBalanceChartContent.VBarBalanceGraph {
+
+    /// The goal-line mask must match the centered bar, even at its width limit.
+    static func barWidth(_ columnWidth: CGFloat, isWide: Bool) -> CGFloat {
+        isWide ? min(68, columnWidth * 0.75) : columnWidth * 0.75
+    }
 
     /// Uses the same balance scale for chart bars and the goal line.
     static func barHeight(graphHeight: CGFloat, ratio: Double) -> CGFloat {

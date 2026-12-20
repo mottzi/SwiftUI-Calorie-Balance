@@ -16,6 +16,9 @@ struct ReachableView: View {
     private let numberFormat: IntegerFormatStyle<Int>
     private let color: Color
     private let graphHeight: CGFloat
+    private let labelFont: Font
+    private let stacksLabel: Bool
+    private let emphasizesTotal: Bool
     private let isLoading: Bool
 
     init(
@@ -27,6 +30,9 @@ struct ReachableView: View {
         numberFormat: IntegerFormatStyle<Int> = .number.grouping(.never),
         color: Color = Color("SecondaryTextColor"),
         graphHeight: CGFloat = 18,
+        labelFont: Font = .caption,
+        stacksLabel: Bool = false,
+        emphasizesTotal: Bool = false,
         isLoading: Bool = false
     ) {
         self.key = key
@@ -37,20 +43,20 @@ struct ReachableView: View {
         self.numberFormat = numberFormat
         self.color = color
         self.graphHeight = graphHeight
+        self.labelFont = labelFont
+        self.stacksLabel = stacksLabel
+        self.emphasizesTotal = emphasizesTotal
         self.isLoading = isLoading
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            ReachableHeader(
-                key: key,
-                consumedValue: consumedValue,
-                goalValue: goalValue,
-                unit: unit,
-                numberFormat: numberFormat,
-                animatesValues: context != .app,
-                isLoading: isLoading
-            )
+        VStack(alignment: .leading, spacing: emphasizesTotal ? 6 : 3) {
+            if emphasizesTotal {
+                totalAndGoal
+                    .accessibilityRepresentation { header }
+            } else {
+                header
+            }
 
             ReachableBar(
                 progress: !isLoading && goalValue > 0 ? Double(consumedValue) / Double(goalValue) : 0,
@@ -61,6 +67,49 @@ struct ReachableView: View {
             .opacity(isLoading ? 0.6 : 1)
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private var header: some View {
+        ReachableHeader(
+            key: key,
+            consumedValue: consumedValue,
+            goalValue: goalValue,
+            unit: unit,
+            numberFormat: numberFormat,
+            stacksLabel: stacksLabel,
+            animatesValues: context != .app,
+            isLoading: isLoading
+        )
+        .font(labelFont.bold())
+    }
+
+    /// The Steps card title already names the metric. Let the goal wrap below the total if needed.
+    private var totalAndGoal: some View {
+        let total = Text(verbatim: isLoading ? "100" : consumedValue.formatted(numberFormat))
+            .font(.title2.bold())
+        let goal = Text("Goal \(goalValue.formatted(numberFormat))")
+            .font(labelFont.weight(.semibold))
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline) {
+                total
+                    .fixedSize(horizontal: true, vertical: false)
+                if goalValue > 0 {
+                    Spacer(minLength: 8)
+                    goal
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                total
+                if goalValue > 0 { goal }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .fontDesign(.rounded)
+        .foregroundStyle(Color("TextColor"))
+        .padding(.horizontal, 4)
+        .redacted(reason: isLoading ? .placeholder : [])
+        .transaction { $0.animation = nil }
     }
 
 }
@@ -75,11 +124,12 @@ private struct ReachableHeader: View {
     let goalValue: Int
     let unit: String
     let numberFormat: IntegerFormatStyle<Int>
+    let stacksLabel: Bool
     let animatesValues: Bool
     let isLoading: Bool
 
     var body: some View {
-        let stacked = dynamicType.isAccessibilitySize
+        let stacked = stacksLabel || dynamicType.isAccessibilitySize
         let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout())
         layout {
             Text(key)
@@ -94,7 +144,6 @@ private struct ReachableHeader: View {
                 .frame(maxWidth: .infinity, alignment: stacked ? .leading : .trailing)
                 .transaction { if !animatesValues { $0.animation = nil } }
         }
-        .font(.caption.bold())
         .fontDesign(.rounded)
         .padding(.horizontal, 4)
         #if !os(watchOS)

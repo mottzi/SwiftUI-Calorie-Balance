@@ -5,25 +5,32 @@ struct MacroCard: View {
     @EnvironmentObject private var AppSettings: Settings
 
     @Environment(HealthInterface.self) private var DataViewModel
+    @Environment(\.dailyCardMetrics) private var metrics
 
     var goals: NutrientGoals? = nil
 
     var body: some View {
         Card("Nutrients") {
-            VStack(spacing: 16) {
+            let layout = metrics.spansCalories
+                ? AnyLayout(HStackLayout(spacing: 16))
+                : AnyLayout(VStackLayout(spacing: metrics.isRoomy ? 20 : 16))
+            layout {
                 ForEach(AppSettings.macros) { macro in
                     ReachableView(
                         macro.title,
                         consumedValue: macro.consumed(in: DataViewModel.sample),
                         goalValue: goal(for: macro),
                         color: AppSettings.consumedColor,
-                        graphHeight: 10,
+                        graphHeight: metrics.isRoomy ? 12 : 10,
+                        labelFont: metrics.isRoomy ? .subheadline : .caption,
+                        stacksLabel: metrics.spansCalories,
                         isLoading: isLoading
                     )
+                    .frame(maxWidth: .infinity, maxHeight: metrics.usesColumns ? .infinity : nil)
                 }
             }
             .padding(.horizontal, 11)
-            .padding(.bottom, 8)
+            .padding(.bottom, metrics.spansCalories ? 6 : 8)
             .modifier(HealthLoadingPlaceholder(
                 isLoading: isLoading,
                 label: "Loading nutrient data"

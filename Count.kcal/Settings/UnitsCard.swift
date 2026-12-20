@@ -23,6 +23,7 @@ struct UnitsCard: View {
                             Text(verbatim: "\($0.rawValue)")
                         }
                     }
+                    .accessibilityLabel("Energy")
                     .pickerStyle(.palette)
                     .frame(width: 180)
                     .onChange(of: AppSettings.energyUnit) { o, n in
@@ -56,6 +57,7 @@ struct UnitsCard: View {
                             Text(verbatim: "\($0.rawValue)")
                         }
                     }
+                    .accessibilityLabel("Body weight")
                     .pickerStyle(.palette)
                     .frame(width: 180)
                 }

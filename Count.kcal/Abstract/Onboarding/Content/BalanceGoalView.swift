@@ -66,14 +66,15 @@ extension BalanceGoalView {
             }
             
             Slider(value: $balanceSlider, in: 0...1350, step: 50)
+                .accessibilityLabel(Text(AppSettings.weightGoal == .lose ? "Calorie Deficit" : "Calorie Surplus"))
                 .onChange(of: balanceSlider) { _, n in
-                AppSettings.balanceGoal = Int(n)
-            }
-            .onAppear {
-                balanceSlider = Double(AppSettings.balanceGoal)
-            }
-            .tint(Color("ConsumedDefault"))
-            .sensoryFeedback(.selection, trigger: balanceSlider)
+                    AppSettings.balanceGoal = Int(n)
+                }
+                .onAppear {
+                    balanceSlider = Double(AppSettings.balanceGoal)
+                }
+                .tint(Color("ConsumedDefault"))
+                .sensoryFeedback(.selection, trigger: balanceSlider)
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }

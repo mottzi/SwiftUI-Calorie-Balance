@@ -8,6 +8,7 @@ struct CalorieBarConfiguration {
     var showsLabels = true
     var usesContrastLabelBackground = false
     var labelBackgroundColor: Color = .black
+    var emptyLabelColor: Color?
     var animatesNumericValues = false
     var labelSpacing: CGFloat = 4
     var labelInset: CGFloat = 4

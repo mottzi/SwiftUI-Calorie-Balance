@@ -22,17 +22,17 @@ struct NutrientsCard: View {
 
                 let layout = dynamicType.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-                    : AnyLayout(HStackLayout(spacing: 12))
+                    : AnyLayout(HStackLayout(spacing: 6))
                 layout {
                     NutrientGoalLabel(title: "Carbs", grams: settings.carbsGoal, ratio: settings.carbsRatio, color: .orange)
-                    if !dynamicType.isAccessibilitySize { Spacer() }
+                    if !dynamicType.isAccessibilitySize { Spacer(minLength: 0) }
                     NutrientGoalLabel(
                         title: "Fats",
                         grams: settings.fatsGoal,
                         ratio: settings.fatsRatio,
                         color: Color(red: 217/255, green: 220/255, blue: 214/255)
                     )
-                    if !dynamicType.isAccessibilitySize { Spacer() }
+                    if !dynamicType.isAccessibilitySize { Spacer(minLength: 0) }
                     NutrientGoalLabel(
                         title: "Protein",
                         grams: settings.proteinGoal,
@@ -64,7 +64,8 @@ private struct NutrientGoalLabel: View {
             Text(title)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color("TextColor"))
-                .fixedSize(horizontal: !dynamicType.isAccessibilitySize, vertical: true)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 4) {
                 Text(grams, format: .number.grouping(.never))
@@ -77,6 +78,7 @@ private struct NutrientGoalLabel: View {
                     .fontDesign(.rounded)
                     .foregroundStyle(Color("TextColor"))
             }
+            .fixedSize()
 
             if dynamicType.isAccessibilitySize {
                 Text(ratio, format: .percent.precision(.fractionLength(0)))
@@ -84,7 +86,6 @@ private struct NutrientGoalLabel: View {
                     .foregroundStyle(Color("SecondaryTextColor"))
             }
         }
-        .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
         .accessibilityElement(children: .combine)
     }
 

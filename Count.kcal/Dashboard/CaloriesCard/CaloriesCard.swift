@@ -34,6 +34,8 @@ struct CaloriesCard: View {
 /// Shared native card presentation for local and received calorie values.
 struct CalorieCardContent: View {
 
+    @Environment(\.dailyCardMetrics) private var metrics
+
     /// Dynamic type size used to choose the card layout.
     @Environment(\.dynamicTypeSize) private var dynamicType
 
@@ -87,7 +89,11 @@ struct CalorieCardContent: View {
     
     /// Shows card totals and graph, with full component values at accessibility sizes.
     var body: some View {
-        VStack(spacing: dynamicType.isAccessibilitySize ? 8 : 0) {
+        let totalsWidth: CGFloat? = metrics.isRoomy ? 452 : nil
+        let layout = metrics.spansCalories
+            ? AnyLayout(HStackLayout(spacing: 16))
+            : AnyLayout(VStackLayout(spacing: dynamicType.isAccessibilitySize ? 8 : 0))
+        layout {
             if dynamicType.isAccessibilitySize {
                 AccessibleCalorieTotals(
                     energy: energy,
@@ -106,6 +112,11 @@ struct CalorieCardContent: View {
                     isLoading: isLoading
                 )
                 .padding(.top, 2)
+                .frame(
+                    minWidth: metrics.spansCalories ? metrics.ringDiameter + 184 : nil,
+                    maxWidth: totalsWidth,
+                    maxHeight: metrics.usesColumns && !metrics.spansCalories ? .infinity : nil
+                )
             }
 
             CalorieCardBarGraph(
@@ -113,6 +124,8 @@ struct CalorieCardContent: View {
                 palette: CalorieGraphPalette(burned: burnedColor, consumed: consumedColor, empty: graphEmptyColor),
                 showsLabels: !dynamicType.isAccessibilitySize && !isLoading,
                 labelBackground: labelBackground,
+                emptyLabelColor: metrics.isDailyDashboard && scheme == .light && labelBackground == nil
+                    ? Color("TextColor") : nil,
                 animatesNumericValues: animateNumericValues
             )
             .opacity(isLoading ? 0 : 1)
@@ -126,10 +139,11 @@ struct CalorieCardContent: View {
                     .accessibilityHidden(true)
                 }
             }
-            .frame(height: sizeMapping[dynamicType, default: 44])
+            .frame(height: sizeMapping[dynamicType, default: 44] + (metrics.isRoomy ? 8 : 0))
             .padding(.top, 6)
             .padding(.bottom, 2)
             .padding(.horizontal, 13)
+            .frame(maxWidth: metrics.spansCalories ? nil : totalsWidth)
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         }
         .frame(maxWidth: .infinity)
@@ -149,6 +163,7 @@ struct CalorieCardBarGraph: View {
     let palette: CalorieGraphPalette
     let showsLabels: Bool
     var labelBackground: Color?
+    var emptyLabelColor: Color?
     var animatesNumericValues = false
 
     var body: some View {
@@ -159,6 +174,7 @@ struct CalorieCardBarGraph: View {
                 showsLabels: showsLabels,
                 usesContrastLabelBackground: labelBackground != nil,
                 labelBackgroundColor: labelBackground ?? .clear,
+                emptyLabelColor: emptyLabelColor,
                 animatesNumericValues: animatesNumericValues
             ),
             palette: barPalette

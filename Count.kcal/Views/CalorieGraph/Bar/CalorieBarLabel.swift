@@ -12,10 +12,12 @@ struct CalorieBarLabel: View {
     var reservesSpace = true
     var usesContrastBackground = false
     var backgroundColor: Color = .black
+    var foregroundColor: Color?
 
     var body: some View {
+        let boostsContrast = !usesContrastBackground && foregroundColor == nil
         Text("\(value)")
-            .foregroundStyle(usesContrastBackground ? Color.white : Color("GraphTextColor"))
+            .foregroundStyle(usesContrastBackground ? Color.white : foregroundColor ?? Color("GraphTextColor"))
             .font(.caption)
             .fontDesign(.rounded)
             .fontWeight(.semibold)
@@ -36,8 +38,12 @@ struct CalorieBarLabel: View {
                 alignment: .trailing
             )
             .clipped()
-            .shadow(color: renderingMode == .accented ? .clear : .black.opacity(scheme == .dark ? 0.8 : 0.5), radius: usesContrastBackground ? 0 : 4)
-            .contrast(usesContrastBackground ? 1 : (scheme == .dark ? 1.5 : 2))
+            .shadow(
+                color: renderingMode == .accented || foregroundColor != nil
+                    ? .clear : .black.opacity(scheme == .dark ? 0.8 : 0.5),
+                radius: boostsContrast ? 4 : 0
+            )
+            .contrast(boostsContrast ? (scheme == .dark ? 1.5 : 2) : 1)
             .opacity(value > 0 ? 1 : 0)
             .accessibilityHidden(value == 0)
             .layoutValue(key: PresenceKey.self, value: reservesSpace && value > 0)

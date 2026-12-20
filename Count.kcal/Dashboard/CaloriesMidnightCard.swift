@@ -27,6 +27,8 @@ struct CaloriesMidnightCard: View {
             feedback: feedback,
             pulse: todayPageMode.toolbarActivations
         ))
+        .contentShape(.hoverEffect, .rect(cornerRadius: CardMetrics.cornerRadius))
+        .hoverEffect(.highlight)
         .accessibilityLabel("Calories")
         .accessibilityValue(accessibilityValue)
         .accessibilityHint(mode == .now ? "Show the midnight estimate" : "Show the current balance")

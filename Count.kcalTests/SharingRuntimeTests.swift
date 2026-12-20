@@ -3,6 +3,7 @@ import CloudKit
 import HealthKit
 import SwiftUI
 import Testing
+import UIKit
 @testable import Count_kcal
 
 @Suite(.serialized, .timeLimit(.minutes(1)))
@@ -883,18 +884,19 @@ struct SharingRuntimeTests {
     }
 
     @Test
-    /// Verifies that foreground refresh does not schedule a delayed duplicate publication.
+    /// Foreground refresh publishes once on iPhone and never on iPad, including after the debounce.
     func foregroundRefreshPublishesOnceWithoutADelayedDuplicate() async throws {
 
         let session = try RuntimeSession()
         defer { session.cleanUp() }
         _ = try await session.connect(scopes: [.today])
         try await session.alice.takeOverPublisher()
+        let expectedAttempts = UIDevice.current.userInterfaceIdiom == .phone ? 1 : 0
         await session.runtime.refreshIfUsed(settings: .shared)
-        #expect(session.server.publicationAttempts.count == 1)
+        #expect(session.server.publicationAttempts.count == expectedAttempts)
         // keep the event loop running past the debounce deadline; the former refresh/start chain added a second pass
         try await Task.sleep(for: .milliseconds(600))
-        #expect(session.server.publicationAttempts.count == 1)
+        #expect(session.server.publicationAttempts.count == expectedAttempts)
     }
 
     @Test

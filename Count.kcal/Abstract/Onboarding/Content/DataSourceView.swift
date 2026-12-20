@@ -2,6 +2,9 @@ import SwiftUI
 
 struct DataSourceView: View {
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicType
+
     @EnvironmentObject private var AppSettings: Settings
 
     
@@ -30,7 +33,7 @@ struct DataSourceView: View {
                 .foregroundStyle(Color("TextColor").gradient)
                 
                 IconPicker(
-                    selection: $AppSettings.dataSource.animation(.bouncy),
+                    selection: $AppSettings.dataSource.animation(reduceMotion ? nil : .bouncy),
                     first: .apple,
                     second: .custom,
                     firstLabel: "Apple Health",
@@ -53,86 +56,81 @@ struct DataSourceView: View {
             if AppSettings.dataSource == .custom {
                 VStack(spacing: 20) {
                     VStack(spacing: 10) {
-                        HStack(alignment: .lastTextBaseline, spacing: 8) {
-                            Text("Resting Calories")
-                                .foregroundStyle(Color("TextColor"))
-                            
-                            if !AppSettings.isPassiveValid {
-                                Image(systemName: "exclamationmark.triangle.fill")
-                                    .foregroundStyle(Color.red.gradient)
-                                    .offset(y: -1)
-                            }
-                            
-                            Spacer()
-                            
-                            Text("\(AppSettings.customCalPassive)")
-                                .foregroundStyle(Color("TextColor"))
-                                .opacity(0.8)
-                                .fixedSize()
-                            
-                            Text(verbatim: AppSettings.energyUnit == .kJ ? "kJ" : "kcal")
-                                .font(.callout)
-                                .fontWeight(.regular)
-                                .fontDesign(.rounded)
-                                .foregroundStyle(Color("TextColor"))
-                                .opacity(0.8)
-                        }
-                        .font(.title2)
-                        .fontWeight(.semibold)
-                        
+                        calorieLabel(
+                            "Resting Calories",
+                            value: AppSettings.customCalPassive,
+                            valid: AppSettings.isPassiveValid
+                        )
                         Slider(value: $passiveSlider, in: 1000...4000, step: 50)
+                            .accessibilityLabel("Resting Calories")
                             .onChange(of: passiveSlider) { _, n in
-                            AppSettings.customCalPassive = Int(n)
-                        }
-                        .onAppear {
-                            passiveSlider = Double(AppSettings.customCalPassive)
-                        }
-                        .sensoryFeedback(.selection, trigger: passiveSlider)
+                                AppSettings.customCalPassive = Int(n)
+                            }
+                            .onAppear {
+                                passiveSlider = Double(AppSettings.customCalPassive)
+                            }
+                            .sensoryFeedback(.selection, trigger: passiveSlider)
                     }
                     
                     VStack(spacing: 10) {
-                        HStack(alignment: .lastTextBaseline, spacing: 8) {
-                            Text("Active Calories")
-                                .foregroundStyle(Color("TextColor"))
-                            
-                            if !AppSettings.isActiveValid {
-                                Image(systemName: "exclamationmark.triangle.fill")
-                                    .foregroundStyle(Color.red.gradient)
-                                    .offset(y: -1)
-                            }
-                            
-                            Spacer()
-                            
-                            Text("\(AppSettings.customCalActive)")
-                                .foregroundStyle(Color("TextColor"))
-                                .opacity(0.8)
-                                .fixedSize()
-                            
-                            Text(verbatim: AppSettings.energyUnit == .kJ ? "kJ" : "kcal")
-                                .font(.callout)
-                                .fontWeight(.regular)
-                                .fontDesign(.rounded)
-                                .foregroundStyle(Color("TextColor"))
-                                .opacity(0.8)
-                        }
-                        .font(.title2)
-                        .fontWeight(.semibold)
-                        
+                        calorieLabel(
+                            "Active Calories",
+                            value: AppSettings.customCalActive,
+                            valid: AppSettings.isActiveValid
+                        )
                         Slider(value: $activeSlider, in: 100...2000, step: 50)
+                            .accessibilityLabel("Active Calories")
                             .onChange(of: activeSlider) { _, n in
-                            AppSettings.customCalActive = Int(n)
-                        }
-                        .onAppear {
-                            activeSlider = Double(AppSettings.customCalActive)
-                        }
-                        .sensoryFeedback(.selection, trigger: activeSlider)
+                                AppSettings.customCalActive = Int(n)
+                            }
+                            .onAppear {
+                                activeSlider = Double(AppSettings.customCalActive)
+                            }
+                            .sensoryFeedback(.selection, trigger: activeSlider)
                     }
                 }
                 .geometryGroup()
-                .transition(.slide.combined(with: .opacity))
-                .animation(.snappy, value: AppSettings.dataSource)
+                .transition(reduceMotion ? .opacity : .slide.combined(with: .opacity))
+                .animation(reduceMotion ? nil : .snappy, value: AppSettings.dataSource)
             }
         }
+    }
+
+}
+
+extension DataSourceView {
+
+    private func calorieLabel(_ title: LocalizedStringKey, value: Int, valid: Bool) -> some View {
+        let layout = dynamicType >= .xxLarge
+            ? AnyLayout(VStackLayout(spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .lastTextBaseline, spacing: 8))
+        return layout {
+            HStack(spacing: 8) {
+                Text(title)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if !valid {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(Color.red.gradient)
+                        .offset(y: -1)
+                }
+            }
+
+            if dynamicType < .xxLarge { Spacer(minLength: 0) }
+
+            HStack(alignment: .lastTextBaseline, spacing: 8) {
+                Text("\(value)")
+                Text(verbatim: AppSettings.energyUnit == .kJ ? "kJ" : "kcal")
+                    .font(.callout)
+                    .fontWeight(.regular)
+                    .fontDesign(.rounded)
+            }
+            .fixedSize()
+            .opacity(0.8)
+        }
+        .font(.title2)
+        .fontWeight(.semibold)
+        .foregroundStyle(Color("TextColor"))
     }
 
 }

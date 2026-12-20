@@ -4,6 +4,7 @@ import Charts
 struct MonthlyChart: View {
 
     var showsAlternateLabels = false
+    var isRoomy = false
 
     @EnvironmentObject private var AppSettings: Settings
 
@@ -23,9 +24,10 @@ struct MonthlyChart: View {
                 }
                 : allLabelledData
             let labelledDates = Set(labelledData.map(\.id))
+            let average = weightHistory.average(for: .monthly)
 
             Chart {
-                RuleMark(y: .value("Value", weightHistory.average(for: .monthly)))
+                RuleMark(y: .value("Value", average))
                     .foregroundStyle(trendColor.opacity(0.8))
                     .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [2, 3]))
                 
@@ -69,9 +71,13 @@ struct MonthlyChart: View {
                     )
                     .foregroundStyle(Color(isLatest ? "SecondaryTextColor1" : "SecondaryTextColor"))
                     .symbolSize(isLatest ? 80 : 28)
-                    .annotation(position: labelPosition(for: item.weightAvg!), spacing: 8) {
+                    .annotation(position: weightLabelPosition(
+                        for: item.weightAvg!, range: weightHistory.getYRange(.monthly),
+                        avoiding: isRoomy ? average : nil, spacing: 8,
+                        plotHeight: plotHeight, labelHeight: labelHeight
+                    ), spacing: 8) {
                         Text(item.weightAvg!, format: .number.precision(.fractionLength(1)))
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(isRoomy ? .footnote.weight(.semibold) : .system(size: 11, weight: .semibold))
                             .foregroundStyle(Color(isLatest ? "TextColor" : "SecondaryTextColor"))
                             .fixedSize()
                             .onGeometryChange(for: CGFloat.self) { geometry in
@@ -103,6 +109,7 @@ struct MonthlyChart: View {
             .chartYAxis {
                 AxisMarks(position: .trailing, values: weightHistory.createYRangeArray(.monthly)) {
                     AxisValueLabel()
+                        .font(isRoomy ? .footnote : nil)
                         .foregroundStyle(Color("SecondaryTextColor"))
                 }
 
@@ -114,8 +121,12 @@ struct MonthlyChart: View {
             .chartXAxis {
                 AxisMarks(values: .stride(by: .day, count: 7)) { date in
                     AxisGridLine()
-                    AxisValueLabel(format: .dateTime.day(.twoDigits) , centered: false)
-                        .foregroundStyle(Color("SecondaryTextColor"))
+                    AxisValueLabel(
+                        format: isRoomy ? .dateTime.month(.abbreviated).day() : .dateTime.day(.twoDigits),
+                        centered: false
+                    )
+                    .font(isRoomy ? .footnote : nil)
+                    .foregroundStyle(Color("SecondaryTextColor"))
                 }
             }
             .id(colorScheme)
@@ -126,14 +137,6 @@ struct MonthlyChart: View {
 }
 
 extension MonthlyChart {
-
-    private func labelPosition(for weight: Double) -> AnnotationPosition {
-        guard plotHeight > 0, labelHeight > 0 else { return .top }
-        let range = weightHistory.getYRange(.monthly)
-        let spaceAbove = CGFloat((Double(range.upperBound) - weight) / Double(range.upperBound - range.lowerBound)) * plotHeight
-        let requiredSpace = labelHeight + 8 + 6
-        return spaceAbove < requiredSpace && plotHeight - spaceAbove >= requiredSpace ? .bottom : .top
-    }
 
     /// Uses the period trend to select the existing chart color.
     private var trendColor: Color {

@@ -14,24 +14,23 @@ struct SettingsPage: View {
 
     @FocusState private var focusedField: Field?
 
-    var body: some View {
-        ZStack {
-            AppSettings.AppBackground.ignoresSafeArea(.all)
-            
-            ScrollView {
-                EnergySettingsView(focusedField: _focusedField)
-                    .padding(.bottom, 20)
+    @ScaledMetric(relativeTo: .subheadline) private var minimumColumnWidth: CGFloat = 380
 
-                VStack(spacing: 30) {
-                    NutrientsCard()
-                    StepsCard(focusedField: _focusedField)
-                    UnitsCard()
-                    OtherSettingsCard()
-                    ColorsCard()
-                }
-                .accessibilityScrollWidth(dynamicType.isAccessibilitySize)
-                
+    var body: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                preferences(width: geometry.size.width)
+
                 VStack(spacing: 2) {
+                    if UIDevice.current.userInterfaceIdiom == .pad {
+                        Label("Sharing is available on iPhone", systemImage: "iphone")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, CardMetrics.horizontalInset)
+                            .padding(.vertical, 12)
+                    }
+
                     HStack(spacing: 6) {
                         if !dynamicType.isAccessibilitySize {
                             Image(systemName: "laurel.leading")
@@ -161,15 +160,17 @@ struct SettingsPage: View {
                     .padding(.bottom)
                 }
                 .padding(.top, 6)
-                .accessibilityScrollWidth(dynamicType.isAccessibilitySize)
+                .frame(maxWidth: 560)
 
                 #if DEBUG
                 DebugSettingsCard()
                     .padding(.top, 16)
                     .padding(.bottom, 24)
-                    .accessibilityScrollWidth(dynamicType.isAccessibilitySize)
+                    .frame(maxWidth: 560)
                 #endif
             }
+            .frame(maxWidth: .infinity)
+            .scrollDismissesKeyboard(.interactively)
             .animation(
                 reduceMotion ? nil : .smooth,
                 value: AppSettings.showCalorieLabelBackgrounds
@@ -209,11 +210,43 @@ struct SettingsPage: View {
                 
             }
         }
+        .background(AppSettings.AppBackground.ignoresSafeArea())
     }
 
 }
 
 extension SettingsPage {
+
+    private func preferences(width: CGFloat) -> some View {
+
+        let sideBySide = !dynamicType.isAccessibilitySize && width >= 2 * max(370, minimumColumnWidth)
+        let layout = sideBySide
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: 0))
+            : AnyLayout(VStackLayout(spacing: 30))
+        let contentWidth = min(width, sideBySide ? 1024 : 560)
+
+        return layout {
+            VStack(spacing: 30) {
+                EnergySettingsView(
+                    focusedField: _focusedField,
+                    width: sideBySide ? contentWidth / 2 : contentWidth,
+                    alignsWithCards: sideBySide || width >= 500
+                )
+                NutrientsCard()
+                StepsCard(focusedField: _focusedField)
+            }
+            .frame(minWidth: 0, maxWidth: .infinity)
+
+            VStack(spacing: 30) {
+                UnitsCard()
+                OtherSettingsCard()
+                ColorsCard()
+            }
+            .frame(minWidth: 0, maxWidth: .infinity)
+        }
+        .frame(width: contentWidth)
+        .padding(.top, sideBySide ? 12 : 0)
+    }
 
     private func websiteURL(_ page: String) -> URL {
         let language = locale.language.languageCode?.identifier ?? "en"
@@ -223,19 +256,6 @@ extension SettingsPage {
 
     private var usesLegacyToolbar: Bool {
         if #available(iOS 26, *) { false } else { true }
-    }
-
-}
-
-private extension View {
-
-    @ViewBuilder
-    func accessibilityScrollWidth(_ enabled: Bool) -> some View {
-        if enabled {
-            containerRelativeFrame(.horizontal)
-        } else {
-            self
-        }
     }
 
 }

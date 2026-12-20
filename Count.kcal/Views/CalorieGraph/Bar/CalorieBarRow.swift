@@ -132,7 +132,8 @@ extension CalorieBarRow {
             animatesNumericValues: configuration.animatesNumericValues,
             reservesSpace: segment.value > 0,
             usesContrastBackground: configuration.usesContrastLabelBackground,
-            backgroundColor: configuration.labelBackgroundColor
+            backgroundColor: configuration.labelBackgroundColor,
+            foregroundColor: segment.id == .empty ? configuration.emptyLabelColor : nil
         )
         .accessibilityHidden(segment.value == 0)
     }

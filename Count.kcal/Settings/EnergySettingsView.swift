@@ -11,20 +11,29 @@ struct EnergySettingsView: View {
 
     @FocusState var focusedField: Field?
 
+    @ScaledMetric(relativeTo: .subheadline) private var promptHeight: CGFloat = 36
+
+    let width: CGFloat
+    let alignsWithCards: Bool
+
     private let cardSpacing: CGFloat = 14
 
     var body: some View {
+        let stacked = dynamicType.isAccessibilitySize || width < 350
+        let compact = !alignsWithCards && !stacked
+        let layout = stacked
+            ? AnyLayout(VStackLayout(spacing: cardSpacing))
+            : AnyLayout(HStackLayout(alignment: .bottom, spacing: compact ? 0 : cardSpacing))
         VStack(spacing: cardSpacing) {
-            (dynamicType.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .center, spacing: cardSpacing))
-                : AnyLayout(HStackLayout(alignment: .bottom, spacing: 0))) {
-                if !dynamicType.isAccessibilitySize { Spacer(minLength: 0) }
+            layout {
+                if compact { Spacer(minLength: 0) }
 
                 VStack(spacing: 12) {
                     Text("I want to...")
                         .font(.subheadline)
                         .fontDesign(.rounded)
                         .foregroundStyle(Color("TextColor"))
+                        .frame(minHeight: alignsWithCards && !stacked ? promptHeight : nil)
 
                     SettingsIconPicker(
                         selection: $AppSettings.weightGoal,
@@ -35,8 +44,8 @@ struct EnergySettingsView: View {
                         firstIcon: "arrowshape.down.fill",
                         secondIcon: "arrowshape.up.fill"
                     )
+                    .frame(width: 100, height: compact ? 35 : 44)
                     .sensoryFeedback(.selection, trigger: AppSettings.weightGoal)
-
 
                     Text(AppSettings.weightGoal == .lose ? "Lose Weight" : "Gain Weight")
                         .font(.subheadline)
@@ -47,26 +56,27 @@ struct EnergySettingsView: View {
 
                 }
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-                .padding(.horizontal, dynamicType.isAccessibilitySize ? 20 : 30)
+                .padding(.horizontal, compact ? 30 : 16)
                 .padding(.vertical, 20)
-                .frame(maxWidth: dynamicType.isAccessibilitySize ? .infinity : nil)
+                .frame(maxWidth: compact ? nil : .infinity)
                 .modifier(EnergySettingsCardStyle())
 
-                if !dynamicType.isAccessibilitySize { Spacer(minLength: cardSpacing) }
+                if compact { Spacer(minLength: cardSpacing) }
 
                 VStack(spacing: 12) {
                     Text("For burned calories, use...")
                         .font(.subheadline)
                         .fontDesign(.rounded)
                         .foregroundStyle(Color("TextColor"))
-                        .frame(width: dynamicType.isAccessibilitySize ? nil : 100)
+                        .frame(width: compact ? 100 : nil)
+                        .frame(minHeight: alignsWithCards && !stacked ? promptHeight : nil)
                         .fixedSize(horizontal: false, vertical: true)
 
                     if healthDataMode.usesSampleData {
                         Image(systemName: "testtube.2")
                             .font(.title3)
                             .foregroundStyle(Color("SecondaryTextColor"))
-                            .frame(width: 100, height: 35)
+                            .frame(width: 100, height: compact ? 35 : 44)
                             .accessibilityHidden(true)
                     } else {
                         SettingsIconPicker(
@@ -79,6 +89,7 @@ struct EnergySettingsView: View {
                             secondIcon: "pencil.and.list.clipboard",
                             firstSelectedColor: .pink
                         )
+                        .frame(width: 100, height: compact ? 35 : 44)
                         .sensoryFeedback(.selection, trigger: AppSettings.dataSource)
                     }
 
@@ -95,22 +106,23 @@ struct EnergySettingsView: View {
 
                 }
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-                .padding(.horizontal, dynamicType.isAccessibilitySize ? 20 : 30)
+                .padding(.horizontal, compact ? 30 : 16)
                 .padding(.vertical, 20)
-                .frame(maxWidth: dynamicType.isAccessibilitySize ? .infinity : nil)
+                .frame(maxWidth: compact ? nil : .infinity)
                 .modifier(EnergySettingsCardStyle())
                 .disabled(healthDataMode.usesSampleData)
 
-                if !dynamicType.isAccessibilitySize { Spacer(minLength: 0) }
+                if compact { Spacer(minLength: 0) }
             }
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, dynamicType.isAccessibilitySize ? 16 : 0)
+            .padding(.horizontal, compact ? 0 : CardMetrics.horizontalInset)
+            .multilineTextAlignment(compact ? .leading : .center)
 
             VStack(spacing: 22) {
                 BurnedEnergyCard(focusedField: $focusedField)
                 EatingGoalCard(focusedField: $focusedField)
             }
-            .padding(.horizontal, 40)
+            .padding(.horizontal, compact && dynamicType < .xxLarge ? 40 : CardMetrics.horizontalInset)
             .padding(.top, 18)
         }
         .task(
@@ -150,7 +162,6 @@ private struct SettingsIconPicker<Selection: Hashable>: View {
             segment(second, label: secondLabel, icon: secondIcon, selectedColor: Color(white: 0.1))
         }
         .buttonStyle(.plain)
-        .frame(width: 100, height: 35)
         .background {
             GeometryReader { geometry in
                 track
@@ -228,7 +239,7 @@ private struct BurnedEnergyCard: View {
                     }
                 }
                 .font(.subheadline)
-                .fixedSize(horizontal: !dynamicType.isAccessibilitySize, vertical: true)
+                .fixedSize(horizontal: false, vertical: true)
 
                 if !dynamicType.isAccessibilitySize { Spacer() }
 
@@ -240,7 +251,7 @@ private struct BurnedEnergyCard: View {
                             : (settings.showActive + settings.showResting))
                         """
                     )
-                    .lineLimit(1)
+                    .fixedSize()
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .offset(x: 3)
                     .font(.subheadline)
@@ -273,10 +284,8 @@ private struct EatingGoalCard: View {
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
                 : AnyLayout(HStackLayout(alignment: .lastTextBaseline))) {
                 Text(settings.weightGoal == .lose ? "Calorie Deficit" : "Calorie Surplus")
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
                     .animation(.default, value: settings.weightGoal)
-                    .fixedSize(horizontal: !dynamicType.isAccessibilitySize, vertical: true)
+                    .fixedSize(horizontal: false, vertical: true)
                     .font(.subheadline)
                     .foregroundStyle(Color("TextColor"))
 
@@ -285,6 +294,7 @@ private struct EatingGoalCard: View {
                 HStack(alignment: .lastTextBaseline) {
                     TextField(String("0"), value: $settings.balanceGoal, format: .number)
                         .focused(focusedField, equals: .balance)
+                        .accessibilityLabel(Text(settings.weightGoal == .lose ? "Calorie Deficit" : "Calorie Surplus"))
                         .keyboardType(.numberPad)
                         .autocorrectionDisabled(true)
                         .textInputAutocapitalization(.never)
@@ -292,7 +302,7 @@ private struct EatingGoalCard: View {
                         .font(.subheadline)
                         .foregroundStyle(Color("TextColor"))
                         .offset(x: 3)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .frame(minWidth: 56, maxWidth: .infinity, alignment: .trailing)
                         .underline()
                         .onChange(of: settings.balanceGoal) {
                             settings.balanceGoal = abs(settings.balanceGoal)
@@ -326,7 +336,7 @@ private struct EatingGoalCard: View {
 
                 HStack(alignment: .lastTextBaseline) {
                     Text("\(settings.maxEatingEnergy())")
-                        .lineLimit(1)
+                        .fixedSize()
                         .font(.subheadline)
                         .fontWeight(.semibold)
                         .foregroundStyle(Color("TextColor"))
@@ -381,12 +391,17 @@ private struct BurnedEnergyInputRow: View {
             HStack(alignment: .lastTextBaseline) {
                 if usesCustomEnergy {
                     TextField(String("0"), value: customValue, format: .number)
-                        .focused(focusedField, equals: .active)
+                        .focused(focusedField, equals: kind == .resting ? .passive : .active)
+                        .accessibilityLabel(Text(title))
                         .keyboardType(.numberPad)
                         .autocorrectionDisabled(true)
                         .textInputAutocapitalization(.never)
                         .multilineTextAlignment(dynamicType.isAccessibilitySize ? .leading : .trailing)
-                        .frame(maxWidth: .infinity, alignment: dynamicType.isAccessibilitySize ? .leading : .trailing)
+                        .frame(
+                            minWidth: 56,
+                            maxWidth: .infinity,
+                            alignment: dynamicType.isAccessibilitySize ? .leading : .trailing
+                        )
                         .font(.subheadline)
                         .foregroundStyle(Color("TextColor"))
                         .offset(x: 3)
@@ -396,8 +411,9 @@ private struct BurnedEnergyInputRow: View {
                         }
                 } else {
                     Text("\(healthValue)")
+                        .fixedSize()
                         .frame(
-                            width: dynamicType.isAccessibilitySize ? nil : 50,
+                            minWidth: dynamicType.isAccessibilitySize ? nil : 50,
                             alignment: dynamicType.isAccessibilitySize ? .leading : .trailing
                         )
                         .font(.subheadline)

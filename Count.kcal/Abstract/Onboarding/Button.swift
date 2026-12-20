@@ -3,32 +3,24 @@ import SwiftUI
 struct OnboardingButton: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicType
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     @EnvironmentObject private var AppSettings: Settings
     
     @Binding var selection: OnboardingState
     
     var body: some View {
-        Group {
-            if dynamicType.isAccessibilitySize {
-                VStack(spacing: 12) {
-                    advanceButton
-                    progressDots
-                    if selection != .welcome { backButton }
-                }
-                .padding(.horizontal, 24)
-            } else {
-                advanceButton
-                    .padding(.horizontal, 55)
-                    .overlay(alignment: .top) {
-                        progressDots.offset(y: -20)
-                    }
-                    .overlay(alignment: .bottom) {
-                        if selection != .welcome {
-                            backButton.offset(y: 40)
-                        }
-                    }
+        VStack(spacing: 12) {
+            if !dynamicType.isAccessibilitySize { progressDots }
+            advanceButton
+                .keyboardShortcut(.defaultAction)
+            if dynamicType.isAccessibilitySize { progressDots }
+            if selection != .welcome {
+                backButton
+                    .keyboardShortcut(.cancelAction)
             }
         }
+        .padding(.horizontal, dynamicType.isAccessibilitySize ? 24 : 55)
         .sensoryFeedback(.selection, trigger: selection)
     }
 
@@ -39,7 +31,7 @@ struct OnboardingButton: View {
                     _ = await HealthRepository.shared.requestPermission()
                     // keep a later navigation choice if permission completed after the user moved back
                     guard selection == .applehealth else { return }
-                    withAnimation {
+                    withAnimation(reduceMotion ? nil : .default) {
                         selection = .maingoal
                     }
                 }
@@ -48,11 +40,11 @@ struct OnboardingButton: View {
             }
             
             if let new = OnboardingState(rawValue: selection.rawValue + 1) {
-                withAnimation {
+                withAnimation(reduceMotion ? nil : .default) {
                     selection = new
                 }
             } else {
-                withAnimation(.smooth(duration: 4)) {
+                withAnimation(reduceMotion ? nil : .smooth(duration: 4)) {
                     AppSettings.showWelcome = false
                 }
             }
@@ -61,6 +53,8 @@ struct OnboardingButton: View {
                 .font(.title3)
                 .fontWeight(.medium)
                 .fontDesign(.rounded)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, 6)
                 .frame(maxWidth: .infinity)
         }
@@ -78,17 +72,22 @@ struct OnboardingButton: View {
                     .opacity(selection.rawValue >= i ? 1 : 0.25)
             }
         }
+        .accessibilityRepresentation {
+            ProgressView(value: Double(selection.rawValue), total: Double(OnboardingState.allCases.count - 1))
+        }
     }
 
     private var backButton: some View {
         Button {
             if let new = OnboardingState(rawValue: selection.rawValue - 1) {
-                withAnimation(.bouncy) {
+                withAnimation(reduceMotion ? nil : .bouncy) {
                     selection = new
                 }
             }
         } label: {
             Text("Back")
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
                 .tint(selection == .balancegoal ? Color("ConsumedDefault").brighten(0.1) : .blue)
         }
     }

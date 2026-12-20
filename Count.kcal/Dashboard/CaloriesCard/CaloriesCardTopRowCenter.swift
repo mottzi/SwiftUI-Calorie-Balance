@@ -4,6 +4,7 @@ import SwiftUI
 struct CaloriesCardTopRowCenter: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dailyCardMetrics) private var metrics
 
     /// Energy totals for the selected calorie card.
     let energy: EnergyBalance
@@ -22,24 +23,31 @@ struct CaloriesCardTopRowCenter: View {
     var isLoading = false
     
     var body: some View {
+        let diameter = metrics.ringDiameter
+        let scale = diameter / 130
         ZStack {
             CalorieCircleGraph(
                 energy: energy,
+                configuration: CalorieCircleConfiguration(
+                    lineWidth: 8 * scale,
+                    ringSpacing: 2 * scale,
+                    segmentGap: 2 * scale
+                ),
                 palette: CalorieGraphPalette(burned: burnedColor, consumed: consumedColor, empty: graphEmptyColor)
             )
-                .frame(width: 130, height: 130)
+                .frame(width: diameter, height: diameter)
                 .opacity(isLoading ? 0.2 : 1)
 
             VStack(spacing: 0) {
                 Text(verbatim: isLoading ? "500" : abs(balance).formatted(.number))
                     .redacted(reason: isLoading ? .placeholder : [])
-                    .font(.system(size: 26))
+                    .font(.system(size: 26 * scale))
                     .fontWeight(.semibold)
                     .foregroundStyle(Color(energy.isEmpty ? "SecondaryTextColor" : "TextColor"))
                     .contentTransition(.numericText(value: Double(abs(balance))))
                 
                 Text(isLoading ? "Balance" : balanceLabel)
-                    .font(.caption)
+                    .font(metrics.usesLargeCalorieText ? .subheadline : .caption)
                     .fontWeight(.light)
                     .foregroundColor(Color("SecondaryTextColor"))
                     .contentTransition(.opacity)
@@ -47,13 +55,16 @@ struct CaloriesCardTopRowCenter: View {
                     .dynamicTypeSize(...DynamicTypeSize.xLarge)
             }
             .fontDesign(.rounded)
+            .lineLimit(1)
+            .minimumScaleFactor(0.65)
+            .frame(maxWidth: diameter * 0.64)
         
             if !isLoading, let goalReached = visibleGoalReached, !energy.isEmpty {
                 Image(systemName: goalReached ? "checkmark" : "xmark")
-                    .font(.system(size: 12))
+                    .font(.system(size: 12 * scale))
                     .fontWeight(.semibold)
                     .foregroundStyle(Color("SecondaryTextColor"))
-                    .offset(y: 40)
+                    .offset(y: 40 * scale)
                     .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                     .accessibilityLabel(goalReached ? Text("Goal reached") : Text("Goal not reached"))
             }

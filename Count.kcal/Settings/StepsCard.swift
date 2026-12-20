@@ -20,6 +20,7 @@ struct StepsCard: View {
                 
                 TextField(String(""), value: $AppSettings.stepsGoal, format: .number)
                     .focused($focusedField, equals: .steps)
+                    .accessibilityLabel("Daily Goal")
                     .keyboardType(.numberPad)
                     .autocorrectionDisabled(true)
                     .textInputAutocapitalization(.never)

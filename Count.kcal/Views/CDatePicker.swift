@@ -1,12 +1,15 @@
 import SwiftUI
 
+extension EnvironmentValues {
+    @Entry var isDashboardDateBrowser: Bool = false
+}
+
 /// Calendar that browses months without extending the dashboard's swipe range.
 struct CDatePicker: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicType
+    @Environment(\.isDashboardDateBrowser) private var isDashboardDateBrowser
     @EnvironmentObject private var AppSettings: Settings
-
-    @Environment(\.colorScheme) private var scheme: ColorScheme
 
     @Binding var currentMonth: Date
 
@@ -15,89 +18,36 @@ struct CDatePicker: View {
     let navigation: DayPager
     let sceneActive: Bool
     let refreshRevision: Int
+    let presentedAsPopover: Bool
     let selectDay: (Date) -> Void
-    
-    var body: some View {
-        let columns = Array(repeating: GridItem(.flexible()), count: 7)
-        let width = 43.0
-        let spacing = 2.0
-            
-        VStack(spacing: 8) {
-            HStack(spacing: 20) {
-                HStack(alignment: .lastTextBaseline, spacing: 8) {
-                    Text(verbatim: "\(currentMonth.monthString)")
-                        .fontWeight(.medium)
-                        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
 
-                    Text(verbatim: "\(currentMonth.year)")
-                        .font(.caption)
-                        .fontWeight(.regular)
-                        .foregroundColor(Color("SecondaryTextColor"))
-                        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    private var isDocked: Bool { isDashboardDateBrowser && !presentedAsPopover }
+    private var cellWidth: CGFloat { presentedAsPopover ? 50 : 44 }
+    private let spacing: CGFloat = 2
+    private var rowSpacing: CGFloat { spacing + 1 }
+    private var gridWidth: CGFloat { cellWidth * 7 + spacing * 6 }
+
+    /// Reserve six weeks so a month change never shifts the dashboard below the calendar.
+    private var dockedBottomInset: CGFloat {
+        let missingWeeks = max(0, 6 - days.count / 7)
+        return CGFloat(missingWeeks) * (cellWidth + rowSpacing)
+    }
+
+    var body: some View {
+        Group {
+            if presentedAsPopover {
+                // Keep all six weeks reachable even in a shallow window.
+                ViewThatFits(in: .vertical) {
+                    monthGrid.fixedSize(horizontal: false, vertical: true)
+                    ScrollView { monthGrid }
                 }
-                .foregroundColor(Color("TextColor"))
-                
-                Spacer()
-                
-                Button {
-                    currentMonth = Calendar.current.date(byAdding: .month, value: -1, to: currentMonth)!
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.callout)
-                        .fontWeight(.semibold)
-                        .fontDesign(.rounded)
-                        .foregroundColor(Color("TextColor"))
-                        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                }
-                .padding(.trailing, 12)
-                
-                Button {
-                    currentMonth = Calendar.current.date(byAdding: .month, value: 1, to: currentMonth)!
-                } label: {
-                    Image(systemName: "chevron.right")
-                        .font(.callout)
-                        .fontWeight(.semibold)
-                        .fontDesign(.rounded)
-                        .foregroundColor(Color("TextColor"))
-                        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                }
+                .frame(width: gridWidth)
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+            } else {
+                monthGrid
             }
-            .padding(.horizontal, 5)
-            .padding(.trailing, 4)
-            
-            LazyVGrid(columns: columns, spacing: spacing + 1) {
-                ForEach(0..<weekdays.count, id: \.self) { index in
-                    Text(verbatim: weekdays[index])
-                        .font(.callout)
-                        .fontWeight(.medium)
-                        .fontDesign(.rounded)
-                        .lineLimit(1)
-                        .padding(.bottom, 6)
-                        .foregroundStyle(Color("TextColor"))
-                        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                }
-                
-                ForEach(Array(days.enumerated()), id: \.element.id) { index, day in
-                    Button {
-                        selectDay(day.id)
-                    } label: {
-                        CalendarDayLabel(
-                            day: day,
-                            isCurrentMonth: day.id.isSameMonth(as: currentMonth)
-                        )
-                            .offset(y: -1)
-                            .frame(width: width, height: width)
-                            .background { dayBackground(day.id, index: index, count: days.count) }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text(day.id, format: .dateTime.weekday(.wide).month(.wide).day()))
-                }
-            }
-            .transaction { $0.animation = nil }
         }
-        .frame(width: width * 7 + spacing * 6)
-        .padding(.bottom, 20)
-        .padding(.top, 0)
         .foregroundStyle(Color("TextColor"))
         .fontDesign(.rounded)
         .geometryGroup()
@@ -126,6 +76,110 @@ struct CDatePicker: View {
             }
         }
 
+    }
+
+    private var monthGrid: some View {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: spacing), count: 7)
+        return VStack(spacing: 8) {
+            HStack(spacing: 0) {
+                monthTitle
+                    .foregroundColor(Color("TextColor"))
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+
+                Spacer(minLength: 4)
+
+                monthButton(-1, label: "Previous month", symbol: "chevron.backward")
+                monthButton(1, label: "Next month", symbol: "chevron.forward")
+            }
+            .padding(.leading, 5)
+
+            LazyVGrid(columns: columns, spacing: rowSpacing) {
+                ForEach(0..<weekdays.count, id: \.self) { index in
+                    Text(verbatim: weekdays[index])
+                        .font(isDocked ? .footnote : .callout)
+                        .fontWeight(.medium)
+                        .fontDesign(.rounded)
+                        .lineLimit(1)
+                        .padding(.bottom, 6)
+                        .foregroundStyle(Color(isDocked ? "SecondaryTextColor" : "TextColor"))
+                        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                }
+
+                ForEach(Array(days.enumerated()), id: \.element.id) { index, day in
+                    let selected = isDaySelected(day.id)
+                    Button {
+                        selectDay(day.id)
+                    } label: {
+                        CalendarDayLabel(
+                            day: day,
+                            isCurrentMonth: day.id.isSameMonth(as: currentMonth),
+                            isDockedSelection: isDocked && selected
+                        )
+                        .offset(y: -1)
+                        .frame(width: cellWidth, height: cellWidth)
+                        .background {
+                            if isDocked {
+                                if selected {
+                                    RoundedRectangle(cornerRadius: 13)
+                                        .fill(Color("TextColor"))
+                                } else if day.id.isToday {
+                                    RoundedRectangle(cornerRadius: 13)
+                                        .strokeBorder(Color("SecondaryTextColor"), lineWidth: 1.5)
+                                }
+                            } else {
+                                dayBackground(day.id, index: index, count: days.count)
+                            }
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .hoverEffect(.highlight)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityLabel(Text(day.id, format: .dateTime.weekday(.wide).month(.wide).day()))
+                }
+            }
+            .transaction { $0.animation = nil }
+        }
+        .frame(width: gridWidth)
+        .padding(.bottom, isDocked ? dockedBottomInset : 20)
+    }
+
+    @ViewBuilder private var monthTitle: some View {
+        if isDocked {
+            Text(currentMonth, format: .dateTime.month(.wide).year())
+                .font(.title3.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        } else {
+            HStack(alignment: .lastTextBaseline, spacing: 8) {
+                Text(verbatim: "\(currentMonth.monthString)")
+                    .fontWeight(.medium)
+
+                Text(verbatim: "\(currentMonth.year)")
+                    .font(.caption)
+                    .fontWeight(.regular)
+                    .foregroundColor(Color("SecondaryTextColor"))
+            }
+        }
+    }
+
+    private func monthButton(_ offset: Int, label: LocalizedStringKey, symbol: String) -> some View {
+        Button {
+            if let month = Calendar.current.date(byAdding: .month, value: offset, to: currentMonth) {
+                currentMonth = month
+            }
+        } label: {
+            Image(systemName: symbol)
+                .font(.callout.weight(.semibold))
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .hoverEffect(.highlight)
+        .accessibilityLabel(label)
     }
 
 }
@@ -202,13 +256,15 @@ private struct CalendarDayLabel: View {
 
     let day: HealthInterface
     let isCurrentMonth: Bool
+    let isDockedSelection: Bool
 
     var body: some View {
         VStack(spacing: 2) {
             Text(verbatim: "\(day.id.day)")
                 .font(.callout)
-                .opacity(isCurrentMonth ? 1 : 0.7)
-                .fontWeight(isCurrentMonth ? .semibold : .medium)
+                .foregroundStyle(Color(isDockedSelection ? "BackGroundColor" : "TextColor"))
+                .opacity(isCurrentMonth || isDockedSelection ? 1 : 0.7)
+                .fontWeight(isCurrentMonth || isDockedSelection ? .semibold : .medium)
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
 
             Circle()
