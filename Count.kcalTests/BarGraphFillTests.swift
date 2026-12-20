@@ -223,6 +223,29 @@ struct BarGraphFillTests {
         }
     }
 
+    @Test func nutrientHeaderUsesAvailableWidthBeforeTruncating() throws {
+        // Compare each end of a compact header with the same text given ample room.
+        for (width, split, goal) in [(140, 105, 0), (112, 26, 250)] {
+            let graph = ReachableView(
+                goal == 0 ? "Carbs" : "C",
+                context: .widget(goal == 0 ? .systemMedium : .systemSmall),
+                consumedValue: goal == 0 ? 0 : 180, goalValue: goal, graphHeight: 10
+            )
+            .environmentObject(Settings.shared)
+            .environment(\.locale, Locale(identifier: "de"))
+            .environment(\.colorScheme, .dark)
+            let compact = try pixels(of: graph, width: width, height: 32)
+            let roomy = try pixels(of: graph, width: 300, height: 32)
+            for y in 0..<18 {
+                let start = y * 300
+                let end = start + 300
+                let expected = roomy[(start * 4)..<((start + split) * 4)]
+                    + roomy[((end - width + split) * 4)..<(end * 4)]
+                #expect(compact[(y * width * 4)..<((y + 1) * width * 4)].elementsEqual(expected))
+            }
+        }
+    }
+
     @Test(arguments: [ColorScheme.light, .dark])
     func tintedNutrientBarsShowFilledAndRemainingProgress(scheme: ColorScheme) throws {
 

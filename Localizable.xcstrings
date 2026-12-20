@@ -6532,6 +6532,41 @@
         }
       }
     },
+    "Hide checkmarks and crosses on this device." : {
+      "comment" : "Local display preference on devices without sharing.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blende Häkchen und Kreuze auf diesem Gerät aus."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide checkmarks and crosses on this device."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oculta las marcas de verificación y las cruces en este dispositivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquez les coches et les croix sur cet appareil."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在此设备上隐藏勾号和叉号。"
+          }
+        }
+      }
+    },
     "Hide checkmarks and crosses on this device. This does not change what you share." : {
       "comment" : "Calorie card sharing. Goal consent and local display preferences.",
       "localizations" : {
@@ -17114,7 +17149,7 @@
       }
     },
     "watch.complication.carbs.short" : {
-      "comment" : "Short carbohydrate label above the middle dial of the rectangular Watch complication. VoiceOver uses the full nutrient name.",
+      "comment" : "Short carbohydrate label for the Watch macro page and rectangular complication. VoiceOver uses the full nutrient name.",
       "extractionState" : "manual",
       "localizations" : {
         "de" : {

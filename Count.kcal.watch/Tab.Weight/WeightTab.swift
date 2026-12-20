@@ -105,7 +105,7 @@ private struct WeightSection: View {
                 Text("No weight data")
                     .font(.body)
                     .foregroundStyle(.secondary)
-                    .scenePadding(.horizontal)
+                    .padding(plotInsets)
             }
 
             if history.hasLimitedHistory(for: period) {

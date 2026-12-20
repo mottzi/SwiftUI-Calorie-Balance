@@ -130,13 +130,6 @@ struct Pager: View {
                     guard scenePhase == .active else { return }
                     await repository.observeMeasurementChanges()
                 }
-                .refreshable {
-                    // All cached days, including calendar cells, belong to this new read generation.
-                    repository.invalidateMeasurements()
-                    await refreshSelectedDay()
-                    await refreshSummary()
-                    SharingRuntime.shared.schedulePublication(settings: AppSettings)
-                }
             }
         }
         // Keep navigation attached while onboarding replaces the dashboard.
@@ -182,6 +175,13 @@ extension Pager {
                     .frame(width: width)
                     .environment(\.dashboardContentWidth, width)
                     .frame(maxWidth: .infinity)
+            }
+            .refreshable {
+                // All cached days, including calendar cells, belong to this new read generation.
+                repository.invalidateMeasurements()
+                await refreshSelectedDay()
+                await refreshSummary()
+                SharingRuntime.shared.schedulePublication(settings: AppSettings)
             }
             .softTopScrollEdge()
             .scrollDisabled(AppSettings.calorieDataState == .incomplete)

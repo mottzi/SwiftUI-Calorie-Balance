@@ -12,6 +12,7 @@ struct ReachableView: View {
     private let consumedValue: Int
     private let goalValue: Int
     private let key: LocalizedStringKey
+    private let shortKey: LocalizedStringKey?
     private let unit: String
     private let numberFormat: IntegerFormatStyle<Int>
     private let color: Color
@@ -23,6 +24,7 @@ struct ReachableView: View {
 
     init(
         _ key: LocalizedStringKey,
+        shortKey: LocalizedStringKey? = nil,
         context: ViewContext = .app,
         consumedValue: Int,
         goalValue: Int,
@@ -36,6 +38,7 @@ struct ReachableView: View {
         isLoading: Bool = false
     ) {
         self.key = key
+        self.shortKey = shortKey
         self.context = context
         self.consumedValue = consumedValue
         self.goalValue = goalValue
@@ -72,6 +75,7 @@ struct ReachableView: View {
     private var header: some View {
         ReachableHeader(
             key: key,
+            shortKey: shortKey,
             consumedValue: consumedValue,
             goalValue: goalValue,
             unit: unit,
@@ -120,6 +124,7 @@ private struct ReachableHeader: View {
     @Environment(\.dynamicTypeSize) private var dynamicType
 
     let key: LocalizedStringKey
+    let shortKey: LocalizedStringKey?
     let consumedValue: Int
     let goalValue: Int
     let unit: String
@@ -129,20 +134,26 @@ private struct ReachableHeader: View {
     let isLoading: Bool
 
     var body: some View {
-        let stacked = stacksLabel || dynamicType.isAccessibilitySize
-        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout())
-        layout {
-            Text(key)
-                .lineLimit(stacked ? nil : 1)
-                .transaction { $0.animation = nil }
-
-            values
-                .contentTransition(.numericText(value: Double(consumedValue)))
-                .lineLimit(nil)
-                .fixedSize(horizontal: false, vertical: true)
-                .layoutPriority(1)
-                .frame(maxWidth: .infinity, alignment: stacked ? .leading : .trailing)
-                .transaction { if !animatesValues { $0.animation = nil } }
+        Group {
+            if stacksLabel || dynamicType.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(key)
+                        .transaction { $0.animation = nil }
+                    formattedValues
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                // One gap between the texts, even on the smallest Watch.
+                HStack(spacing: 0) {
+                    label
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                        .transaction { $0.animation = nil }
+                    Spacer(minLength: 8)
+                    formattedValues
+                        .layoutPriority(2)
+                }
+            }
         }
         .fontDesign(.rounded)
         .padding(.horizontal, 4)
@@ -154,6 +165,27 @@ private struct ReachableHeader: View {
 }
 
 extension ReachableHeader {
+
+    @ViewBuilder
+    private var label: some View {
+        if let shortKey {
+            ViewThatFits(in: .horizontal) {
+                Text(key).fixedSize()
+                Text(shortKey)
+            }
+            .accessibilityLabel(Text(key))
+        } else {
+            Text(key)
+        }
+    }
+
+    private var formattedValues: some View {
+        values
+            .contentTransition(.numericText(value: Double(consumedValue)))
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
+            .transaction { if !animatesValues { $0.animation = nil } }
+    }
 
     @ViewBuilder
     private var values: some View {

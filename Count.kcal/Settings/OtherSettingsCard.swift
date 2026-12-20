@@ -5,6 +5,14 @@ struct OtherSettingsCard: View {
 
     @EnvironmentObject private var AppSettings: Settings
 
+    private var goalStatusDescription: Text {
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            Text("Hide checkmarks and crosses on this device. This does not change what you share.")
+        } else {
+            Text("Hide checkmarks and crosses on this device.")
+        }
+    }
+
     var body: some View {
         Card("Other", innerPadding: 0) {
             VStack(spacing: 0) {
@@ -19,7 +27,7 @@ struct OtherSettingsCard: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Color("TextColor"))
 
-                        Text("Hide checkmarks and crosses on this device. This does not change what you share.")
+                        goalStatusDescription
                             .font(.caption)
                             .foregroundStyle(Color("SecondaryTextColor"))
                             .fixedSize(horizontal: false, vertical: true)

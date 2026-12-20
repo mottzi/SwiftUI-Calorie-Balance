@@ -163,6 +163,7 @@ private struct MacrosTab: View {
         VStack(spacing: 24) {
             ReachableView(
                 "Carbs",
+                shortKey: "watch.complication.carbs.short",
                 consumedValue: health.sample.carbs,
                 goalValue: settings.carbsGoal,
                 color: settings.consumedColor,
@@ -186,6 +187,7 @@ private struct MacrosTab: View {
             )
         }
         .dynamicTypeSize(...DynamicTypeSize.large)
+        .minimumScaleFactor(0.8)
         .padding(.top, 10)
         .scenePadding()
         .containerBackground(background.brighten(-0.3).gradient, for: .tabView)
