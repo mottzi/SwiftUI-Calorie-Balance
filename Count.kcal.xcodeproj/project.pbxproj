@@ -1908,7 +1908,7 @@
 				CODE_SIGN_ENTITLEMENTS = Count.kcal/Count.kcal.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Count.kcal/Info.plist;
@@ -1951,7 +1951,7 @@
 				CODE_SIGN_ENTITLEMENTS = Count.kcal/Count.kcal.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Count.kcal/Info.plist;
@@ -1993,7 +1993,7 @@
 				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = BackGroundColor;
 				CODE_SIGN_ENTITLEMENTS = Count.kcal.widgets/Count.kcal.widget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Count.kcal.widgets/Info.plist;
@@ -2030,7 +2030,7 @@
 				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = BackGroundColor;
 				CODE_SIGN_ENTITLEMENTS = Count.kcal.widgets/Count.kcal.widget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Count.kcal.widgets/Info.plist;
@@ -2067,11 +2067,12 @@
 				CODE_SIGN_ENTITLEMENTS = Count.kcal.complications/Count.kcal.complications.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Count.kcal.complications/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Count.kcal.complications;
+				INFOPLIST_KEY_CFBundleDisplayName = Count.kcal;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -2101,11 +2102,12 @@
 				CODE_SIGN_ENTITLEMENTS = Count.kcal.complications/Count.kcal.complications.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Count.kcal.complications/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Count.kcal.complications;
+				INFOPLIST_KEY_CFBundleDisplayName = Count.kcal;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -2135,13 +2137,14 @@
 				CODE_SIGN_ENTITLEMENTS = Count.kcal.watch/Count.kcal.watch.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEVELOPMENT_ASSET_PATHS = "";
 				ENABLE_PREVIEWS = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Count.kcal.watch/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Count.kcal;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Count.kcal reads your active and resting energy, dietary energy, protein, carbohydrates, fat, steps and weight to show your calorie balance, nutrition and progress.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Count.kcal reads your Health data to calculate your calorie balance. It does not write data to Health.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
@@ -2175,13 +2178,14 @@
 				CODE_SIGN_ENTITLEMENTS = Count.kcal.watch/Count.kcal.watch.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEVELOPMENT_ASSET_PATHS = "";
 				ENABLE_PREVIEWS = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Count.kcal.watch/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Count.kcal;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Count.kcal reads your active and resting energy, dietary energy, protein, carbohydrates, fat, steps and weight to show your calorie balance, nutrition and progress.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Count.kcal reads your Health data to calculate your calorie balance. It does not write data to Health.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";

@@ -60,11 +60,15 @@ struct BalanceCornerGaugeComplication<Mode: BalanceComplicationMode>: Widget {
                 .healthSnapshotAvailability(isUnavailable: entry.data.isUnavailable)
                 .containerBackground(.clear, for: .widget)
         }
-        .configurationDisplayName(Mode.graphMode == .now ? String("Gauge (now)") : String("Gauge (midnight)"))
+        .configurationDisplayName(
+            Mode.graphMode == .now
+                ? LocalizedStringKey("Gauge (now)")
+                : LocalizedStringKey("Gauge (midnight)")
+        )
         .description(
             Mode.graphMode == .now
-                ? String("Shows current caloric balance and a gauge.")
-                : String("Shows caloric balance at midnight (gauge)")
+                ? LocalizedStringKey("Shows current caloric balance and a gauge.")
+                : LocalizedStringKey("Shows caloric balance at midnight (gauge)")
         )
         .supportedFamilies([.accessoryCorner])
     }

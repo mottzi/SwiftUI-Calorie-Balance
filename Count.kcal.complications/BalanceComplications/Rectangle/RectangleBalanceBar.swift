@@ -102,11 +102,15 @@ struct RectangleBalanceBarComplication<Mode: BalanceComplicationMode>: Widget {
                 .healthSnapshotAvailability(isUnavailable: entry.data.isUnavailable)
                 .containerBackground(Color(red: 30/255, green: 30/255, blue: 30/255), for: .widget)
         }
-        .configurationDisplayName(Mode.graphMode == .now ? String("Bar (now)") : String("Bar (midnight)"))
+        .configurationDisplayName(
+            Mode.graphMode == .now
+                ? LocalizedStringKey("Bar (now)")
+                : LocalizedStringKey("Bar (midnight)")
+        )
         .description(
             Mode.graphMode == .now
-                ? String("Shows current caloric balance.")
-                : String("Shows caloric balance at midnight.")
+                ? LocalizedStringKey("Shows current caloric balance.")
+                : LocalizedStringKey("Shows caloric balance at midnight.")
         )
         .supportedFamilies([.accessoryRectangular])
         .contentMarginsDisabled()

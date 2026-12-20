@@ -1,15 +1,14 @@
-"""Run from the project root with 'archive' or 'distribution' to inspect 1.6.0 (3) offline."""
+"""Inspect a 1.6.0 archive or distribution offline from the project root."""
+import argparse
 from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
 import plistlib
 import subprocess
-import sys
 import tempfile
 
 
-ROOT = Path("build/160b3")
 APP = "com.count.kcal.app"
 BUNDLES = {APP + suffix for suffix in ("", ".widget", ".watch", ".watch.complications")}
 LANGUAGES = ("en", "de", "fr", "es", "zh-Hans")
@@ -20,12 +19,18 @@ def read(path):
     return plistlib.loads(path.read_bytes())
 
 
-def inspect(bundle, distribution):
+def inspect(bundle, distribution, build):
     info = read(bundle / "Info.plist")
     identifier = info["CFBundleIdentifier"]
     assert identifier in BUNDLES, identifier
-    assert (info["CFBundleShortVersionString"], info["CFBundleVersion"]) == ("1.6.0", "3")
+    assert (info["CFBundleShortVersionString"], info["CFBundleVersion"]) == ("1.6.0", str(build)), identifier
     assert info["MinimumOSVersion"] == ("10.5" if ".watch" in identifier else "17.0")
+    if identifier == APP or build >= 4:
+        assert info.get("ITSAppUsesNonExemptEncryption") is False, (identifier, "ITSAppUsesNonExemptEncryption")
+    if build >= 4:
+        assert info.get("CFBundleDisplayName") == "Count.kcal", (identifier, "CFBundleDisplayName")
+        if identifier == APP:
+            assert "LSApplicationQueriesSchemes" not in info, (identifier, "LSApplicationQueriesSchemes")
     requires_update_purpose = identifier in (APP, APP + ".watch")
     if requires_update_purpose:
         purpose = info.get(HEALTH_UPDATE_KEY)
@@ -40,11 +45,14 @@ def inspect(bundle, distribution):
         assert ent["com.apple.developer.healthkit"] and info["CKSharingSupported"]
         assert "CloudKit" in ent["com.apple.developer.icloud-services"]
         assert "iCloud.com.count.kcal.app" in ent["com.apple.developer.icloud-container-identifiers"]
-        assert info["ITSAppUsesNonExemptEncryption"] is False
         if distribution:
             assert ent["aps-environment"] == "production"
             assert ent["com.apple.developer.icloud-container-environment"] == "Production"
     manifest = read(bundle / "PrivacyInfo.xcprivacy")
+    if build >= 4:
+        assert manifest.get("NSPrivacyTracking") is False, (identifier, "NSPrivacyTracking")
+        assert manifest.get("NSPrivacyTrackingDomains") == [], (identifier, "NSPrivacyTrackingDomains")
+        assert manifest.get("NSPrivacyCollectedDataTypes") == [], (identifier, "NSPrivacyCollectedDataTypes")
     reasons = next(x["NSPrivacyAccessedAPITypeReasons"] for x in manifest["NSPrivacyAccessedAPITypes"]
                    if x["NSPrivacyAccessedAPIType"] == "NSPrivacyAccessedAPICategoryUserDefaults")
     assert sorted(reasons) == (["1C8F.1", "CA92.1"] if bundle.suffix == ".app" else ["1C8F.1"])
@@ -74,19 +82,23 @@ def inspect(bundle, distribution):
     return result
 
 
-def verify(stage):
-    assert stage in ("archive", "distribution")
-    report = dict(stage=stage, version="1.6.0", build="3", languages=LANGUAGES)
+def verify(stage, build):
+    root = Path(f"build/160b{build}")
+    report = dict(stage=stage, version="1.6.0", build=str(build), languages=LANGUAGES)
     with tempfile.TemporaryDirectory() as temp:
         if stage == "archive":
-            base = ROOT / "Count.kcal.xcarchive/Products/Applications"
+            base = root / "Count.kcal.xcarchive/Products/Applications"
+            if not base.is_dir():
+                raise SystemExit(f"Missing archive applications directory: {base}")
         else:
-            ipa = ROOT / "export/Count.kcal.ipa"
+            ipa = root / "export/Count.kcal.ipa"
+            if not ipa.is_file():
+                raise SystemExit(f"Missing distribution IPA: {ipa}")
             subprocess.run(["ditto", "-x", "-k", ipa, temp], check=True)
             base = Path(temp) / "Payload"
             report.update(sha256=hashlib.sha256(ipa.read_bytes()).hexdigest(), size=ipa.stat().st_size)
         products = sorted(p for p in base.rglob("*") if p.is_dir() and p.suffix in (".app", ".appex"))
-        rows = [inspect(p, stage == "distribution") for p in products]
+        rows = [inspect(p, stage == "distribution", build) for p in products]
         assert len(rows) == 4 and {item["identifier"] for item in rows} == BUNDLES
         report["bundles"] = rows
     print(json.dumps(report, indent=2))
@@ -95,4 +107,8 @@ def verify(stage):
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Run without Python optimization to keep verification assertions enabled.")
-    verify(sys.argv[1])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("stage", choices=("archive", "distribution"))
+    parser.add_argument("--build", type=int, default=4, help="Build number under build/160bN (default: 4)")
+    args = parser.parse_args()
+    verify(args.stage, args.build)

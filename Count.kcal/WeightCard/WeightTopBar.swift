@@ -119,7 +119,7 @@ struct WeightTopBar: View {
     }
 
     private func formattedWeight(_ value: Double) -> String {
-        isRoomy ? value.formatted(.number.precision(.fractionLength(1))) : String(format: "%.1f", value)
+        value.formatted(.number.precision(.fractionLength(1)))
     }
 
     private func averageTitle(_ page: PagerSelection) -> Text {
@@ -157,7 +157,7 @@ struct WeightTopBar: View {
                     .fontWeight(.medium)
             }
 
-            Text(weightHistory.latestWeightDate?.relative ?? "Last Sample")
+            Text(weightHistory.latestWeightDate?.relative ?? String(localized: "Last Sample"))
                 .font(isRoomy ? .subheadline : .caption)
                 .foregroundStyle(Color("SecondaryTextColor"))
                 .fontWeight(.light)

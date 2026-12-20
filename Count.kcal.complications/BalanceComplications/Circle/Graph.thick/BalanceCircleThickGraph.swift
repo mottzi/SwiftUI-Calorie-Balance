@@ -58,11 +58,15 @@ struct BalanceCircleThickGraphComplication<Mode: BalanceComplicationMode>: Widge
                 .healthSnapshotAvailability(isUnavailable: entry.data.isUnavailable)
                 .containerBackground(.background, for: .widget)
         }
-        .configurationDisplayName(Mode.graphMode == .now ? String("Graph #2 (now)") : String("Graph #2 (midnight)"))
+        .configurationDisplayName(
+            Mode.graphMode == .now
+                ? LocalizedStringKey("Graph #2 (now)")
+                : LocalizedStringKey("Graph #2 (midnight)")
+        )
         .description(
             Mode.graphMode == .now
-                ? String("Shows current caloric balance (thick graph)")
-                : String("Shows caloric balance at midnight (thick graph)")
+                ? LocalizedStringKey("Shows current caloric balance (thick graph)")
+                : LocalizedStringKey("Shows caloric balance at midnight (thick graph)")
         )
         .supportedFamilies([.accessoryCircular])
     }

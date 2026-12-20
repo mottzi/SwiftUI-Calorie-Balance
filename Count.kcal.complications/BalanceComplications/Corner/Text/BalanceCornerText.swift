@@ -52,11 +52,15 @@ struct BalanceCornerTextComplication<Mode: BalanceComplicationMode>: Widget {
                 .healthSnapshotAvailability(isUnavailable: entry.data.isUnavailable)
                 .containerBackground(.clear, for: .widget)
         }
-        .configurationDisplayName(Mode.graphMode == .now ? String("Number (now)") : String("Number (midnight)"))
+        .configurationDisplayName(
+            Mode.graphMode == .now
+                ? LocalizedStringKey("Number (now)")
+                : LocalizedStringKey("Number (midnight)")
+        )
         .description(
             Mode.graphMode == .now
-                ? String("Shows current caloric balance with text.")
-                : String("Shows caloric balance at midnight with text.")
+                ? LocalizedStringKey("Shows current caloric balance with text.")
+                : LocalizedStringKey("Shows caloric balance at midnight with text.")
         )
         .supportedFamilies([.accessoryCorner])
     }

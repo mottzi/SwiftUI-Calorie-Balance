@@ -70,11 +70,15 @@ struct BalanceCircleGraphComplication<Mode: BalanceComplicationMode>: Widget {
                 .healthSnapshotAvailability(isUnavailable: entry.data.isUnavailable)
                 .containerBackground(.background, for: .widget)
         }
-        .configurationDisplayName(Mode.graphMode == .now ? String("Graph #1 (now)") : String("Graph #1 (midnight)"))
+        .configurationDisplayName(
+            Mode.graphMode == .now
+                ? LocalizedStringKey("Graph #1 (now)")
+                : LocalizedStringKey("Graph #1 (midnight)")
+        )
         .description(
             Mode.graphMode == .now
-                ? String("Shows current caloric balance (graph)")
-                : String("Shows caloric balance at midnight (graph)")
+                ? LocalizedStringKey("Shows current caloric balance (graph)")
+                : LocalizedStringKey("Shows caloric balance at midnight (graph)")
         )
         .supportedFamilies([.accessoryCircular])
     }

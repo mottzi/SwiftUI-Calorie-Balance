@@ -50,8 +50,8 @@ struct BalanceCornerTextNowMidnightComplication: Widget {
                 .healthSnapshotAvailability(isUnavailable: entry.data.isUnavailable)
                 .containerBackground(.clear, for: .widget)
         }
-        .configurationDisplayName(String("Number (both)"))
-        .description(String("Shows current caloric balance and at midnight with text."))
+        .configurationDisplayName("Number (both)")
+        .description("Shows current caloric balance and at midnight with text.")
         .supportedFamilies([.accessoryCorner])
     }
 

@@ -63,9 +63,7 @@ struct WeeklyChart: View {
                         plotHeight: plotSize.height, labelHeight: labelHeight
                     ), spacing: spacing) {
                         if !showsAlternateLabels || (validData.count - 1 - index).isMultiple(of: 2) {
-                            Text(verbatim: isRoomy
-                                ? item.weightAvg!.formatted(.number.precision(.fractionLength(1)))
-                                : String(format: "%.1f", item.weightAvg!))
+                            Text(verbatim: item.weightAvg!.formatted(.number.precision(.fractionLength(1))))
                                 .font(isRoomy ? .footnote.weight(.semibold) : .system(size: 11, weight: .semibold))
                                 .foregroundStyle(Color(index == validData.count - 1 ? "TextColor" : "SecondaryTextColor"))
                                 .fixedSize()
