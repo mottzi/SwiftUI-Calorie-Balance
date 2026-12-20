@@ -81,6 +81,9 @@ extension SharingFixtures {
         guard peer.isPublisher else { return }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
+        let theme = Settings.Themes[1]
+        let burned = CalorieCardSnapshotBuilder.adaptive(theme.burned)
+        let consumed = CalorieCardSnapshotBuilder.adaptive(theme.consumed)
         let cards = (-SharingDateWindow.historyDayCount...0).compactMap { offset -> CalorieCardSnapshot? in
             guard let day = calendar.date(byAdding: .day, value: offset, to: now) else { return nil }
             var card = snapshot(
@@ -90,6 +93,11 @@ extension SharingFixtures {
                 consumed: 1750 + offset * 55,
                 includeProjection: offset == 0,
                 goalReached: offset != 0 && offset != -3
+            )
+            card.appearance = .init(
+                burned: burned, consumed: consumed,
+                cardBackground: card.appearance.cardBackground, graphEmpty: card.appearance.graphEmpty,
+                nameColor: burned
             )
             if offset == 0 {
                 card.midnight = card.midnight.map { .init(energy: $0.energy, visibleGoalReached: true) }
