@@ -42,7 +42,20 @@ final class SharingRuntime {
     var receivedInvitationID: UUID?
 
     /// Saved name shown to people invited by this account.
-    private(set) var displayName: String
+    var displayName: String {
+        if isFixture { return fixtureName }
+        // Preserve the last verified account's local name while offline. Writes still require verification.
+        guard let id = coordinator?.identity?.id else { return "" }
+        access(keyPath: \.displayName)
+        return Self.name(for: id, defaults: defaults)
+    }
+
+    private var fixtureName = ""
+
+    // The legacy global keys have no owner. Never assign them to the next account to sign in.
+    private static func name(for id: String, defaults: UserDefaults) -> String {
+        defaults.string(forKey: "sharing.displayName.\(id)") ?? ""
+    }
 
     /// Whether another publishing iPhone requires explicit replacement.
     private(set) var publisherNeedsConfirmation = false
@@ -127,8 +140,6 @@ final class SharingRuntime {
 
         defaults = .standard
         repository = .shared
-        let savedName = UserDefaults.standard.string(forKey: "sharing.displayName") ?? ""
-        displayName = savedName
         notificationsEnabled = UserDefaults.standard.bool(forKey: "sharing.notifications")
         #if DEBUG
         samplePeopleEnabled = defaults.bool(forKey: "sharing.debugSamplePeople")
@@ -143,7 +154,7 @@ final class SharingRuntime {
                 #if DEBUG
                 let server = SharingFakeServer()
                 fixtureServer = server
-                displayName = ProcessInfo.processInfo.arguments.contains("--sharing-qa-no-name") ? "" : "Alice"
+                fixtureName = ProcessInfo.processInfo.arguments.contains("--sharing-qa-no-name") ? "" : "Alice"
                 let store = try SharingStore()
                 notificationStore = store
                 coordinator = SharingCoordinator(store: store, transport: server.transport(for: SharingFixtures.alice))
@@ -153,7 +164,7 @@ final class SharingRuntime {
                 )
                 #endif
             } else {
-                let transport = CloudKitSharingTransport(displayName: displayName)
+                let transport = CloudKitSharingTransport { Self.name(for: $0, defaults: .standard) }
                 cloud = transport
                 let deviceID = try SharingPublisherDevice.identifier()
                 let store = try SharingStore.persistent()
@@ -182,8 +193,7 @@ final class SharingRuntime {
         self.defaults = defaults
         self.isFixture = isFixture
         self.profileNameUpdate = profileNameUpdate
-        let name = defaults.string(forKey: "sharing.displayName") ?? ""
-        displayName = name
+        if isFixture { fixtureName = coordinator.identity?.displayName ?? "" }
         notificationsEnabled = defaults.bool(forKey: "sharing.notifications")
         #if DEBUG
         samplePeopleEnabled = defaults.bool(forKey: "sharing.debugSamplePeople")
@@ -306,36 +316,39 @@ final class SharingRuntime {
         let name = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, name.count <= 80 else { return false }
         actionError = nil
-        displayName = name
-        cloud?.displayName = name
-        if !isFixture {
-            defaults.set(name, forKey: "sharing.displayName")
-            defaults.set(true, forKey: "sharing.used")
-            defaults.set(name, forKey: "sharing.pendingProfileName")
-            Task { await syncProfileName() }
+        if isFixture {
+            fixtureName = name
+            return true
         }
+        guard let id = coordinator?.verifiedAccount?.id else { return false }
+        withMutation(keyPath: \.displayName) {
+            defaults.set(name, forKey: "sharing.displayName.\(id)")
+        }
+        defaults.set(true, forKey: "sharing.used")
+        defaults.set(name, forKey: "sharing.pendingProfileName.\(id)")
+        Task { await syncProfileName() }
         return true
     }
 
-    /// Serializes profile writes and retries the latest saved name on normal refresh/reconnect.
+    /// Serialize writes and acknowledge only the same account's unchanged edit.
     func syncProfileName() async {
         guard !isFixture else { return }
         if let profileNameTask { await profileNameTask.value; return }
-        guard defaults.string(forKey: "sharing.pendingProfileName") != nil else { return }
         let task = Task {
             defer { profileNameTask = nil }
-            while let name = defaults.string(forKey: "sharing.pendingProfileName") {
+            while let id = coordinator?.verifiedAccount?.id {
+                let key = "sharing.pendingProfileName.\(id)"
+                guard let name = defaults.string(forKey: key) else { return }
                 do {
                     if let profileNameUpdate { try await profileNameUpdate(name) }
-                    else if let cloud {
-                        cloud.displayName = name
-                        try await cloud.updateProfileName()
-                    }
+                    else if let cloud { try await cloud.updateProfileName(accountID: id) }
+                    else { return }
                 } catch {
+                    if coordinator?.verifiedAccount?.id != id { continue }
                     return
                 }
-                if defaults.string(forKey: "sharing.pendingProfileName") == name {
-                    defaults.removeObject(forKey: "sharing.pendingProfileName")
+                if coordinator?.verifiedAccount?.id == id, defaults.string(forKey: key) == name {
+                    defaults.removeObject(forKey: key)
                 }
             }
         }
@@ -642,7 +655,6 @@ extension SharingRuntime {
         if isFixture, !hasStarted { await prepareFixture() }
         hasStarted = true
         startConnectivityObservation()
-        cloud?.displayName = displayName
         let previousGrants = readyPublicationGrants
         await coordinator?.refresh(request, onPass: onPass)
         Task { await syncProfileName() }

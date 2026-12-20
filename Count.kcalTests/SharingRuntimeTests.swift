@@ -12,6 +12,69 @@ import UIKit
 struct SharingRuntimeTests {
 
     @Test
+    func uncertainAccountRetainsOfflineNameAndConsentButBlocksProfileWrites() async throws {
+        var uploads: [String] = []
+        let session = try RuntimeSession(profileNameUpdate: { uploads.append($0) })
+        defer { session.cleanUp() }
+        await session.bob.verifyAccount()
+        let id = try await session.bob.propose(to: SharingFixtures.alice)
+        await session.alice.refresh()
+        let proposal = try #require(session.alice.connections.first?.proposal)
+        session.aliceTransport.status = .uncertain
+        await session.alice.verifyAccount()
+        #expect(session.runtime.hasDisplayName)
+        #expect(session.runtime.displayName == "Alice")
+        #expect(!session.runtime.saveName("Offline edit"))
+        session.defaults.set("Alice", forKey: "sharing.pendingProfileName.\(SharingFixtures.alice.id)")
+        await session.runtime.syncProfileName()
+        #expect(uploads.isEmpty)
+        try session.alice.enqueueAcceptance(connectionID: id, proposalID: proposal.id)
+        #expect(session.alice.state.pendingMutations.count == 1)
+        session.aliceTransport.status = .available(SharingFixtures.alice)
+        await session.alice.refresh()
+        await session.runtime.syncProfileName()
+        #expect(uploads == ["Alice"])
+        #expect(session.server.connections[id]?.scopes == [.today])
+        session.aliceTransport.status = .signedOut
+        await session.alice.verifyAccount()
+        #expect(session.runtime.displayName.isEmpty)
+    }
+
+    @Test
+    func profileEditsStayWithTheirVerifiedAccountAcrossAnInFlightSwitch() async throws {
+        let gate = SharingFakeGate()
+        var uploaded: [String] = []
+        let session = try RuntimeSession(profileNameUpdate: { name in
+            uploaded.append(name)
+            if uploaded.count == 1 { await gate.suspend() }
+        })
+        defer { session.cleanUp() }
+        session.defaults.set("Unowned", forKey: "sharing.displayName")
+        session.defaults.set("Unowned", forKey: "sharing.pendingProfileName")
+        #expect(session.runtime.displayName.isEmpty)
+        #expect(!session.runtime.saveName("Unverified"))
+        await session.alice.verifyAccount()
+        #expect(session.runtime.saveName("Alice Pending"))
+        await gate.waitUntilSuspended()
+        session.aliceTransport.status = .available(SharingFixtures.bob)
+        await session.alice.verifyAccount()
+        #expect(session.runtime.displayName.isEmpty)
+        #expect(session.runtime.saveName("Bob Updated"))
+        gate.resume()
+        await session.runtime.syncProfileName()
+        #expect(uploaded == ["Alice Pending", "Bob Updated"])
+        #expect(session.defaults.string(forKey: "sharing.pendingProfileName.\(SharingFixtures.alice.id)") == "Alice Pending")
+        session.aliceTransport.status = .signedOut
+        await session.alice.verifyAccount()
+        #expect(session.runtime.displayName.isEmpty)
+        session.aliceTransport.status = .available(SharingFixtures.alice)
+        await session.alice.verifyAccount()
+        #expect(session.runtime.displayName == "Alice Pending")
+        await session.runtime.syncProfileName()
+        #expect(uploaded == ["Alice Pending", "Bob Updated", "Alice Pending"])
+    }
+
+    @Test
     /// Checks that opening the sharing screen tracks pending Today reads for a single refresh pass.
     func entryPassTracksOnlyOutstandingTodayReads() async throws {
         for scope in [SharingScope.today, .history] {
@@ -149,10 +212,11 @@ struct SharingRuntimeTests {
     func nameSaveFinishesBeforeCloudProfileWrite() async throws {
         let gate = SharingFakeGate()
         let session = try RuntimeSession(profileNameUpdate: { _ in await gate.suspend() })
+        await session.alice.verifyAccount()
         defer { session.cleanUp() }
         #expect(session.runtime.saveName("Alice Updated"))
         #expect(session.runtime.displayName == "Alice Updated")
-        #expect(session.defaults.string(forKey: "sharing.displayName") == "Alice Updated")
+        #expect(session.defaults.string(forKey: "sharing.displayName.\(SharingFixtures.alice.id)") == "Alice Updated")
         await gate.waitUntilSuspended()
         gate.resume()
         await session.runtime.syncProfileName()
@@ -196,10 +260,11 @@ struct SharingRuntimeTests {
     /// Checks that relaunch restores the pending profile edit and uploads the latest saved name.
     func failedProfileUpdateSurvivesRelaunchAndRetriesLatestName() async throws {
         let session = try RuntimeSession(profileNameUpdate: { _ in throw SharingError.unavailable })
+        await session.alice.verifyAccount()
         defer { session.cleanUp() }
         #expect(session.runtime.saveName("Alice Updated"))
         await session.runtime.syncProfileName()
-        #expect(session.defaults.string(forKey: "sharing.pendingProfileName") == "Alice Updated")
+        #expect(session.defaults.string(forKey: "sharing.pendingProfileName.\(SharingFixtures.alice.id)") == "Alice Updated")
         var uploaded: [String] = []
         let restored = SharingRuntime(
             coordinator: session.alice,
@@ -212,7 +277,7 @@ struct SharingRuntimeTests {
         #expect(restored.saveName("Latest Name"))
         await restored.syncProfileName()
         #expect(uploaded == ["Latest Name"])
-        #expect(session.defaults.string(forKey: "sharing.pendingProfileName") == nil)
+        #expect(session.defaults.string(forKey: "sharing.pendingProfileName.\(SharingFixtures.alice.id)") == nil)
     }
 
     @Test
@@ -226,6 +291,7 @@ struct SharingRuntimeTests {
                 if uploaded.count == 1 { await gate.suspend() }
             }
         )
+        await session.alice.verifyAccount()
         defer { session.cleanUp() }
         #expect(session.runtime.saveName("First Name"))
         await gate.waitUntilSuspended()
@@ -234,7 +300,7 @@ struct SharingRuntimeTests {
         gate.resume()
         await session.runtime.syncProfileName()
         #expect(uploaded == ["First Name", "Latest Name"])
-        #expect(session.defaults.string(forKey: "sharing.pendingProfileName") == nil)
+        #expect(session.defaults.string(forKey: "sharing.pendingProfileName.\(SharingFixtures.alice.id)") == nil)
     }
 
     @Test
@@ -804,13 +870,14 @@ struct SharingRuntimeTests {
     func profileDraftValidationPreservesTheSavedName() async throws {
 
         let session = try RuntimeSession()
+        await session.alice.verifyAccount()
         defer { session.cleanUp() }
         #expect(!session.runtime.saveName("   "))
         #expect(!session.runtime.saveName(String(repeating: "a", count: 81)))
         #expect(session.runtime.displayName == "Alice")
         #expect(session.runtime.saveName("  Alice Example  "))
         #expect(session.runtime.displayName == "Alice Example")
-        #expect(session.defaults.string(forKey: "sharing.displayName") == "Alice Example")
+        #expect(session.defaults.string(forKey: "sharing.displayName.\(SharingFixtures.alice.id)") == "Alice Example")
         await session.runtime.publishCurrentWindow(settings: .shared)
     }
 
@@ -1077,6 +1144,7 @@ private struct RuntimeSession {
 
     /// Coordinator for the Alice fixture account.
     let alice: SharingCoordinator
+    let aliceTransport: FakeSharingTransport
 
     /// Coordinator for the Bob fixture account.
     let bob: SharingCoordinator
@@ -1097,11 +1165,12 @@ private struct RuntimeSession {
         suiteName = "SharingRuntimeTests." + UUID().uuidString
         defaults = UserDefaults(suiteName: suiteName)!
         defaults.set(true, forKey: "sharing.used")
-        defaults.set("Alice", forKey: "sharing.displayName")
+        defaults.set("Alice", forKey: "sharing.displayName.\(SharingFixtures.alice.id)")
         let server = SharingFakeServer()
         self.server = server
         let store = try SharingStore(path: database.path)
-        alice = SharingCoordinator(store: store, transport: server.transport(for: SharingFixtures.alice))
+        aliceTransport = server.transport(for: SharingFixtures.alice)
+        alice = SharingCoordinator(store: store, transport: aliceTransport)
         bob = SharingCoordinator(store: try SharingStore(), transport: server.transport(for: SharingFixtures.bob))
         repository = HealthRepository(source: source)
         runtime = SharingRuntime(
@@ -1172,6 +1241,64 @@ private actor PolicyChangingHealthSource: HealthDataSource {
 @Suite @MainActor
 /// Cloud record persistence, checkpoint recovery, and refresh timing tests.
 struct SharingCloudPersistenceTests {
+    @Test
+    func coldCacheCleanupKeepsOnlyCurrentFilesAndExcludesBackups() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appendingPathComponent("CloudCache", isDirectory: true)
+        var retained: Set<String> = []
+        for account in ["alice", "bob"] {
+            for scope in [CKDatabase.Scope.private, .shared] {
+                let filename = SharingCloudCache.filename(accountID: account, scope: scope)
+                if account == "bob" { retained.insert(filename) }
+                let file = folder.appendingPathComponent(filename)
+                let cache = try SharingCloudCache(file: file, accountID: account)
+                try cache.persist(checkpoint: nil)
+                try cache.persist(checkpoint: nil)
+                #expect(try file.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+            }
+        }
+        let database = root.appendingPathComponent("sharing.sqlite")
+        let store = try SharingStore(path: database.path)
+        var state = SharingLocalState()
+        state.cleanupPending = true
+        try store.save(state, accountID: "alice")
+        try Data().write(to: folder.appendingPathComponent("obsolete.json"))
+        try SharingCloudCache.purge(in: folder, keeping: "bob")
+        #expect(try Set(FileManager.default.contentsOfDirectory(atPath: folder.path)) == retained)
+        #expect(try folder.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+        try SharingCloudCache.purge(in: folder, keeping: nil)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+        #expect(try SharingStore(path: database.path).load(accountID: "alice") == state)
+    }
+
+    @Test
+    func corruptRecordsAndCheckpointsRestartFromAnEmptyCache() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let record = CKRecord(recordType: "CountSharingCard")
+        for payload in ["invalid", #"{"accountID":"alice","records":["AQ=="]}"#,
+                        #"{"accountID":"bob","records":[]}"#] {
+            try Data(payload.utf8).write(to: file)
+            let cache = try SharingCloudReader.openCache(file: file, accountID: "alice")
+            #expect(cache.records.isEmpty)
+            #expect(cache.checkpoint == nil)
+            #expect(!FileManager.default.fileExists(atPath: file.path))
+        }
+        for token in ["invalid", #"{"databaseToken":"AQ==","zones":[]}"#,
+                      #"{"zones":[{"name":"a","owner":"b","token":"AQ=="}]}"#] {
+            let cache = try SharingCloudCache(file: file, accountID: "alice")
+            cache.apply(saving: [record])
+            try cache.persist(checkpoint: Data(token.utf8))
+            let restored = try SharingCloudReader.openCache(file: file, accountID: "alice")
+            #expect(restored.records.isEmpty)
+            #expect(restored.checkpoint == nil)
+            restored.apply(saving: [record])
+            try restored.persist(checkpoint: Data(#"{"zones":[]}"#.utf8))
+            #expect(try SharingCloudReader.openCache(file: file, accountID: "alice").records.count == 1)
+        }
+    }
+
     @Test
     /// Checks that reopening the cache restores the saved checkpoint and record fields together.
     func recordsAndCheckpointSurviveTogether() throws {

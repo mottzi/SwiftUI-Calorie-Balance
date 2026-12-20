@@ -94,7 +94,15 @@ final class SharingStore {
             try StoredSharingAccount.where { $0.id.eq(accountID) }.fetchOne(db)
         }
         guard let record else { return SharingLocalState() }
-        return try JSONDecoder().decode(SharingLocalState.self, from: Data(record.payload.utf8))
+        return try Self.decode(record)
+    }
+
+    nonisolated private static func decode(_ record: StoredSharingAccount) throws -> SharingLocalState {
+        let state = try JSONDecoder().decode(SharingLocalState.self, from: Data(record.payload.utf8))
+        guard state.connections.allSatisfy({ $0.peer(of: record.id) != nil }),
+              state.pendingMutations.allSatisfy({ $0.actorID == record.id && $0.connection.peer(of: record.id) != nil }),
+              state.pendingRevocations.allSatisfy({ $0.accountID == record.id }) else { throw SharingError.wrongAccount }
+        return state
     }
 
     /// Stores the encoded local state for one account.
@@ -111,8 +119,9 @@ final class SharingStore {
 
         try database.write { db in
             for record in try StoredSharingAccount.fetchAll(db) where record.id != accountID {
-                guard let state = try? JSONDecoder().decode(SharingLocalState.self, from: Data(record.payload.utf8)),
-                      let restrictive = Self.restrictiveState(state, accountID: record.id) else {
+                // An incompatible payload may still contain outstanding revocations.
+                guard let state = try? Self.decode(record) else { continue }
+                guard let restrictive = Self.restrictiveState(state, accountID: record.id) else {
                     try StoredSharingAccount.where { $0.id.eq(record.id) }.delete().execute(db)
                     continue
                 }

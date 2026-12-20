@@ -51,6 +51,9 @@ final class SharingCoordinator {
     /// Generation that rejects work started for a prior account.
     @ObservationIgnored private var accountEpoch = 0
 
+    /// Restored connections stay cold until this transport actually discovers them.
+    @ObservationIgnored private var undiscoveredConnections: Set<UUID> = []
+
     /// Sequence that rejects older account-status responses.
     @ObservationIgnored private var verificationSequence = 0
 
@@ -146,19 +149,32 @@ final class SharingCoordinator {
                     incomingPass?.pendingToday.removeAll()
                     accountEpoch += 1
                     identity = nil
+                    undiscoveredConnections = []
                     state = SharingLocalState()
                     accountStatus = .signedOut
                     try store.clearOtherAccounts(keeping: nil)
                 case .available(let account):
                     if identity?.id != account.id {
+                        var restored: SharingLocalState
+                        do {
+                            try store.clearOtherAccounts(keeping: account.id)
+                            restored = try store.load(accountID: account.id)
+                        } catch {
+                            // The previous account is no longer current. Never give an empty
+                            // replacement state a persistence key for the unreadable row.
+                            incomingPass?.pendingToday.removeAll()
+                            accountEpoch += 1
+                            identity = nil
+                            undiscoveredConnections = []
+                            state = SharingLocalState()
+                            throw error
+                        }
                         incomingPass?.pendingToday.removeAll()
                         accountEpoch += 1
+                        restored.publisherLease = nil
+                        undiscoveredConnections = Set(restored.connections.map(\.id))
                         identity = account
-                        state = SharingLocalState()
-                        try store.clearOtherAccounts(keeping: account.id)
-                        state = try store.load(accountID: account.id)
-                        // a restored local lease does not grant publication authority
-                        state.publisherLease = nil
+                        state = restored
                         for envelope in state.snapshots { observeSenderCalendar(envelope) }
                     } else {
                         identity = account
@@ -458,19 +474,41 @@ final class SharingCoordinator {
     /// Removes expired requests and cached snapshots outside current consent.
     func purgeExpiredCache() {
 
+        let now = clock()
         let expired = Set(state.connections.compactMap { connection in
-            connection.proposal.flatMap { $0.expiresAt <= clock() ? $0.id : nil }
+            connection.proposal.flatMap { $0.expiresAt <= now ? $0.id : nil }
         })
         for index in state.connections.indices
             where state.connections[index].proposal.map({ expired.contains($0.id) }) == true {
             state.connections[index].proposal = nil
         }
-        state.pendingMutations.removeAll { mutation in
+        // A cancellation retains the original proposal even if an older version
+        // already discarded the proposal's retry. Roll back the whole dependent chain.
+        var expiredBases: [UUID: Int] = [:]
+        for mutation in state.pendingMutations {
+            let base: Int
             switch mutation.action {
-                case .propose(let proposal): return expired.contains(proposal.id) || proposal.expiresAt <= clock()
-                case .accept(let id): return expired.contains(id)
-                default: return false
+                case .propose(let proposal) where proposal.expiresAt <= now:
+                    base = proposal.baseRevision
+                case .cancel(let id):
+                    guard let proposal = mutation.connection.proposal, proposal.id == id,
+                          proposal.expiresAt <= now else { continue }
+                    base = proposal.baseRevision
+                case .accept(let id) where expired.contains(id):
+                    base = mutation.expectedRevision
+                default: continue
             }
+            let id = mutation.connection.id
+            expiredBases[id] = min(expiredBases[id] ?? base, base)
+        }
+        for (id, base) in expiredBases {
+            discardDecisions(connectionID: id, from: base)
+            // Preserve the local effect of a later pause or removal until it reconciles.
+            guard !state.pendingMutations.contains(where: { $0.connection.id == id && $0.expectedRevision >= base }),
+                  let index = state.connections.firstIndex(where: { $0.id == id }),
+                  state.connections[index].revision > base else { continue }
+            state.connections[index].proposal = nil
+            state.connections[index].revision = base
         }
         // Older caches kept the name color only beside the sender's calendar.
         for (sender, metadata) in state.senderCalendars where state.senderNameColors[sender] == nil {
@@ -727,7 +765,7 @@ extension SharingCoordinator {
 extension SharingCoordinator {
 
     /// Returns the available account only when it matches the current identity.
-    private var verifiedAccount: SharingIdentity? {
+    var verifiedAccount: SharingIdentity? {
 
         guard case .available(let account) = accountStatus, account.id == identity?.id else { return nil }
         return account
@@ -804,6 +842,18 @@ extension SharingCoordinator {
         try persist()
     }
 
+    /// Later decisions depend on the discarded revision. Restrictions must still
+    /// reach the server, even if they need to be retried against an earlier revision.
+    private func discardDecisions(connectionID: UUID, from revision: Int) {
+        state.pendingMutations.removeAll { mutation in
+            guard mutation.connection.id == connectionID, mutation.expectedRevision >= revision else { return false }
+            switch mutation.action {
+                case .reduce, .remove: return false
+                case .propose, .accept, .cancel, .decline: return true
+            }
+        }
+    }
+
     /// Records scope revocations before queueing a reduced consent revision.
     private func enqueueReduction(
         connection: SharingConnection,
@@ -832,14 +882,8 @@ extension SharingCoordinator {
                 ))
             }
         }
-        // replaced requests cannot be retried after a reduction
-        state.pendingMutations.removeAll { mutation in
-            guard mutation.connection.id == connection.id else { return false }
-            switch mutation.action {
-                case .propose, .accept: return true
-                default: return false
-            }
-        }
+        // A reduction or removal clears the proposal itself, superseding any queued reply.
+        discardDecisions(connectionID: connection.id, from: 0)
         // the reduction targets the last server revision if its pending proposal was dropped
         var base = connection
         if let proposal = connection.proposal,
@@ -870,6 +914,18 @@ extension SharingCoordinator {
                 firstError = firstError ?? error
             }
         }
+        guard isCurrent(account, epoch: epoch) else { return firstError }
+        if state.pendingMutations.contains(where: {
+            $0.expectedRevision > 0 && undiscoveredConnections.contains($0.connection.id)
+        }) {
+            do {
+                let discovered = try await transport.fetchConnections(for: account)
+                guard isCurrent(account, epoch: epoch) else { return firstError }
+                mergeVerified(discovered, account: account)
+            } catch {
+                return firstError ?? error
+            }
+        }
         for mutation in state.pendingMutations {
             // a preceding conflict or reentrant reduction may have canceled this request
             guard state.pendingMutations.contains(where: { $0.id == mutation.id }) else { continue }
@@ -897,34 +953,45 @@ extension SharingCoordinator {
                 do {
                     let remote = try await transport.fetchConnections(for: account)
                     guard isCurrent(account, epoch: epoch) else { return firstError }
-                    state.pendingMutations.removeAll { $0.id == mutation.id }
-                    if let current = remote.first(where: { $0.id == mutation.connection.id }),
-                       valid(current, account: account) {
-                        if current.removed {
-                            state.pendingMutations.removeAll { $0.connection.id == current.id }
-                            state.connections.removeAll { $0.id == current.id }
-                            state.connections.append(current)
-                        } else {
-                            switch mutation.action {
-                                case .reduce(let scopes):
-                                    try enqueueReduction(
-                                        connection: current,
-                                        to: scopes.intersection(current.scopes),
-                                        account: account,
-                                        removing: false
-                                    )
-                                case .remove:
-                                    try enqueueReduction(connection: current, to: [], account: account, removing: true)
-                                default:
-                                    if !state.pendingMutations.contains(where: { $0.connection.id == current.id }) {
-                                        state.connections.removeAll { $0.id == current.id }
-                                        state.connections.append(current)
-                                    }
+                    guard state.pendingMutations.contains(where: { $0.id == mutation.id }) else { continue }
+                    // A partial read cannot prove rejection or removal.
+                    guard let current = remote.first(where: { $0.id == mutation.connection.id }),
+                          valid(current, account: account) else { continue }
+                    switch mutation.action {
+                        case .reduce, .remove:
+                            // A discarded offline proposal can put the local revision ahead of the server.
+                            break
+                        default:
+                            guard current.removed || current.revision >= mutation.expectedRevision else { continue }
+                            if error == .invalidConnection,
+                               (try? SharingConsent.applying(mutation, to: current, now: clock())) != nil {
+                                // Discovery caught up during reconciliation. Retry the original decision.
+                                continue
                             }
-                        }
+                    }
+                    state.pendingMutations.removeAll { $0.id == mutation.id }
+                    if current.removed {
+                        state.pendingMutations.removeAll { $0.connection.id == current.id }
+                        state.connections.removeAll { $0.id == current.id }
+                        state.connections.append(current)
                     } else {
-                        state.pendingMutations.removeAll { $0.connection.id == mutation.connection.id }
-                        state.connections.removeAll { $0.id == mutation.connection.id }
+                        switch mutation.action {
+                            case .reduce(let scopes):
+                                try enqueueReduction(
+                                    connection: current,
+                                    to: scopes.intersection(current.scopes),
+                                    account: account,
+                                    removing: false
+                                )
+                            case .remove:
+                                try enqueueReduction(connection: current, to: [], account: account, removing: true)
+                            default:
+                                discardDecisions(connectionID: current.id, from: mutation.expectedRevision)
+                                if !state.pendingMutations.contains(where: { $0.connection.id == current.id }) {
+                                    state.connections.removeAll { $0.id == current.id }
+                                    state.connections.append(current)
+                                }
+                        }
                     }
                     purgeExpiredCache()
                     try persist()
@@ -957,6 +1024,7 @@ extension SharingCoordinator {
     private func mergeVerified(_ remote: [SharingConnection], account: SharingIdentity) {
 
         for connection in remote where valid(connection, account: account) {
+            undiscoveredConnections.remove(connection.id)
             if connection.removed {
                 state.pendingMutations.removeAll { $0.connection.id == connection.id }
                 state.connections.removeAll { $0.id == connection.id }

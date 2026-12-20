@@ -1,5 +1,4 @@
 import CloudKit
-import CryptoKit
 import Foundation
 import OSLog
 
@@ -33,10 +32,30 @@ final class SharingCloudReader {
     init(database: CKDatabase, accountID: String, subscriptionID: String, directory: URL) throws {
         self.database = database
         self.subscriptionID = subscriptionID
-        let accountKey = SHA256.hash(data: Data(accountID.utf8)).map { String(format: "%02x", $0) }.joined()
-        let file = directory.appendingPathComponent("\(accountKey)-\(database.databaseScope.rawValue).json")
-        cache = try SharingCloudCache(file: file, accountID: accountID)
+        let filename = SharingCloudCache.filename(accountID: accountID, scope: database.databaseScope)
+        let file = directory.appendingPathComponent(filename)
+        cache = try Self.openCache(file: file, accountID: accountID)
         checkpoint = try cache.checkpoint.map { try JSONDecoder().decode(Checkpoint.self, from: $0) } ?? Checkpoint()
+    }
+
+    /// Validate nested tokens before any fetch so a damaged checkpoint cannot stall future refreshes.
+    static func openCache(file: URL, accountID: String) throws -> SharingCloudCache {
+        let cache: SharingCloudCache
+        do {
+            cache = try SharingCloudCache(file: file, accountID: accountID)
+        } catch SharingError.wrongAccount {
+            try FileManager.default.removeItem(at: file)
+            return try SharingCloudCache(file: file, accountID: accountID)
+        }
+        guard let data = cache.checkpoint else { return cache }
+        do {
+            let state = try JSONDecoder().decode(Checkpoint.self, from: data)
+            if let token = state.databaseToken { _ = try decodeToken(token) }
+            for zone in state.zones { _ = try decodeToken(zone.token) }
+        } catch {
+            try cache.clear()
+        }
+        return cache
     }
 
     var records: [CKRecord] { isActive ? Array(cache.records.values) : [] }

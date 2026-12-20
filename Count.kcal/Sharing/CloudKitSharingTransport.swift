@@ -1,5 +1,6 @@
 import CloudKit
 import Foundation
+import OSLog
 import UIKit
 
 @MainActor
@@ -8,7 +9,7 @@ import UIKit
 final class CloudKitSharingTransport: SharingTransport {
 
     /// Name used in the local account identity and owner-controlled records.
-    var displayName: String
+    private let displayName: (String) -> String
 
     /// Invitations still waiting for recipient acceptance or inviter setup.
     private(set) var pendingInvitations: [SharingPendingInvitation] = []
@@ -34,6 +35,7 @@ final class CloudKitSharingTransport: SharingTransport {
     private var privateReader: SharingCloudReader?
     private var sharedReader: SharingCloudReader?
     private var readerAccountID: String?
+    private var cacheCleanupPending = false
 
     func prioritize(connectionID: UUID?) {
         sharedReader?.prioritizedZoneIDs = connectionID.flatMap { directories[$0]?.setupID.zoneID }.map { [$0] } ?? []
@@ -56,10 +58,38 @@ final class CloudKitSharingTransport: SharingTransport {
     /// Clock used for proposal and CloudKit record timestamps.
     private var clock: () -> Date
 
-    init(container: CKContainer? = nil, displayName: String, clock: @escaping () -> Date = Date.init) {
+    init(container: CKContainer? = nil, clock: @escaping () -> Date = Date.init,
+         displayName: @escaping (String) -> String) {
         self.injectedContainer = container
         self.displayName = displayName
         self.clock = clock
+    }
+
+    #if DEBUG
+    convenience init(container: CKContainer? = nil, displayName: String, clock: @escaping () -> Date = Date.init) {
+        self.init(container: container, clock: clock, displayName: { _ in displayName })
+    }
+    #endif
+
+    /// Also run on cold launch, when there are no live readers to invalidate.
+    private func resetAccount(keeping id: String?) {
+        resetReaders()
+        currentIdentity = nil
+        directories = [:]
+        connections = [:]
+        pendingInvitations = []
+        purgeCache(keeping: id)
+    }
+
+    private func purgeCache(keeping id: String?) {
+        do {
+            try SharingCloudCache.purge(in: SharingCloudCache.directory(), keeping: id)
+            cacheCleanupPending = false
+        } catch {
+            cacheCleanupPending = true
+            // A file-system error must not hide a confirmed sign-out from the coordinator.
+            Logger(subsystem: "com.count.kcal.app", category: "SharingSync").error("Cloud cache cleanup failed: \(error)")
+        }
     }
 
     /// Reports iCloud account status and clears cached records after a known account change.
@@ -68,13 +98,13 @@ final class CloudKitSharingTransport: SharingTransport {
         switch try await container.accountStatus() {
         case .available:
             let id = try await container.userRecordID().recordName
-            let identity = SharingIdentity(id: id, displayName: displayName)
-            if currentIdentity?.id != id { resetReaders(); directories = [:]; connections = [:]; pendingInvitations = [] }
+            let identity = SharingIdentity(id: id, displayName: displayName(id))
+            if currentIdentity?.id != id { resetAccount(keeping: id) }
+            else if cacheCleanupPending { purgeCache(keeping: id) }
             currentIdentity = identity
             return .available(identity)
         case .noAccount:
-            resetReaders()
-            currentIdentity = nil; directories = [:]; connections = [:]; pendingInvitations = []
+            resetAccount(keeping: nil)
             return .signedOut
         default: return .uncertain
         }
@@ -205,7 +235,7 @@ final class CloudKitSharingTransport: SharingTransport {
                 _ = try await commit(mutation, as: account)
             }
             directory.invitation = nil
-            try await saveDirectory(directory)
+            try await saveDirectory(directory, accountID: account.id)
             directories[id] = directory
         } else {
             let db = container.privateCloudDatabase
@@ -223,9 +253,10 @@ final class CloudKitSharingTransport: SharingTransport {
     }
 
     /// Writes the current display name to this account's owner-controlled records.
-    func updateProfileName() async throws {
+    func updateProfileName(accountID: String) async throws {
 
         let account = try await authenticated()
+        guard account.id == accountID else { throw SharingError.wrongAccount }
         let currentConnections = try await fetchConnections(for: account)
         for connection in currentConnections where !connection.removed {
             guard let directory = directories[connection.id] else { continue }
@@ -286,7 +317,7 @@ final class CloudKitSharingTransport: SharingTransport {
         else { throw SharingError.invalidConnection }
         let directory = Directory(connectionID: id, setupID: setup.recordID, ownerID: owner)
         directories[id] = directory
-        try await saveDirectory(directory)
+        try await saveDirectory(directory, accountID: account.id)
         return id
     }
 
@@ -367,14 +398,17 @@ final class CloudKitSharingTransport: SharingTransport {
         try await ensureZone()
         var directory = directories[mutation.connection.id]
         if directory == nil {
+            // A missing directory never authorizes creating a replacement for an expansion.
+            guard mutation.expectedRevision == 0 else { throw SharingError.unavailable }
             guard mutation.connection.inviter.id == account.id,
                   case .propose = mutation.action else { throw SharingError.invalidConnection }
             directory = try await createSetup(for: mutation.connection, account: account)
             directories[mutation.connection.id] = directory
-            try await saveDirectory(directory!)
+            try await saveDirectory(directory!, accountID: account.id)
         }
         guard let directory else { throw SharingError.invalidConnection }
         let existing = try await resolve(directory, account: account)
+        if existing == nil, mutation.expectedRevision > 0 { throw SharingError.unavailable }
         let controls = try await controlRecords(
             directory: directory,
             connection: existing ?? mutation.connection,
@@ -421,6 +455,7 @@ final class CloudKitSharingTransport: SharingTransport {
             root!["senderID"] = account.id
             let share = try await createShare(
                 root: root!,
+                accountID: account.id,
                 peerID: peer.id,
                 permission: .readOnly,
                 title: String(localized: "Calorie card")
@@ -561,6 +596,7 @@ final class CloudKitSharingTransport: SharingTransport {
         record["senderTimeZone"] = TimeZone.current.identifier
         record["lastClaim"] = clock()
         // the publisher record's change tag also rejects a concurrent first-device claim
+        try await require(account.id)
         try await save([record], database: container.privateCloudDatabase)
         // retrying the same physical publisher also repairs interrupted metadata propagation
         for directory in directories.values {
@@ -767,6 +803,7 @@ final class CloudKitSharingTransport: SharingTransport {
                 latestSenderTimeZone: senderZone
             )
         }.map(\.recordID)
+        let targetReader = privateReader
         for start in stride(from: 0, to: expired.count, by: 100) {
             let ids = Array(expired[start..<min(start + 100, expired.count)])
             publisher["lastCleanup"] = now
@@ -784,7 +821,7 @@ final class CloudKitSharingTransport: SharingTransport {
                 guard let deletion = result.deleteResults[id] else { throw SharingError.unavailable }
                 try deletion.get()
             }
-            try privateReader?.apply(saving: [publisher], deleting: ids)
+            try targetReader?.apply(saving: [publisher], deleting: ids)
         }
     }
 
@@ -823,7 +860,7 @@ extension CloudKitSharingTransport {
             if let current = try await resolve(original, account: account), !current.grants.isEmpty {
                 var completed = original
                 completed.invitation = nil
-                try await saveDirectory(completed)
+                try await saveDirectory(completed, accountID: account.id)
                 directories[completed.connectionID] = completed
                 return completed
             }
@@ -864,7 +901,7 @@ extension CloudKitSharingTransport {
             draft.participantID = participant.participantID
             var selected = original
             selected.invitation = draft
-            try await saveDirectory(selected)
+            try await saveDirectory(selected, accountID: account.id)
             directories[selected.connectionID] = selected
         }
         guard participant.acceptanceStatus == .accepted,
@@ -908,7 +945,7 @@ extension CloudKitSharingTransport {
         )
         var completed = original
         completed.invitation = nil
-        try await saveDirectory(completed)
+        try await saveDirectory(completed, accountID: account.id)
         directories[completed.connectionID] = completed
         return completed
     }
@@ -939,6 +976,7 @@ extension CloudKitSharingTransport {
         document.publisherGeneration = lease.generation
         try encode(document, into: own.record, key: "payload")
         publisher["lastControlUpdate"] = clock()
+        try await require(account.id)
         let saved = try await save([publisher, own.record], database: container.privateCloudDatabase)
         guard let updated = saved.first(where: { $0.recordID == publisher.recordID })
         else { throw SharingError.unavailable }
@@ -962,11 +1000,10 @@ extension CloudKitSharingTransport {
 
     /// Reuses the existing subscriptions with one incremental reader per database.
     private func configureSubscriptions(accountID: String) async throws {
+        guard currentIdentity?.id == accountID else { throw SharingError.wrongAccount }
         if readerAccountID == accountID, privateReader?.isActive == true, sharedReader?.isActive == true { return }
         resetReaders()
-        let directory = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                                                    appropriateFor: nil, create: true)
-            .appendingPathComponent("Count/Sharing/CloudCache", isDirectory: true)
+        let directory = try SharingCloudCache.directory()
         let own = try SharingCloudReader(database: container.privateCloudDatabase, accountID: accountID,
                                         subscriptionID: "count-sharing-private", directory: directory)
         let shared = try SharingCloudReader(database: container.sharedCloudDatabase, accountID: accountID,
@@ -991,7 +1028,7 @@ extension CloudKitSharingTransport {
     }
 
     /// Persists a directory payload in the private database.
-    private func saveDirectory(_ directory: Directory) async throws {
+    private func saveDirectory(_ directory: Directory, accountID: String) async throws {
 
         try await ensureZone()
         let id = CKRecord.ID(recordName: "directory-\(directory.connectionID)", zoneID: zoneID)
@@ -1003,6 +1040,8 @@ extension CloudKitSharingTransport {
             recordID: id
         )
         try encode(directory, into: record, key: "payload")
+        // A recipient's private directory names the inviter as owner, so check the caller.
+        try await require(accountID)
         try await save([record], database: container.privateCloudDatabase)
     }
     /// Creates or reuses the read-write setup share for the invitee.
@@ -1016,6 +1055,7 @@ extension CloudKitSharingTransport {
         root["connectionID"] = connection.id.uuidString
         _ = try await createShare(
             root: root,
+            accountID: account.id,
             peerID: connection.invitee.id,
             permission: .readWrite,
             title: String(localized: "Invitation to share calorie cards")
@@ -1023,8 +1063,9 @@ extension CloudKitSharingTransport {
         return Directory(connectionID: connection.id, setupID: id, ownerID: account.id)
     }
     /// Saves a private share with the selected permission and optional publisher authority record.
-    private func createShare(root: CKRecord, peerID: String, permission: CKShare.ParticipantPermission,
-                             title: String, authority: CKRecord? = nil) async throws -> CKShare {
+    private func createShare(root: CKRecord, accountID: String, peerID: String,
+                             permission: CKShare.ParticipantPermission, title: String,
+                             authority: CKRecord? = nil) async throws -> CKShare {
 
         let share = CKShare(rootRecord: root)
         share.publicPermission = .none
@@ -1032,6 +1073,7 @@ extension CloudKitSharingTransport {
         let participant = try await container.shareParticipant(forUserRecordID: CKRecord.ID(recordName: peerID))
         participant.permission = permission
         share.addParticipant(participant)
+        try await require(accountID)
         let saved = try await save([root, share] + (authority.map { [$0] } ?? []), database: container.privateCloudDatabase)
         guard let result = saved.first(where: { $0.recordID == share.recordID }) as? CKShare,
               result.url != nil
@@ -1062,8 +1104,11 @@ extension CloudKitSharingTransport {
         record["connectionID"] = directory.connectionID.uuidString
         record["ownerID"] = account.id
         var document = document
-        if document.connection.inviter.id == account.id { document.connection.inviter.displayName = displayName }
-        if document.connection.invitee.id == account.id { document.connection.invitee.displayName = displayName }
+        let name = displayName(account.id)
+        if !name.isEmpty {
+            if document.connection.inviter.id == account.id { document.connection.inviter.displayName = name }
+            if document.connection.invitee.id == account.id { document.connection.invitee.displayName = name }
+        }
         var publisherAuthority: CKRecord?
         if let publisher = try await optionalRecord(
             CKRecord.ID(recordName: "publisher", zoneID: zoneID),
@@ -1080,18 +1125,21 @@ extension CloudKitSharingTransport {
             guard let peer = document.connection.peer(of: account.id) else { throw SharingError.wrongAccount }
             url = try await createShare(
                 root: record,
+                accountID: account.id,
                 peerID: peer.id,
                 permission: .readOnly,
                 title: String(localized: "Sharing permissions"),
                 authority: publisherAuthority
             ).url
         } else {
+            try await require(account.id)
             try await save([record] + (publisherAuthority.map { [$0] } ?? []), database: container.privateCloudDatabase)
             if let shareID = record.share?.recordID,
                let share = try await container.privateCloudDatabase.record(for: shareID) as? CKShare { url = share.url }
         }
         guard let url else { throw SharingError.unavailable }
         let setup = try await database(for: directory).record(for: directory.setupID)
+        try await require(account.id)
         setup[controlField(accountID: account.id, connection: document.connection)] = url.absoluteString
         try await save([setup], database: database(for: directory))
     }
@@ -1270,6 +1318,7 @@ extension CloudKitSharingTransport {
     /// Saves records atomically only if their server versions have not changed.
     private func save(_ records: [CKRecord], database: CKDatabase) async throws -> [CKRecord] {
 
+        let targetReader = reader(for: database)
         let result = try await database.modifyRecords(
             saving: records,
             deleting: [],
@@ -1280,12 +1329,13 @@ extension CloudKitSharingTransport {
             guard let result = result.saveResults[record.recordID] else { throw SharingError.unavailable }
             return try result.get()
         }
-        try reader(for: database)?.apply(saving: saved)
+        try targetReader?.apply(saving: saved)
         return saved
     }
     /// Deletes record IDs in batches of 200 and propagates CloudKit errors.
     private func delete(_ ids: [CKRecord.ID], database: CKDatabase) async throws {
 
+        let targetReader = reader(for: database)
         for start in stride(from: 0, to: ids.count, by: 200) {
             let batch = Array(ids[start..<min(start + 200, ids.count)])
             let result = try await database.modifyRecords(
@@ -1294,7 +1344,7 @@ extension CloudKitSharingTransport {
                 atomically: true
             )
             for result in result.deleteResults.values { try result.get() }
-            try reader(for: database)?.apply(deleting: batch)
+            try targetReader?.apply(deleting: batch)
         }
     }
     /// Reads the incremental raw cache. Callers still verify live authority and consent.

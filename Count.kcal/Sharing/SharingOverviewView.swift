@@ -634,6 +634,7 @@ struct SharingNameEditor: View {
     @FocusState private var isFocused: Bool
 
     @State private var name: String
+    @State private var draftAccountID: String?
     @State private var contentHeight: CGFloat = 180
     @State private var navigationHeight: CGFloat = 0
 
@@ -644,6 +645,7 @@ struct SharingNameEditor: View {
         self.runtime = runtime
         self.onSaved = onSaved
         _name = State(initialValue: runtime.displayName)
+        _draftAccountID = State(initialValue: runtime.coordinator?.identity?.id)
     }
 
     var body: some View {
@@ -652,6 +654,7 @@ struct SharingNameEditor: View {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 8) {
                         TextField("Name", text: $name)
+                            .disabled(!runtime.isFixture && draftAccountID == nil)
                             .textContentType(.nickname)
                             .focused($isFocused)
                             .submitLabel(onSaved == nil ? .done : .continue)
@@ -707,6 +710,10 @@ struct SharingNameEditor: View {
         .presentationDetents([.height(contentHeight + navigationHeight)])
         .presentationDragIndicator(.visible)
         .onAppear { runtime.clearError() }
+        .onChange(of: runtime.coordinator?.identity?.id) { _, id in
+            draftAccountID = id
+            name = runtime.displayName
+        }
     }
 
 }
@@ -716,6 +723,7 @@ extension SharingNameEditor {
     private var saveIsDisabled: Bool {
         name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || name.count > 80 || name == runtime.displayName
+            || (!runtime.isFixture && (draftAccountID == nil || draftAccountID != runtime.coordinator?.verifiedAccount?.id))
     }
 
     private func save() {

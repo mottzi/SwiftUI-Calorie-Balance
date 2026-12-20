@@ -8,6 +8,20 @@ import UIKit
 /// Calorie snapshot freshness, privacy, date windows, and card rendering coverage.
 struct SharingSnapshotTests {
 
+    @MainActor @Test(arguments: [Calendar.Identifier.buddhist, .japanese, .islamic])
+    func standaloneStreakUsesGregorianSenderDay(_ identifier: Calendar.Identifier) {
+        var userCalendar = Calendar(identifier: identifier)
+        userCalendar.timeZone = TimeZone(identifier: "Europe/Zurich")!
+        let now = date("2026-10-24T22:30:00Z")
+        let color = SharingFixtures.snapshot(day: now, capturedAt: now).appearance.burned
+        let snapshot = SharingStreakBuilder.snapshot(.init(days: 5, color: color), settings: .shared,
+                                                     now: now, userCalendar: userCalendar)
+        #expect(snapshot.isSupported)
+        #expect(snapshot.senderLocalDate == "2026-10-25")
+        #expect(snapshot.dayEnd.timeIntervalSince(snapshot.dayStart) == 25 * 3600)
+        #expect(SharingDateWindow.permits(snapshot, scope: .goals, now: now))
+    }
+
     @MainActor @Test(arguments: ["en_US", "de_DE", "fr_FR", "es_ES", "zh_Hans"])
     /// Checks that localized sharing ages change on minute boundaries during the first two minutes.
     func sharingAgeUsesCompletedMinutesWithoutSeconds(_ identifier: String) {

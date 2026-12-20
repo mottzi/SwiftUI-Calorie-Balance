@@ -11,8 +11,9 @@ enum SharingStreakBuilder {
     }
 
     static func snapshot(_ streak: CalorieCardSnapshot.StreakSummary?, settings: Settings,
-                         now: Date = .now) -> CalorieCardSnapshot {
-        let calendar = Calendar.current
+                         now: Date = .now, userCalendar: Calendar = .current) -> CalorieCardSnapshot {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = userCalendar.timeZone
         let start = calendar.startOfDay(for: now)
         var snapshot = CalorieCardSnapshot(
             senderLocalDate: CalorieCardSnapshot.localDate(for: start, calendar: calendar),

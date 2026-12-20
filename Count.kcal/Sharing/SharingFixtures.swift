@@ -238,6 +238,10 @@ final class FakeSharingTransport: SharingTransport {
     /// Account status returned to the coordinator.
     var status: SharingAccountStatus
 
+    /// Simulates a freshly launched transport whose directories have not been discovered.
+    var requiresDiscovery = false
+    private var discoveredIDs: Set<UUID> = []
+
     /// Whether the next account check waits for the test to resume it.
     var pauseNextAccountCheck = false
 
@@ -273,6 +277,7 @@ final class FakeSharingTransport: SharingTransport {
             await server.fetchGate.suspend()
             try Task.checkCancellation()
         }
+        discoveredIDs.formUnion(captured.map(\.id))
         return captured
     }
 
@@ -281,6 +286,9 @@ final class FakeSharingTransport: SharingTransport {
 
         try authenticate(account.id)
         guard mutation.actorID == account.id else { throw SharingError.wrongAccount }
+        if requiresDiscovery, mutation.expectedRevision > 0, !discoveredIDs.contains(mutation.connection.id) {
+            throw SharingError.invalidConnection
+        }
         if server.failCommits { throw SharingError.unavailable }
         if let result = server.committed[mutation.id] { return result }
         var result = try SharingConsent.applying(

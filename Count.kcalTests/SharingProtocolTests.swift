@@ -1,10 +1,273 @@
 import Foundation
+import SQLite3
 import Testing
 @testable import Count_kcal
 
 @Suite(.serialized) @MainActor
 /// Coordinator and fake transport protocol tests.
 struct SharingProtocolTests {
+
+    @Test(arguments: ["accept", "decline", "cancel", "expand", "expandAsInviter"])
+    func restoredDecisionsDiscoverDirectoriesBeforeCommitting(_ action: String) async throws {
+        let pair = try SharingTestPair()
+        let inviter = action == "cancel" || action == "expandAsInviter"
+        let actor = inviter ? pair.alice : pair.bob
+        let identity = inviter ? SharingFixtures.alice : SharingFixtures.bob
+        let store = inviter ? pair.aliceStore : pair.bobStore
+        let id: UUID
+        if action.hasPrefix("expand") {
+            id = try await pair.connect(scopes: [.today])
+            try actor.enqueueScopeChange(connectionID: id, to: [.today, .history])
+        } else {
+            await pair.alice.verifyAccount()
+            id = try await pair.alice.propose(to: SharingFixtures.bob)
+            await pair.bob.refresh()
+            let proposal = try #require(actor.connections.first?.proposal)
+            switch action {
+                case "accept": try actor.enqueueAcceptance(connectionID: id, proposalID: proposal.id)
+                case "decline": try actor.enqueueDecline(connectionID: id, proposalID: proposal.id)
+                default: try actor.enqueueCancellation(connectionID: id, proposalID: proposal.id)
+            }
+        }
+        let queued = try #require(actor.state.pendingMutations.first)
+        let transport = pair.server.transport(for: identity)
+        transport.requiresDiscovery = true
+        let restored = SharingCoordinator(store: store, transport: transport, deviceID: actor.deviceID,
+                                          clock: { pair.time.now })
+        // Simulate partial discovery before a later successful read.
+        let remote = pair.server.connections.removeValue(forKey: id)
+        await restored.refresh()
+        #expect(try store.load(accountID: identity.id).pendingMutations == [queued])
+        pair.server.connections[id] = remote
+        await restored.retry()
+        #expect(restored.state.pendingMutations.isEmpty)
+        #expect(pair.server.committed[queued.id] != nil)
+        let result = try #require(pair.server.connections[id])
+        if action.hasPrefix("expand") {
+            #expect(result.proposal?.scopes == [.today, .history])
+        } else {
+            #expect(result.proposal == nil)
+            #expect(result.scopes == (action == "accept" ? [.today] : []))
+        }
+    }
+
+    @Test(arguments: [true, false], [true, false])
+    func expiredOfflineProposalAndCancellationDoNotBlockFutureRequests(initial: Bool, orphaned: Bool) async throws {
+        let pair = try SharingTestPair()
+        let id: UUID
+        if initial {
+            await pair.alice.verifyAccount()
+            pair.server.failCommits = true
+            id = try await pair.alice.propose(to: SharingFixtures.bob)
+        } else {
+            id = try await pair.connect(scopes: [.today])
+            try pair.alice.enqueueScopeChange(connectionID: id, to: [.today, .history])
+        }
+        let proposal = try #require(pair.alice.connections.first?.proposal)
+        try pair.alice.enqueueCancellation(connectionID: id, proposalID: proposal.id)
+        var saved = try pair.aliceStore.load(accountID: SharingFixtures.alice.id)
+        #expect(saved.pendingMutations.count == 2)
+        if orphaned {
+            // Older versions discarded the expired proposal but retained its cancellation.
+            saved.pendingMutations.removeFirst()
+            try pair.aliceStore.save(saved, accountID: SharingFixtures.alice.id)
+        }
+        pair.server.failCommits = false
+        pair.time.now = proposal.expiresAt
+        let restored = SharingCoordinator(store: pair.aliceStore, transport: pair.aliceTransport,
+                                          deviceID: pair.alice.deviceID, clock: { pair.time.now })
+        await restored.refresh()
+        #expect(restored.refreshFailure == nil)
+        #expect(restored.state.pendingMutations.isEmpty)
+        #expect(try pair.aliceStore.load(accountID: SharingFixtures.alice.id).pendingMutations.isEmpty)
+        if initial {
+            #expect(pair.server.connections[id] == nil)
+            let replacement = try await restored.propose(to: SharingFixtures.bob)
+            #expect(pair.server.connections[replacement]?.proposal != nil)
+        } else {
+            #expect(restored.connections.first?.revision == pair.server.connections[id]?.revision)
+            try await restored.changeScopes(connectionID: id, to: [.today, .history])
+            #expect(pair.server.connections[id]?.proposal?.scopes == [.today, .history])
+        }
+    }
+
+    @Test
+    func peerPauseSupersedesTheEntireOfflineProposalChain() async throws {
+        let pair = try SharingTestPair()
+        let (id, first) = try await pair.queueReplacementProposal()
+        try await pair.bob.changeScopes(connectionID: id, to: [])
+        let paused = try #require(pair.server.connections[id])
+        #expect(paused.revision == first.baseRevision + 1)
+        await pair.alice.retry()
+        #expect(pair.alice.state.pendingMutations.isEmpty)
+        #expect(pair.alice.connections.first == paused)
+        pair.time.now = first.expiresAt + 1
+        await pair.alice.refresh()
+        #expect(pair.alice.connections.first == paused)
+        #expect(try pair.aliceStore.load(accountID: SharingFixtures.alice.id).connections == [paused])
+    }
+
+    @Test
+    func staggeredExpiryRestoresTheBaseBeforeTheReplacementExpires() async throws {
+        let pair = try SharingTestPair()
+        let (id, first) = try await pair.queueReplacementProposal()
+        let base = try #require(pair.server.connections[id])
+        pair.time.now = first.expiresAt
+        pair.alice.purgeExpiredCache()
+        let saved = try pair.aliceStore.load(accountID: SharingFixtures.alice.id)
+        #expect(saved.pendingMutations.isEmpty)
+        #expect(saved.connections == [base])
+        pair.time.now += 1
+        let restored = SharingCoordinator(store: pair.aliceStore, transport: pair.aliceTransport,
+                                          deviceID: pair.alice.deviceID, clock: { pair.time.now })
+        await restored.refresh()
+        #expect(restored.connections == [base])
+        try await restored.changeScopes(connectionID: id, to: [.today, .history])
+        #expect(pair.server.connections[id]?.proposal?.scopes == [.today, .history])
+    }
+
+    @Test(arguments: [true, false], ["expiry", "peerPause", "offline"])
+    func restrictionsSurviveDiscardingAnOfflineProposalChain(remove: Bool, reason: String) async throws {
+        let pair = try SharingTestPair()
+        let (id, first) = try await pair.queueReplacementProposal()
+        let decisions = pair.alice.state.pendingMutations
+        if remove { try pair.alice.enqueueRemoval(connectionID: id) }
+        else { try pair.alice.enqueueScopeChange(connectionID: id, to: []) }
+        var saved = try pair.aliceStore.load(accountID: SharingFixtures.alice.id)
+        #expect(saved.pendingRevocations.count == 2)
+        #expect(saved.pendingMutations.map(\.action) == [remove ? .remove : .reduce(to: [])])
+        if reason != "offline" {
+            // Also exercise reconciliation of a persisted chain preceding a restriction.
+            saved.pendingMutations.insert(contentsOf: decisions, at: 0)
+            try pair.aliceStore.save(saved, accountID: SharingFixtures.alice.id)
+        }
+        if reason == "expiry" { pair.time.now = first.expiresAt }
+        if reason == "peerPause" { try await pair.bob.changeScopes(connectionID: id, to: []) }
+        let restored = SharingCoordinator(store: pair.aliceStore, transport: pair.aliceTransport,
+                                          deviceID: pair.alice.deviceID, clock: { pair.time.now })
+        await restored.retry()
+        let serverRevision = try #require(pair.server.connections[id]?.revision)
+        #expect(restored.state.connections.first?.scopes.isEmpty == true)
+        #expect(restored.state.connections.first?.removed == remove)
+        #expect(restored.state.pendingMutations.allSatisfy {
+            $0.action == (remove ? .remove : .reduce(to: [])) && $0.expectedRevision == serverRevision
+        })
+        await restored.retry()
+        #expect(restored.state.pendingMutations.isEmpty)
+        #expect(restored.pendingRevocations.isEmpty)
+        #expect(saved.pendingRevocations.allSatisfy { pair.server.revoked.contains($0) })
+        #expect(pair.server.connections[id]?.scopes.isEmpty == true)
+        #expect(pair.server.connections[id]?.removed == remove)
+        #expect(restored.state.connections.first == pair.server.connections[id])
+    }
+
+    @Test
+    func cancellationSurvivesAnUnacknowledgedButCommittedProposal() async throws {
+        let pair = try SharingTestPair()
+        let id = try await pair.connect(scopes: [.today])
+        try pair.alice.enqueueScopeChange(connectionID: id, to: [.today, .history])
+        let event = try #require(pair.alice.state.pendingMutations.first)
+        let result = try await pair.aliceTransport.commit(event, as: SharingFixtures.alice)
+        let proposal = try #require(result.proposal)
+        try await pair.alice.cancel(connectionID: id, proposalID: proposal.id)
+        #expect(pair.alice.state.pendingMutations.isEmpty)
+        #expect(pair.server.connections[id]?.proposal == nil)
+        #expect(pair.server.connections[id]?.scopes == [.today])
+    }
+
+    @Test(arguments: ["accept", "decline", "cancel", "pause", "remove"])
+    func firstDecisionAfterFailedColdDiscoveryCommitsOnReconnect(_ action: String) async throws {
+        let pair = try SharingTestPair()
+        let id: UUID
+        if action == "pause" || action == "remove" {
+            id = try await pair.connect(scopes: [.today])
+        } else if action == "cancel" {
+            await pair.alice.verifyAccount()
+            id = try await pair.alice.propose(to: SharingFixtures.bob)
+        } else {
+            await pair.bob.verifyAccount()
+            id = try await pair.bob.propose(to: SharingFixtures.alice)
+            await pair.alice.refresh()
+        }
+        let cold = pair.server.transport(for: SharingFixtures.alice)
+        cold.requiresDiscovery = true
+        let restored = SharingCoordinator(store: pair.aliceStore, transport: cold, deviceID: pair.alice.deviceID,
+                                          clock: { pair.time.now })
+        pair.server.failFetch = true
+        await restored.refresh()
+        #expect(restored.refreshFailure != nil)
+        #expect(restored.state.pendingMutations.isEmpty)
+        pair.server.failFetch = false
+        switch action {
+            case "pause": try restored.enqueueScopeChange(connectionID: id, to: [])
+            case "remove": try restored.enqueueRemoval(connectionID: id)
+            default:
+                let proposal = try #require(restored.connections.first?.proposal)
+                if action == "accept" { try restored.enqueueAcceptance(connectionID: id, proposalID: proposal.id) }
+                else if action == "decline" { try restored.enqueueDecline(connectionID: id, proposalID: proposal.id) }
+                else { try restored.enqueueCancellation(connectionID: id, proposalID: proposal.id) }
+        }
+        let queued = try #require(restored.state.pendingMutations.first)
+        await restored.refresh(.changed)
+        #expect(restored.refreshFailure == nil)
+        #expect(restored.state.pendingMutations.isEmpty)
+        #expect(pair.server.committed[queued.id] != nil)
+    }
+
+    @Test
+    func accountSwitchDuringPublisherClaimDoesNotSaveTheOldAccountsLease() async throws {
+        let pair = try SharingTestPair()
+        await pair.alice.verifyAccount()
+        pair.server.pauseNextPublisherClaim = true
+        let claim = Task { try await pair.alice.preparePublisher() }
+        await pair.server.publisherGate.waitUntilSuspended()
+        pair.aliceTransport.status = .available(SharingFixtures.bob)
+        await pair.alice.verifyAccount()
+        pair.server.publisherGate.resume()
+        await #expect(throws: SharingError.accountUnavailable) { try await claim.value }
+        #expect(pair.server.leases.isEmpty)
+        #expect(pair.alice.state.publisherLease == nil)
+    }
+
+    @Test
+    func unreadableRevocationSurvivesVerificationCleanupAndAccountChanges() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let store = try SharingStore(path: file.path)
+        let pair = try SharingTestPair(aliceStore: store)
+        let id = try await pair.connect(scopes: [.today])
+        try pair.alice.enqueueRemoval(connectionID: id)
+        let original = try store.load(accountID: SharingFixtures.alice.id)
+        #expect(!original.pendingRevocations.isEmpty)
+        var db: OpaquePointer?
+        try #require(sqlite3_open(file.path, &db) == SQLITE_OK)
+        defer { sqlite3_close(db) }
+        try #require(sqlite3_exec(db, "UPDATE sharingAccounts SET payload = '!' || payload", nil, nil, nil) == SQLITE_OK)
+        let restored = SharingCoordinator(store: store, transport: pair.aliceTransport)
+        await restored.verifyAccount()
+        #expect(restored.identity == nil)
+        #expect(restored.accountStatus == .uncertain)
+        restored.purgeExpiredCache()
+        await restored.retry()
+        #expect(restored.identity == nil)
+        pair.aliceTransport.status = .available(SharingFixtures.bob)
+        await restored.verifyAccount()
+        #expect(restored.identity == SharingFixtures.bob)
+        await restored.refresh()
+        #expect(try !store.load(accountID: SharingFixtures.bob.id).connections.isEmpty)
+        pair.aliceTransport.status = .available(SharingFixtures.alice)
+        await restored.verifyAccount()
+        #expect(restored.identity == nil)
+        #expect(restored.connections.isEmpty)
+        #expect(try store.load(accountID: SharingFixtures.bob.id) == SharingLocalState())
+        pair.aliceTransport.status = .signedOut
+        await restored.verifyAccount()
+        try #require(sqlite3_exec(db, "UPDATE sharingAccounts SET payload = substr(payload, 2)", nil, nil, nil) == SQLITE_OK)
+        #expect(try store.load(accountID: SharingFixtures.alice.id) == original)
+        pair.aliceTransport.status = .available(SharingFixtures.alice)
+        await restored.verifyAccount()
+        #expect(restored.pendingRevocations == original.pendingRevocations)
+    }
 
     @Test(arguments: [SharingScope.history, .goals])
     /// Checks that updates to history or goals preserve the timestamp of the displayed Today card.
@@ -871,6 +1134,19 @@ struct SharingProtocolTests {
         #expect(restarted.pendingRevocations.isEmpty)
         #expect(pair.server.revocationAttempts.filter { $0.direction != failedDirection }.count == confirmedAttempts)
         #expect(restarted.connections.first?.scopes == [.today])
+    }
+
+    @Test
+    func pauseAfterUnsentExpansionRebasesOnEarlierServerRevision() async throws {
+        let pair = try SharingTestPair()
+        let id = try await pair.connect(scopes: [.today])
+        try pair.alice.enqueueScopeChange(connectionID: id, to: [.today, .history])
+        try pair.alice.enqueueScopeChange(connectionID: id, to: [])
+        await pair.alice.refresh()
+        #expect(pair.alice.state.pendingMutations.first?.expectedRevision == pair.server.connections[id]?.revision)
+        await pair.alice.retry()
+        #expect(pair.alice.state.pendingMutations.isEmpty)
+        #expect(pair.server.connections[id]?.scopes.isEmpty == true)
     }
 
     @Test
@@ -2001,6 +2277,19 @@ private struct SharingTestPair {
         #expect(alice.connections.first?.scopes == scopes)
         #expect(scopes.allSatisfy { bob.connections.first?.isReady($0) == true })
         return id
+    }
+
+    /// Queue a proposal, its cancellation and a replacement expiring one second later.
+    func queueReplacementProposal() async throws -> (UUID, SharingProposal) {
+        let id = try await connect(scopes: [.today])
+        try alice.enqueueScopeChange(connectionID: id, to: [.today, .history])
+        let first = try #require(alice.connections.first?.proposal)
+        try alice.enqueueCancellation(connectionID: id, proposalID: first.id)
+        time.now += 1
+        try alice.enqueueScopeChange(connectionID: id, to: [.today, .goals])
+        #expect(alice.state.pendingMutations.map(\.expectedRevision) == [2, 3, 4])
+        #expect(alice.connections.first?.revision == 5)
+        return (id, first)
     }
 
     /// Adds a third account to the shared fake service.
