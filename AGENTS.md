@@ -1,7 +1,3 @@
-# Prose output
-
-Use `~/.agents/skills/unslop/SKILL.md` for prose presented to the user when the skill is installed on the current Mac. If it is missing, follow the session's writing instructions.
-
 ## Downloads folder
 
 The downloads folder is `/Users/berken/Library/Mobile Documents/com~apple~CloudDocs/Downloads`.
