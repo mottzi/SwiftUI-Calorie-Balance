@@ -9,24 +9,26 @@ struct SharingUpdateLabel: View {
     var style: Style = .relative
 
     var body: some View {
-        TimelineView(.periodic(from: date, by: 60)) { context in
-            label(
-                Text(
-                    verbatim: Self.relativeTime(
-                        from: date,
-                        to: context.date,
-                        locale: locale,
-                        calendar: calendar
-                    )
-                )
-            )
+        if case .lastShared(let days) = style {
+            Text("Last shared \(Text(verbatim: SharingDateWindow.relativeDay(days, locale: locale)))")
+        } else {
+            TimelineView(.periodic(from: date, by: 60)) { context in
+                let time = Text(verbatim: Self.relativeTime(
+                    from: date, to: context.date, locale: locale, calendar: calendar
+                ))
+                if case .updated = style {
+                    Text("Updated \(time)")
+                } else {
+                    time.accessibilityLabel(Text("Last shared \(time)"))
+                }
+            }
         }
     }
 
     /// Wording for a current update, an earlier share, or relative time alone.
     enum Style {
         case updated
-        case lastShared
+        case lastShared(Int)
         case relative
     }
 
@@ -48,14 +50,12 @@ extension SharingUpdateLabel {
 
 }
 
-extension SharingUpdateLabel {
-
-    private func label(_ relativeTime: Text) -> Text {
-        switch style {
-            case .updated: Text("Updated \(relativeTime)")
-            case .lastShared: Text("Last shared \(relativeTime)")
-            case .relative: relativeTime.accessibilityLabel(Text("Last shared \(relativeTime)"))
+extension SharingCoordinator.CardStatus {
+    var caption: LocalizedStringResource? {
+        switch self {
+        case .settingUp: "Setting up sharing"
+        case .unavailable: "Updates automatically"
+        default: nil
         }
     }
-
 }

@@ -868,13 +868,13 @@ struct SharingRuntimeTests {
         let id = try await session.connect(scopes: [.today])
         var connection = try #require(session.alice.connections.first { $0.id == id })
         #expect(connection.sharingStatus == LocalizedStringResource("No update yet today"))
-        #expect(connection.setupCaption == nil)
+        #expect(session.alice.cardStatus(connectionID: id).caption == LocalizedStringResource("Setting up sharing"))
         connection.grants[0].readyAccountIDs.removeAll()
         #expect(connection.sharingStatus == LocalizedStringResource("No update yet today"))
-        #expect(connection.setupCaption == LocalizedStringResource("Setting up sharing"))
+        #expect(session.alice.cardStatus(for: connection, snapshot: nil).caption == LocalizedStringResource("Setting up sharing"))
         connection.grants.removeAll()
         #expect(connection.sharingStatus == LocalizedStringResource("Sharing paused"))
-        #expect(connection.setupCaption == nil)
+        #expect(session.alice.cardStatus(for: connection, snapshot: nil).caption == nil)
     }
 
     @Test

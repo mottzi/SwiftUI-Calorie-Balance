@@ -22,6 +22,11 @@ struct WatchSharingSnapshot: Codable, Equatable, Sendable {
         var lastSharedAt: Date?
         var isRemovingAccess = false
 
+        func previousUpdateDays(at date: Date) -> Int? {
+            guard isReady, scopes.contains(.today), today == nil, let lastSharedAt else { return nil }
+            return SharingDateWindow.previousDayCount(since: lastSharedAt, now: date, timeZone: senderTimeZone)
+        }
+
         /// A disconnected watch must expire dates without waiting for another phone update.
         func current(at date: Date) -> Self {
             var result = self

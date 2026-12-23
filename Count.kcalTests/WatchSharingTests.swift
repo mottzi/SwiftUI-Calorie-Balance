@@ -49,6 +49,8 @@ struct WatchSharingTests {
         #expect(before.today != nil)
         #expect(before.streak?.days == 9)
         #expect(after.today == nil)
+        #expect(before.previousUpdateDays(at: card.dayEnd.addingTimeInterval(-1)) == nil)
+        #expect(after.previousUpdateDays(at: card.dayEnd) == 1)
         #expect(after.streak == nil)
         // Today-only permission must never turn an expired card into shared history.
         #expect(after.history.isEmpty)

@@ -25,6 +25,12 @@ struct SharingProtocolTests {
         let request = try #require(pair.bob.incomingRequests.first)
         #expect(request.proposal == proposal)
         try pair.bob.reply(to: request, accept: scenario != "decline")
+        if let accepted = pair.bob.acceptedPreviews.first {
+            #expect(accepted.id == id)
+            #expect(accepted.scopes.isEmpty)
+            #expect(accepted.displayScopes == proposal.scopes)
+            #expect(pair.bob.cardStatus(for: accepted, snapshot: nil) == .settingUp)
+        }
         if scenario == "cancel" { try pair.bob.cancelReply(to: request) }
         #expect(pair.bob.incomingRequests.isEmpty)
         #expect(pair.bob.connections.isEmpty && pair.bob.state.pendingMutations.isEmpty)
@@ -437,6 +443,88 @@ struct SharingProtocolTests {
         })
         #expect(pair.bob.summarySnapshot(connectionID: id)?.id == today.id)
         #expect(pair.bob.summaryUpdatedAt(connectionID: id) == today.capturedAt)
+    }
+
+    @Test(arguments: [false, true])
+    func firstCalorieCardControlsOverviewRegardlessOfDeliveryOrder(_ historyFirst: Bool) async throws {
+        let pair = try SharingTestPair()
+        let id = try await pair.connect(scopes: [.today, .history, .goals])
+        try await pair.alice.takeOverPublisher()
+        let connection = try #require(pair.bob.connections.first)
+        let today = pair.snapshot(active: 0, resting: 0, consumed: 0)
+        let history = SharingFixtures.snapshot(day: pair.time.now.addingTimeInterval(-86400),
+                                               capturedAt: pair.time.now, includeProjection: false)
+        #expect(pair.bob.cardStatus(connectionID: id) == .settingUp)
+        try await pair.alice.publish(snapshot: historyFirst ? history : today)
+        await pair.bob.refresh()
+        let status = pair.bob.cardStatus(connectionID: id)
+        if historyFirst {
+            #expect(pair.bob.snapshots(connectionID: id, scope: .history).count == 1)
+            #expect(status == .settingUp)
+            #expect(pair.bob.summaryUpdatedAt(connectionID: id) == nil)
+            #expect(pair.bob.hidesInitialDecorations(for: connection, status: status))
+        } else {
+            #expect(status == .current(today.capturedAt))
+        }
+
+        try await pair.alice.publish(snapshot: historyFirst ? today : history)
+        await pair.bob.refresh()
+        let final = pair.bob.cardStatus(connectionID: id)
+        #expect(final == .current(today.capturedAt))
+        #expect(!pair.bob.hidesInitialDecorations(for: connection, status: final))
+        #expect(pair.bob.summarySnapshot(connectionID: id)?.now.balance == 0)
+        #expect(pair.bob.snapshots(connectionID: id, scope: .history).count == 1)
+    }
+
+    @Test(arguments: [false, true])
+    func knownColorSurvivesAddingTodayAndResuming(_ pauseFirst: Bool) async throws {
+        let pair = try SharingTestPair()
+        let id = try await pair.connect(scopes: [.history])
+        try await pair.alice.takeOverPublisher()
+        let history = SharingFixtures.snapshot(day: pair.time.now.addingTimeInterval(-86400),
+                                               capturedAt: pair.time.now, includeProjection: false)
+        try await pair.alice.publish(snapshot: history)
+        await pair.bob.refresh()
+        let color = try #require(pair.bob.senderNameColor(connectionID: id))
+        if pauseFirst {
+            try await pair.alice.changeScopes(connectionID: id, to: [])
+            await pair.bob.refresh()
+            #expect(pair.bob.cardStatus(connectionID: id) == .noCards)
+        }
+        pair.time.now += 30
+        try await pair.alice.changeScopes(connectionID: id, to: [.today, .history])
+        await pair.bob.refresh()
+        let proposal = try #require(pair.bob.connections.first?.proposal)
+        try await pair.bob.accept(connectionID: id, proposalID: proposal.id)
+        let connection = try #require(pair.bob.connections.first)
+        let status = pair.bob.cardStatus(connectionID: id)
+        #expect(status == .settingUp)
+        #expect(!pair.bob.hidesInitialDecorations(for: connection, status: status))
+        #expect(pair.bob.senderNameColor(connectionID: id) == color)
+        #expect(pair.bob.snapshots(connectionID: id, scope: .history).isEmpty == pauseFirst)
+    }
+
+    @Test
+    func senderMidnightSurvivesNewerHistoryAndRestartUntilTodayIsRevoked() async throws {
+        let pair = try SharingTestPair()
+        pair.time.now = try #require(ISO8601DateFormatter().date(from: "2026-12-05T22:59:55Z"))
+        let id = try await pair.connect(scopes: [.today, .history])
+        try await pair.alice.takeOverPublisher()
+        let today = pair.snapshot()
+        try await pair.alice.publish(snapshot: today)
+        await pair.bob.refresh()
+        pair.time.now += 10
+        let history = SharingFixtures.snapshot(day: today.capturedAt, capturedAt: pair.time.now, includeProjection: false)
+        try await pair.alice.publish(snapshot: history)
+        await pair.bob.refresh()
+        let restored = SharingCoordinator(store: pair.bobStore, transport: pair.bobTransport, clock: { pair.time.now })
+        await restored.verifyAccount()
+        #expect(restored.cardStatus(connectionID: id) == .previousDay(today.capturedAt, days: 1))
+        #expect(SharingDateWindow.previousDayCount(since: today.capturedAt, now: pair.time.now, timeZone: "UTC") == nil)
+        #expect(SharingDateWindow.previousDayCount(since: today.capturedAt, now: pair.time.now, timeZone: nil) == nil)
+        try restored.enqueueScopeChange(connectionID: id, to: [.history])
+        #expect(restored.state.lastTodayUpdates.isEmpty)
+        #expect(restored.cardStatus(connectionID: id) == .current(history.capturedAt))
     }
 
     @Test
@@ -2366,6 +2454,7 @@ struct SharingProtocolTests {
         #expect(pair.bob.cachedSnapshots.count == 1)
         pair.bobTransport.connectionFetchError = CKError(code)
         await pair.bob.refresh()
+        #expect(pair.bob.cardStatus(connectionID: id) == .unavailable)
         #expect(pair.bob.cachedSnapshots.isEmpty)
         #expect(pair.bob.connections == [connection])
         #expect(pair.bob.state.pendingMutations.isEmpty)

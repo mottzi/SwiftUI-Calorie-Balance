@@ -267,6 +267,11 @@ struct SharingConnection: Codable, Equatable, Sendable, Identifiable {
     /// Scopes with a consent grant.
     var scopes: Set<SharingScope> { Set(grants.map(\.scope)) }
 
+    /// For accepted previews only. Never use proposed scopes to authorize data.
+    var displayScopes: Set<SharingScope> {
+        hasAcceptedSharing ? scopes : proposal?.scopes ?? scopes
+    }
+
     /// Peer identity if the account belongs to this connection.
     func peer(of accountID: String) -> SharingIdentity? {
         if inviter.id == accountID { return invitee }
@@ -465,6 +470,9 @@ struct SharingLocalState: Codable, Equatable, Sendable {
     /// Temporarily suppress reads and writes without changing either person's consent.
     var unverifiedGrants: Set<SharingGrantKey> = []
 
+    /// Display metadata only. A later History or Goals transfer cannot timestamp Today.
+    var lastTodayUpdates: [SharingGrantKey: Date] = [:]
+
     /// Last trusted time zone observed for each sender.
     var senderCalendars: [String: SharingSenderCalendar] = [:]
 
@@ -498,7 +506,7 @@ struct SharingLocalState: Codable, Equatable, Sendable {
         case cleanupPending
 
         /// Trusted sender calendar state.
-        case senderCalendars
+        case senderCalendars, lastTodayUpdates
 
         case senderNameColors
 
@@ -523,6 +531,7 @@ extension SharingLocalState {
         publisherLease = try values.decodeIfPresent(SharingPublisherLease.self, forKey: .publisherLease)
         unverifiedGrants = try values.decodeIfPresent(Set<SharingGrantKey>.self, forKey: .unverifiedGrants) ?? []
         cleanupPending = try values.decodeIfPresent(Bool.self, forKey: .cleanupPending) ?? false
+        lastTodayUpdates = try values.decodeIfPresent([SharingGrantKey: Date].self, forKey: .lastTodayUpdates) ?? [:]
         senderCalendars = try values.decodeIfPresent([String: SharingSenderCalendar].self, forKey: .senderCalendars) ?? [:]
         senderNameColors = try values.decodeIfPresent([String: CalorieCardSnapshot.AdaptiveColor].self, forKey: .senderNameColors) ?? [:]
     }
@@ -683,6 +692,24 @@ enum SharingConsent {
 enum SharingDateWindow {
 
     static let historyDayCount = 6
+
+    /// Count calendar boundaries, even when two captures straddle midnight by seconds.
+    static func previousDayCount(since date: Date, now: Date, timeZone: String?) -> Int? {
+        guard let zone = timeZone.flatMap(TimeZone.init(identifier:)) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date),
+                                           to: calendar.startOfDay(for: now)).day
+        guard let days, days > 0 else { return nil }
+        return days
+    }
+
+    static func relativeDay(_ days: Int, locale: Locale) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = locale
+        formatter.dateTimeStyle = .named
+        return formatter.localizedString(from: DateComponents(day: -days))
+    }
 
     /// Checks whether a snapshot falls within the sender-local scope window.
     static func permits(_ snapshot: CalorieCardSnapshot, scope: SharingScope, now: Date,

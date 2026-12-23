@@ -17,6 +17,9 @@ extension WatchSharingSnapshot {
             let metadata = coordinator.senderMetadata(connectionID: person.id)
             let today = coordinator.snapshots(connectionID: person.id, scope: .today).first?.snapshot
             let history = coordinator.snapshots(connectionID: person.id, scope: .history).map(\.snapshot)
+            let primary = connection.scopes.contains(.today) ? today : history.first
+            let status = coordinator.cardStatus(for: connection, snapshot: primary)
+            let hideDecorations = coordinator.hidesInitialDecorations(for: connection, status: status)
             let timeZone = metadata?.timeZoneIdentifier ?? today?.timeZoneIdentifier ?? history.first?.timeZoneIdentifier
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = timeZone.flatMap(TimeZone.init(identifier:)) ?? .current
@@ -25,15 +28,15 @@ extension WatchSharingSnapshot {
                 name: person.name,
                 revision: connection.revision,
                 scopes: connection.scopes,
-                isReady: connection.scopes.allSatisfy(connection.isReady),
-                nameColor: coordinator.senderNameColor(connectionID: person.id)
+                isReady: status != .settingUp && (connection.scopes != [.goals] || connection.isReady(.goals)),
+                nameColor: hideDecorations ? nil : coordinator.senderNameColor(connectionID: person.id)
                     ?? today?.appearance.resolvedNameColor ?? history.first?.appearance.resolvedNameColor,
                 today: today,
                 history: history,
-                streak: coordinator.streak(connectionID: person.id),
+                streak: hideDecorations ? nil : coordinator.streak(connectionID: person.id),
                 streakExpiresAt: calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: .now)),
                 senderTimeZone: timeZone,
-                lastSharedAt: metadata?.capturedAt,
+                lastSharedAt: connection.scopes.contains(.today) ? status.timestamp : nil,
                 isRemovingAccess: coordinator.pendingRevocations.contains { $0.connectionID == person.id }
             )
         }

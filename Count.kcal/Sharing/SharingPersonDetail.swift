@@ -11,21 +11,33 @@ struct SharingPersonDetail: View {
 
     @State private var mode = GraphMode.now
     @State private var presentedSheet: Sheet?
+    @State private var cancellation: SharingConnection?
 
     let runtime: SharingRuntime
     let coordinator: SharingCoordinator
     let connectionID: UUID
 
-    private var connection: SharingConnection? { coordinator.connections.first { $0.id == connectionID } }
+    private var connection: SharingConnection? {
+        coordinator.connections.first { $0.id == connectionID && $0.hasAcceptedSharing }
+            ?? coordinator.acceptedPreviews.first { $0.id == connectionID }
+    }
+
+    private var cardStatus: SharingCoordinator.CardStatus {
+        guard let connection else { return .noCards }
+        return coordinator.cardStatus(for: connection, snapshot: coordinator.summarySnapshot(connectionID: connectionID))
+    }
 
     private var peerName: String { connection?.peer(of: coordinator.identity?.id ?? "")?.displayName ?? "" }
 
-    private var streak: CalorieCardSnapshot.StreakSummary? { coordinator.streak(connectionID: connectionID) }
+    private var streak: CalorieCardSnapshot.StreakSummary? {
+        guard let connection, !coordinator.hidesInitialDecorations(for: connection, status: cardStatus) else { return nil }
+        return coordinator.streak(connectionID: connectionID)
+    }
 
     private var snapshots: [SharedSnapshotEnvelope] {
         let today = coordinator.snapshots(connectionID: connectionID, scope: .today)
         let history = coordinator.snapshots(connectionID: connectionID, scope: .history)
-        return (today + history).sorted { $0.snapshot.dayStart > $1.snapshot.dayStart }
+        return (today + history).filter { $0.snapshot.isSupported }.sorted { $0.snapshot.dayStart > $1.snapshot.dayStart }
     }
 
     /// Shows permitted daily cards newest first, with any incoming request.
@@ -37,7 +49,7 @@ struct SharingPersonDetail: View {
                         SharedWeekBalanceChart(snapshots: snapshots.map(\.snapshot))
                             .padding(.horizontal, 4)
                     }
-                    if snapshots.isEmpty, let proposal = connection.proposal,
+                    if snapshots.isEmpty, connection.hasAcceptedSharing, let proposal = connection.proposal,
                        proposal.recipientID == coordinator.identity?.id {
                         ContentUnavailableView {
                             Label(connection.requestTitle, systemImage: "person.crop.circle.badge.clock")
@@ -47,7 +59,7 @@ struct SharingPersonDetail: View {
                         }
                     } else if snapshots.isEmpty {
                         ContentUnavailableView {
-                            Label(connection.sharingStatus, systemImage: "person.crop.circle.badge.clock")
+                            Label(SharingConnection.sharingStatus(for: connection.displayScopes), systemImage: "person.crop.circle.badge.clock")
                         } description: {
                             Text(waitingGuidance(connection))
                         } actions: {
@@ -97,7 +109,7 @@ struct SharingPersonDetail: View {
                         .accessibilityHint("Open sharing settings")
                     }
                 }
-                if let updatedAt = coordinator.summaryUpdatedAt(connectionID: connectionID) {
+                if let updatedAt = cardStatus.timestamp {
                     ToolbarItem(placement: .subtitle) {
                         updateSubtitle(date: updatedAt)
                             .lineLimit(1)
@@ -128,6 +140,18 @@ struct SharingPersonDetail: View {
                     SharingRequestConsentView(runtime: runtime, coordinator: coordinator, connectionID: connectionID)
             }
         }
+        .confirmationDialog(
+            peerName,
+            isPresented: Binding(get: { cancellation != nil }, set: { if !$0 { cancellation = nil } }),
+            titleVisibility: .visible,
+            presenting: cancellation
+        ) { preview in
+            Button("Cancel request", role: .destructive) {
+                guard coordinator.acceptedPreviews.contains(preview) else { return }
+                runtime.applyPermissionChange(on: coordinator) { try coordinator.cancelReply(to: preview) }
+            }
+        }
+        .onChange(of: connection?.hasAcceptedSharing) { _, _ in cancellation = nil }
         .onChange(of: snapshots.first(where: { $0.scope == .today })?.snapshot.senderLocalDate) {
             mode = .now
         }
@@ -156,7 +180,7 @@ extension SharingPersonDetail {
                 Text(peerName)
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
-                if let updatedAt = coordinator.summaryUpdatedAt(connectionID: connectionID) {
+                if let updatedAt = cardStatus.timestamp {
                     updateSubtitle(date: updatedAt)
                 }
             }
@@ -182,14 +206,17 @@ extension SharingPersonDetail {
     }
 
     private func updateSubtitle(date: Date) -> some View {
-        SharingUpdateLabel(date: date)
+        let days = cardStatus.previousDays
+        return SharingUpdateLabel(date: date, style: days.map(SharingUpdateLabel.Style.lastShared) ?? .relative)
             .font(.caption)
-            .foregroundStyle(isMissingToday ? Color.red : Color.secondary)
-            .accessibilityValue(isMissingToday ? Text("No update yet today") : Text(""))
+            .foregroundStyle(days != nil ? Color.red : Color.secondary)
+            .accessibilityValue(days != nil ? Text("No update yet today") : Text(""))
     }
 
     private func showPermissions() {
-        if let connection { presentedSheet = .permissions(connection) }
+        guard let connection else { return }
+        if connection.isInitialRequest { cancellation = connection }
+        else { presentedSheet = .permissions(connection) }
     }
 
     private var pageBackground: Color {
@@ -199,17 +226,12 @@ extension SharingPersonDetail {
         return background.color(in: scheme)
     }
 
-    private var isMissingToday: Bool {
-        connection?.scopes.contains(.today) == true
-            && coordinator.snapshots(connectionID: connectionID, scope: .today).isEmpty
-    }
-
     private func waitingGuidance(_ connection: SharingConnection) -> LocalizedStringResource {
-        if connection.scopes.isEmpty { return "Cards stay hidden until both people agree to share." }
-        if !connection.scopes.isEmpty && connection.scopes.isDisjoint(with: [.today, .history]) {
+        if connection.displayScopes.isEmpty { return "Cards stay hidden until both people agree to share." }
+        if connection.displayScopes == [.goals] {
             return "Enable Today or Previous 6 Days to share daily goal results."
         }
-        if let setupCaption = connection.setupCaption { return setupCaption }
+        if let caption = cardStatus.caption { return caption }
         return "Updates arrive when the other person's iPhone sends them."
     }
 

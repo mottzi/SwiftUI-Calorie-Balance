@@ -535,7 +535,8 @@ extension WeekBalanceChartContent {
         .accessibilityLabel(Text(point.id.formatted(
             Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).weekday(.wide).month().day()
         )))
-        .accessibilityValue(point.isLoaded ? Text("\(abs(point.energy.balance))") : Text("Loading calorie data"))
+        .accessibilityValue(point.isLoaded ? Text("\(abs(point.energy.balance))")
+                              : (selectDay == nil ? Text("No data") : Text("Loading calorie data")))
         .accessibilityAddTraits(isDaySelected(barDay: point.id) ? .isSelected : [])
     }
 

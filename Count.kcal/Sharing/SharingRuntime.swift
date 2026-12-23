@@ -300,13 +300,21 @@ final class SharingRuntime {
     }
 
     /// Real and local sample people use the same screens with their own coordinator.
-    var people: [SharingPerson] {
-        var result = coordinator.map { coordinator in
-            coordinator.connections.filter { $0.hasAcceptedSharing }.map {
-                SharingPerson(connection: $0, coordinator: coordinator)
-            }
+    var people: [SharingPerson] { people(includingPreviews: false) }
+
+    /// Pending replies appear in the iPhone list only. They never grant access.
+    var overviewPeople: [SharingPerson] { people(includingPreviews: true) }
+
+    private func people(includingPreviews: Bool) -> [SharingPerson] {
+        var result: [SharingPerson] = coordinator.map { coordinator in
+            var connections = coordinator.connections.filter(\.hasAcceptedSharing)
+            if includingPreviews { connections += coordinator.acceptedPreviews }
+            return connections.map { SharingPerson(connection: $0, coordinator: coordinator) }
         } ?? []
-        result.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        result.sort {
+            let order = $0.name.localizedStandardCompare($1.name)
+            return order == .orderedSame ? $0.id.uuidString < $1.id.uuidString : order == .orderedAscending
+        }
         #if DEBUG
         if samplePeopleEnabled, let samples = samplePeople {
             result += samples.people

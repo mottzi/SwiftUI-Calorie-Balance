@@ -98,7 +98,8 @@ private struct WatchSharingRow: View {
                 } else if let snapshot = person.summary {
                     WatchSharingBalanceText(values: snapshot.now, unit: snapshot.energyUnit.rawValue)
                     if person.scopes.contains(.today) {
-                        WatchSharingTimestamp(date: snapshot.capturedAt, isMissing: false)
+                        Text(snapshot.capturedAt, format: .relative(presentation: .named, unitsStyle: .abbreviated))
+                            .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                     } else {
                         Text(snapshot.dayTitle())
                             .font(.caption2)
@@ -108,8 +109,8 @@ private struct WatchSharingRow: View {
                 } else {
                     Text(person.status).font(.caption2).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    if person.scopes.contains(.today), let date = person.lastSharedAt {
-                        WatchSharingTimestamp(date: date, isMissing: true)
+                    if let days = person.previousUpdateDays(at: .now) {
+                        WatchLastSharedDay(days: days)
                     } else if person.scopes.isEmpty && person.isRemovingAccess {
                         Text("Waiting for iCloud").font(.caption2).foregroundStyle(.secondary)
                     } else {
@@ -328,7 +329,8 @@ private struct WatchSharingEmptyPerson: View {
                 Image(systemName: "pause.circle")
                     .font(.title2).foregroundStyle(.secondary).accessibilityHidden(true)
             } else if !person.isReady {
-                ProgressView().controlSize(.small).accessibilityHidden(true)
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.title3).foregroundStyle(.secondary).accessibilityHidden(true)
             } else if person.scopes == [.goals] {
                 Image(systemName: "flame")
                     .font(.title2).foregroundStyle(.secondary).accessibilityHidden(true)
@@ -337,9 +339,8 @@ private struct WatchSharingEmptyPerson: View {
                     .font(.title3).foregroundStyle(.secondary).accessibilityHidden(true)
             }
             Text(person.status).font(.headline)
-            if person.scopes.contains(.today), let date = person.lastSharedAt {
-                Text("Last shared \(Text(date, format: .relative(presentation: .named)))")
-                    .font(.caption2).foregroundStyle(.secondary)
+            if let days = person.previousUpdateDays(at: .now) {
+                WatchLastSharedDay(days: days)
             }
         }
         .lineLimit(nil)
@@ -710,16 +711,14 @@ private struct WatchSharingBalanceText: View {
     }
 }
 
-/// Relative time for a shared card or the last update if today's card is missing.
-private struct WatchSharingTimestamp: View {
-    let date: Date
-    let isMissing: Bool
+private struct WatchLastSharedDay: View {
+    @Environment(\.locale) private var locale
+    let days: Int
 
     var body: some View {
-        Text(date, format: .relative(presentation: .named, unitsStyle: .abbreviated))
+        Text("Last shared \(Text(verbatim: SharingDateWindow.relativeDay(days, locale: locale)))")
             .font(.caption2)
-            .foregroundStyle(isMissing ? Color.red : .secondary)
-            .lineLimit(1)
+            .foregroundStyle(.red)
     }
 }
 

@@ -552,14 +552,58 @@ final class SharingCoordinator {
         return snapshots(connectionID: connectionID, scope: scope).first?.snapshot
     }
 
-    /// Capture time of the displayed card, or the last shared time if Today has no card.
-    func summaryUpdatedAt(connectionID: UUID) -> Date? {
-        if let snapshot = summarySnapshot(connectionID: connectionID) {
-            return snapshot.isSupported ? snapshot.capturedAt : nil
+    /// Presentation only. Consent and first delivery are separate events.
+    enum CardStatus: Equatable {
+        case noCards
+        case settingUp
+        case unavailable
+        case current(Date)
+        case previousDay(Date, days: Int)
+
+        var previousDays: Int? {
+            if case .previousDay(_, let days) = self { return days }
+            return nil
         }
-        guard connections.first(where: { $0.id == connectionID })?.scopes.contains(.today) == true
-            else { return nil }
-        return senderMetadata(connectionID: connectionID)?.capturedAt
+
+        var timestamp: Date? {
+            switch self {
+            case .current(let date), .previousDay(let date, _): date
+            default: nil
+            }
+        }
+    }
+
+    func cardStatus(for connection: SharingConnection, snapshot: CalorieCardSnapshot?) -> CardStatus {
+        if let snapshot { return snapshot.isSupported ? .current(snapshot.capturedAt) : .unavailable }
+        let scopes = connection.displayScopes
+        guard !scopes.isDisjoint(with: [.today, .history]) else { return .noCards }
+        if !connection.hasAcceptedSharing { return .settingUp }
+        let primary: SharingScope = scopes.contains(.today) ? .today : .history
+        guard let grant = connection.grants.first(where: { $0.scope == primary }) else { return .unavailable }
+        let key = SharingGrantKey(connection.id, grant)
+        guard !state.unverifiedGrants.contains(key) else { return .unavailable }
+        guard primary == .today, let date = state.lastTodayUpdates[key] else { return .settingUp }
+        guard connection.isReady(.today),
+              let days = SharingDateWindow.previousDayCount(
+                since: date, now: clock(), timeZone: senderMetadata(connectionID: connection.id)?.timeZoneIdentifier
+              ) else { return .unavailable }
+        return .previousDay(date, days: days)
+    }
+
+    /// Avoid revealing the order in which name color, streak and calories arrive.
+    func hidesInitialDecorations(for connection: SharingConnection, status: CardStatus) -> Bool {
+        guard status == .settingUp, connection.firstAcceptedAt == connection.sharingStartedAt,
+              Set(connection.grants.map(\.generation)).count <= 1 else { return false }
+        return true
+    }
+
+    func cardStatus(connectionID: UUID) -> CardStatus {
+        guard let connection = connections.first(where: { $0.id == connectionID }) else { return .noCards }
+        return cardStatus(for: connection, snapshot: summarySnapshot(connectionID: connectionID))
+    }
+
+    func summaryUpdatedAt(connectionID: UUID) -> Date? {
+        cardStatus(connectionID: connectionID).timestamp
     }
 
     /// Full sender count is available only through its own current consent grant.
@@ -670,10 +714,12 @@ final class SharingCoordinator {
         })
         let calendars = state.senderCalendars.filter { permittedSenders.contains($0.key) }
         state.senderCalendars = calendars
-        if !state.unverifiedGrants.isEmpty {
-            state.unverifiedGrants.formIntersection(connections.flatMap { connection in
+        if !state.unverifiedGrants.isEmpty || !state.lastTodayUpdates.isEmpty {
+            let active = Set(connections.flatMap { connection in
                 connection.grants.map { SharingGrantKey(connection.id, $0) }
             })
+            state.unverifiedGrants.formIntersection(active)
+            state.lastTodayUpdates = state.lastTodayUpdates.filter { active.contains($0.key) }
         }
         let permittedSnapshots = state.snapshots.filter { canDisplay($0) }
         state.snapshots = permittedSnapshots.map { envelope in
@@ -1353,6 +1399,15 @@ extension SharingCoordinator {
     private func observeSenderCalendar(_ envelope: SharedSnapshotEnvelope) {
 
         guard isTrustedEnvelope(envelope) else { return }
+        // Record independently of sender-wide metadata. Goals may arrive before
+        // the matching calorie card, even with the same capture time.
+        if envelope.scope == .today,
+           let grant = connections.first(where: { $0.id == envelope.connectionID })?.grants.first(where: { $0.scope == .today }) {
+            let key = SharingGrantKey(envelope.connectionID, grant)
+            if envelope.snapshot.capturedAt > (state.lastTodayUpdates[key] ?? .distantPast) {
+                state.lastTodayUpdates[key] = envelope.snapshot.capturedAt
+            }
+        }
         if let current = state.senderCalendars[envelope.senderID],
            current.capturedAt > envelope.snapshot.capturedAt
             || (current.capturedAt == envelope.snapshot.capturedAt

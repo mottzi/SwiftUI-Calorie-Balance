@@ -165,18 +165,11 @@ private struct SharingPeopleSection: View {
     let mode: GraphMode
 
     var body: some View {
-        let people = runtime.people
-        let settingUp = runtime.coordinator?.acceptedPreviews ?? []
+        let people = runtime.overviewPeople
         let showPlaceholder = runtime.hasLoaded && !runtime.hasIncomingInvitation
-        if !people.isEmpty || !settingUp.isEmpty || showPlaceholder {
+        if !people.isEmpty || showPlaceholder {
             Section {
-                if let coordinator = runtime.coordinator {
-                    ForEach(settingUp) { preview in
-                        SharingPendingPerson(runtime: runtime, coordinator: coordinator, preview: preview)
-                            .listRowInsets(SharingSummaryRowMetrics.insets)
-                    }
-                }
-                if people.isEmpty && settingUp.isEmpty {
+                if people.isEmpty {
                     ContentUnavailableView {
                         Label("Share calorie cards", systemImage: "person.2")
                     } description: {
@@ -202,31 +195,6 @@ private struct SharingPeopleSection: View {
         }
     }
 
-}
-
-/// A local choice is reversible, but has no card, settings or publisher yet.
-private struct SharingPendingPerson: View {
-    let runtime: SharingRuntime
-    let coordinator: SharingCoordinator
-    let preview: SharingConnection
-    @State private var showActions = false
-
-    var body: some View {
-        Button { showActions = true } label: {
-            SharingCardSummary(
-                name: preview.inviter.displayName, snapshot: nil, updatedAt: nil,
-                status: SharingConnection.sharingStatus(for: preview.proposal?.scopes ?? []),
-                setupCaption: preview.proposal?.scopes == [.goals] ? nil : "Setting up sharing"
-            )
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .confirmationDialog(preview.inviter.displayName, isPresented: $showActions, titleVisibility: .visible) {
-            Button("Cancel request", role: .destructive) {
-                runtime.applyPermissionChange(on: coordinator) { try coordinator.cancelReply(to: preview) }
-            }
-        }
-    }
 }
 
 /// Incoming requests remain reviewable before the recipient sets a display name.
@@ -823,17 +791,20 @@ struct SharingPersonRow: View {
 
     var body: some View {
         let snapshot = coordinator.summarySnapshot(connectionID: connection.id)
-        let isMissingToday = connection.scopes.contains(.today) && snapshot == nil
+        let scopes = connection.displayScopes
+        let status = coordinator.cardStatus(for: connection, snapshot: snapshot)
+        let hideDecorations = coordinator.hidesInitialDecorations(for: connection, status: status)
         SharingCardSummary(
             name: connection.peer(of: coordinator.identity?.id ?? "")?.displayName ?? "",
             snapshot: snapshot,
-            updatedAt: coordinator.summaryUpdatedAt(connectionID: connection.id),
-            mode: connection.scopes.contains(.today) ? mode : .now,
-            status: connection.sharingStatus,
-            setupCaption: connection.setupCaption,
-            streak: coordinator.streak(connectionID: connection.id),
-            isMissingToday: isMissingToday,
-            placeholderNameColor: coordinator.senderNameColor(connectionID: connection.id)?.color(in: scheme)
+            updatedAt: status.timestamp,
+            mode: scopes.contains(.today) ? mode : .now,
+            status: SharingConnection.sharingStatus(for: scopes),
+            setupCaption: status.caption,
+            streak: hideDecorations ? nil : coordinator.streak(connectionID: connection.id),
+            previousDays: status.previousDays,
+            historyOnly: !scopes.contains(.today),
+            placeholderNameColor: hideDecorations ? nil : coordinator.senderNameColor(connectionID: connection.id)?.color(in: scheme)
         )
     }
 
@@ -855,7 +826,8 @@ private struct SharingCardSummary: View {
     let status: LocalizedStringResource
     var setupCaption: LocalizedStringResource? = nil
     var streak: CalorieCardSnapshot.StreakSummary? = nil
-    var isMissingToday = false
+    var previousDays: Int? = nil
+    var historyOnly = false
     var placeholderNameColor: Color? = nil
 
     var body: some View {
@@ -886,10 +858,14 @@ private struct SharingCardSummary: View {
                             .font(.body)
                             .foregroundStyle(.secondary)
                     }
-                    if let updatedAt {
-                        SharingUpdateLabel(date: updatedAt, style: isMissingToday ? .lastShared : .updated)
+                    if historyOnly, let snapshot, snapshot.isSupported {
+                        Text(snapshot.dayTitle())
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else if let updatedAt {
+                        SharingUpdateLabel(date: updatedAt, style: previousDays.map(SharingUpdateLabel.Style.lastShared) ?? .updated)
                             .font(.caption.weight(.regular))
-                            .foregroundStyle(isMissingToday ? Color.red : Color.secondary)
+                            .foregroundStyle(previousDays != nil ? Color.red : Color.secondary)
                     } else if snapshot == nil, let setupCaption {
                         Text(setupCaption)
                             .font(.caption.weight(.regular))
@@ -906,7 +882,7 @@ private struct SharingCardSummary: View {
         .animation(rowAnimation, value: mode)
         .animation(rowAnimation, value: values)
         .animation(rowAnimation, value: streak)
-        .animation(rowAnimation, value: isMissingToday)
+        .animation(rowAnimation, value: previousDays)
         .accessibilityElement(children: .combine)
         .accessibilityValue(
             goalReached.map { $0 ? Text("Goal reached") : Text("Goal not reached") }
@@ -1094,13 +1070,6 @@ extension SharingConnection {
             case [.goals]: return "Share goal status & streak?"
             default: return "Add sharing options?"
         }
-    }
-
-    /// Shown in place of the update time only while the first card is being set up.
-    var setupCaption: LocalizedStringResource? {
-        guard !scopes.isDisjoint(with: [.today, .history]),
-              grants.contains(where: { !isReady($0.scope) }) else { return nil }
-        return "Setting up sharing"
     }
 
     /// Returns the visible state without implying that a refresh wakes the sender.
@@ -1303,6 +1272,9 @@ extension SharingRowStatesGallery {
                     state.senderNameColors[peer.id] = card().appearance.resolvedNameColor
                 }
                 if title == "Today's update missing" {
+                    if let grant = connection.grants.first {
+                        state.lastTodayUpdates[SharingGrantKey(connection.id, grant)] = now.addingTimeInterval(-4 * 86400)
+                    }
                     state.senderCalendars[peer.id] = SharingSenderCalendar(
                         timeZoneIdentifier: TimeZone.current.identifier,
                         capturedAt: now.addingTimeInterval(-4 * 86400),
