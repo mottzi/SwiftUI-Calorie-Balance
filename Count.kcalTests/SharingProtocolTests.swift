@@ -8,6 +8,134 @@ import Testing
 /// Coordinator and fake transport protocol tests.
 struct SharingProtocolTests {
 
+    @Test(arguments: ["accept", "decline", "cancel", "expire", "scopes", "proposal", "expiry", "account"])
+    func localInvitationReplyRequiresExactOwnerProposal(_ scenario: String) async throws {
+        let pair = try SharingTestPair()
+        await pair.alice.verifyAccount()
+        let id = try await pair.alice.propose(to: SharingFixtures.bob, scopes: [.history, .goals])
+        let removed = pair.server.connections.removeValue(forKey: id)
+        var remote = try #require(removed)
+        let proposal = try #require(remote.proposal)
+        let offer = SharingInvitationOffer(name: "Alice", proposalID: proposal.id, scopes: proposal.scopes,
+                                           createdAt: proposal.createdAt, expiresAt: proposal.expiresAt)
+        let copy = try JSONDecoder().decode(SharingInvitationOffer.self, from: JSONEncoder().encode(offer))
+        let preview = try copy.preview(owner: remote.inviter.id, recipient: remote.invitee.id, now: pair.time.now)
+        pair.bobTransport.pendingInvitations = [.init(id: id, stage: .awaitingInviter, preview: preview)]
+        await pair.bob.refresh()
+        let request = try #require(pair.bob.incomingRequests.first)
+        #expect(request.proposal == proposal)
+        try pair.bob.reply(to: request, accept: scenario != "decline")
+        if scenario == "cancel" { try pair.bob.cancelReply(to: request) }
+        #expect(pair.bob.incomingRequests.isEmpty)
+        #expect(pair.bob.connections.isEmpty && pair.bob.state.pendingMutations.isEmpty)
+        #expect(pair.bob.acceptedPreviews.isEmpty == ["cancel", "decline"].contains(scenario))
+        if scenario == "account" { try pair.bobStore.clearOtherAccounts(keeping: nil) }
+        let restarted = SharingCoordinator(store: pair.bobStore, transport: pair.bobTransport,
+                                            deviceID: pair.bob.deviceID, clock: { pair.time.now })
+        await restarted.refresh()
+        #expect(restarted.connections.isEmpty)
+        #expect(restarted.state.invitationReplies.isEmpty == (scenario == "account"))
+        switch scenario {
+        case "expire": pair.time.now = proposal.expiresAt
+        case "scopes": remote.proposal?.scopes.insert(.today)
+        case "proposal": remote.proposal?.id = UUID()
+        case "expiry": remote.proposal?.expiresAt -= 30
+        default: break
+        }
+        pair.server.connections[id] = remote
+        await restarted.refresh()
+        #expect(restarted.state.invitationReplies.isEmpty)
+        #expect(pair.server.connections[id]?.hasAcceptedSharing == (scenario == "accept"))
+        if ["cancel", "decline"].contains(scenario) { #expect(pair.server.connections[id]?.proposal == nil) }
+        if scenario == "accept" { #expect(pair.server.connections[id]?.scopes == proposal.scopes) }
+    }
+
+    @Test(arguments: [false, true])
+    func pendingReplyCanBeCancelledOfflineAndDoesNotHideNextInvite(_ cancel: Bool) async throws {
+        let pair = try SharingTestPair()
+        let now = pair.time.now
+        func invitation() throws -> SharingPendingInvitation {
+            let preview = try SharingInvitationOffer(name: "Alice", proposalID: UUID(), scopes: [.today],
+                                                     createdAt: now, expiresAt: now + 600)
+                .preview(owner: SharingFixtures.alice.id, recipient: SharingFixtures.bob.id, now: now)
+            return SharingPendingInvitation(id: UUID(), stage: .awaitingInviter, preview: preview)
+        }
+        let first = try invitation()
+        let next = try invitation()
+        pair.bobTransport.pendingInvitations = [first]
+        await pair.bob.refresh()
+        let reviewed = try #require(pair.bob.incomingRequests.first)
+        try pair.bob.reply(to: reviewed, accept: cancel)
+        if cancel {
+            pair.bobTransport.status = .uncertain
+            await pair.bob.verifyAccount()
+            #expect(pair.bob.acceptedPreviews.first?.id == first.id)
+            try pair.bob.cancelReply(to: reviewed)
+            pair.bobTransport.status = .available(SharingFixtures.bob)
+        }
+        pair.bobTransport.pendingInvitations = [first, next]
+        await pair.bob.refresh()
+        #expect(pair.bob.acceptedPreviews.isEmpty)
+        #expect(pair.bob.incomingRequests.map(\.id) == [next.id])
+    }
+
+    @Test(arguments: ["unchanged", "uncertain", "reduced", "revoked", "cancel"])
+    func historyRequestDuringDiscoveryVerifiesExistingGrants(_ scenario: String) async throws {
+        let pair = try SharingTestPair()
+        let id = try await pair.connect(scopes: [.today, .goals])
+        try await pair.bob.takeOverPublisher()
+        try await pair.bob.publish(snapshot: pair.snapshot())
+        await pair.alice.refresh()
+        try #require(pair.alice.snapshots(connectionID: id, scope: .today).count == 1)
+        if scenario == "cancel" { try await pair.alice.changeScopes(connectionID: id, to: [.today, .goals, .history]) }
+        pair.server.pauseNextFetch = true
+        let refresh = Task { await pair.alice.refresh() }
+        await pair.server.fetchGate.waitUntilSuspended()
+        if scenario == "cancel" {
+            let proposal = try #require(pair.alice.connections.first?.proposal)
+            try pair.alice.enqueueCancellation(connectionID: id, proposalID: proposal.id)
+        } else {
+            try pair.alice.enqueueScopeChange(connectionID: id, to: [.today, .goals, .history])
+        }
+        if scenario == "uncertain" { pair.server.uncertainScopes[id] = [.today] }
+        if scenario == "revoked" { pair.server.scopeFetchFailures[id] = [.today] }
+        if scenario == "reduced" {
+            pair.server.beforeSnapshotFetch = {
+                pair.server.connections[id]?.grants.removeAll { $0.scope == .today }
+                pair.server.connections[id]?.revision += 1
+            }
+        }
+        pair.server.fetchGate.resume()
+        await refresh.value
+        #expect(pair.alice.state.unverifiedGrants.map(\.scope) == (scenario == "uncertain" ? [.today] : []))
+        #expect(pair.alice.snapshots(connectionID: id, scope: .today).isEmpty == ["reduced", "uncertain", "revoked"].contains(scenario))
+        let reduced = ["reduced", "revoked"].contains(scenario)
+        #expect(pair.alice.state.pendingMutations.count == (reduced ? 0 : 1))
+        if reduced { #expect(pair.alice.connections.first?.scopes == [.goals]) }
+    }
+
+    @Test
+    func peerReductionRetriesGoalCleanupWithoutAnotherMeal() async throws {
+        let pair = try SharingTestPair()
+        let id = try await pair.connect(scopes: [.today, .history, .goals])
+        try await pair.alice.takeOverPublisher()
+        let card = SharingFixtures.snapshot(day: pair.time.now.addingTimeInterval(-86400),
+                                            capturedAt: pair.time.now, includeProjection: false, goalReached: true)
+        try await pair.alice.publish(snapshot: card)
+        let oldGoal = try #require(pair.server.snapshots.values.first { $0.scope == .goals })
+        try await pair.bob.changeScopes(connectionID: id, to: [.today, .goals])
+        pair.server.failCleanup = true
+        await pair.alice.refresh()
+        #expect(try pair.aliceStore.load(accountID: SharingFixtures.alice.id).goalCleanupDue)
+        pair.server.failCleanup = false
+        await pair.alice.refresh()
+        #expect(pair.server.snapshots[oldGoal.id] == nil)
+        #expect(!pair.alice.state.goalCleanupDue)
+        let attempts = pair.server.cleanupAttempts.count
+        await pair.alice.refresh()
+        #expect(pair.server.cleanupAttempts.count == attempts)
+    }
+
     @Test
     func remoteChangesBypassLocalFailuresButRespectServerDeadlines() {
         let now = Date.now
@@ -570,7 +698,6 @@ struct SharingProtocolTests {
         try await pair.bob.changeScopes(connectionID: id, to: [.goals])
         #expect(pair.bob.snapshots(connectionID: id, scope: .goals).isEmpty)
         await pair.alice.refresh()
-        try await pair.alice.cleanupPublishedWindow()
         #expect(pair.server.snapshots[oldGoal.id] == nil)
         // A delayed old goal record must not return after the calorie permission is restored.
         pair.server.snapshots[oldGoal.id] = oldGoal

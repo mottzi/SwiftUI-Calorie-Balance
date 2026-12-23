@@ -233,10 +233,7 @@ extension Pager {
                             VStack(spacing: 20) {
                                 WeightCard()
                                 if supportsSharing {
-                                    NavigationLink {
-                                        SharingOverviewView(runtime: .shared)
-                                            .environment(\.dashboardContentWidth, 0)
-                                    } label: {
+                                    NavigationLink(value: DashboardRoute.sharing) {
                                         Label("Sharing", systemImage: "person.2.fill")
                                     }
                                     .modifier(SharingActionAppearance())

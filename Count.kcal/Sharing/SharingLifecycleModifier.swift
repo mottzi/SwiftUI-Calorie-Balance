@@ -16,6 +16,9 @@ struct SharingLifecycleModifier: ViewModifier {
     /// Runtime that handles sharing refresh, publication, and invitation work.
     let runtime: SharingRuntime
 
+    let showSharing: () -> Void
+    @State private var openSharingAfterDismissal = false
+
     /// Routes dashboard lifecycle, settings, calendar, account, and invitation events to sharing.
     func body(content: Content) -> some View {
         content
@@ -49,9 +52,16 @@ struct SharingLifecycleModifier: ViewModifier {
                 isPresented: Binding(
                     get: { runtime.presentsInvitation },
                     set: { if !$0 { runtime.dismissReceivedInvitation() } }
-                )
+                ),
+                onDismiss: {
+                    guard openSharingAfterDismissal else { return }
+                    openSharingAfterDismissal = false
+                    if !runtime.presentsInvitation { showSharing() }
+                }
             ) {
-                SharingReceivedInvitationView(runtime: runtime)
+                SharingReceivedInvitationView(runtime: runtime) {
+                    openSharingAfterDismissal = true
+                }
             }
     }
 
@@ -80,7 +90,7 @@ extension SharingLifecycleModifier {
     }
 }
 
-/// Shows imported invitation progress and opens consent after the proposal arrives.
+/// Reviews the invitation here. The dashboard owns navigation after acceptance.
 struct SharingReceivedInvitationView: View {
 
     @Environment(\.scenePhase) private var scenePhase
@@ -89,6 +99,13 @@ struct SharingReceivedInvitationView: View {
     @State private var requestConnectionID: UUID?
 
     let runtime: SharingRuntime
+
+    var onAccepted: () -> Void = {}
+
+    private func finishAcceptance() {
+        onAccepted()
+        dismiss()
+    }
 
     private var incomingConnectionID: UUID? {
         guard case .request(let id) = runtime.receivedInvitationState else { return nil }
@@ -100,7 +117,13 @@ struct SharingReceivedInvitationView: View {
             if let coordinator = runtime.coordinator,
                let requestConnectionID = incomingConnectionID ?? requestConnectionID,
                requestConnectionID == runtime.receivedInvitationID {
-                SharingRequestConsentView(runtime: runtime, coordinator: coordinator, connectionID: requestConnectionID)
+                SharingRequestConsentView(
+                    runtime: runtime, coordinator: coordinator, connectionID: requestConnectionID,
+                    onAccepted: finishAcceptance
+                )
+            } else if runtime.receivedInvitationState == .settingUp {
+                // Reopening an already accepted link while the first cards are still in transit.
+                Color.clear.onAppear(perform: finishAcceptance)
             } else if let coordinator = runtime.coordinator, case .connected(let id) = runtime.receivedInvitationState {
                 NavigationStack {
                     SharingPersonDetail(runtime: runtime, coordinator: coordinator, connectionID: id)
@@ -117,7 +140,7 @@ struct SharingReceivedInvitationView: View {
                         case .opening:
                             ProgressView("Opening invitation…")
                         case .pending:
-                            ProgressView("Waiting for the other iPhone…")
+                            ProgressView("Preparing invitation…")
                         case .failed(let message):
                             ContentUnavailableView {
                                 Label("Couldn’t open invitation", systemImage: "envelope.badge")

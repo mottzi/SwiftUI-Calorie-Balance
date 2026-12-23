@@ -237,37 +237,18 @@ struct SharingRuntimeTests {
     }
 
     @Test
-    /// Checks that opening the sharing screen tracks pending Today reads for a single refresh pass.
-    func entryPassTracksOnlyOutstandingTodayReads() async throws {
-        for scope in [SharingScope.today, .history] {
-            let session = try RuntimeSession()
-            defer { session.cleanUp() }
-            _ = try await session.connect(scopes: [scope])
-            await session.alice.refresh()
-            let connection = try #require(session.alice.connections.first)
-            session.server.pauseNextFetch = true
-            let refresh = Task { await session.alice.refresh() }
-            await session.server.fetchGate.waitUntilSuspended()
-            let pass = session.alice.incomingPass
-            #expect(pass != nil)
-            #expect(session.alice.isCheckingToday(connection, in: pass) == (scope == .today))
-
-            var captures = 0
-            let observer = Task {
-                await session.runtime.observeSharingScreen { active in
-                    captures += 1
-                    #expect(active === pass)
-                }
-            }
-            while captures == 0 { await Task.yield() }
-            observer.cancel()
-            session.server.fetchGate.resume()
-            await refresh.value
-            await observer.value
-            #expect(captures == 1)
-            #expect(pass?.pendingToday.isEmpty == true)
-            #expect(!session.alice.isCheckingToday(connection, in: pass))
-        }
+    func refreshStaysActiveUntilSharedCardsFinishLoading() async throws {
+        let session = try RuntimeSession()
+        defer { session.cleanUp() }
+        _ = try await session.connect(scopes: [.today])
+        await session.alice.refresh()
+        session.server.pauseNextFetch = true
+        let refresh = Task { await session.alice.refresh() }
+        await session.server.fetchGate.waitUntilSuspended()
+        #expect(session.alice.isRefreshing)
+        session.server.fetchGate.resume()
+        await refresh.value
+        #expect(!session.alice.isRefreshing)
     }
 
     @Test
@@ -890,7 +871,7 @@ struct SharingRuntimeTests {
         #expect(connection.setupCaption == nil)
         connection.grants[0].readyAccountIDs.removeAll()
         #expect(connection.sharingStatus == LocalizedStringResource("No update yet today"))
-        #expect(connection.setupCaption == LocalizedStringResource("Setting up sharing…"))
+        #expect(connection.setupCaption == LocalizedStringResource("Setting up sharing"))
         connection.grants.removeAll()
         #expect(connection.sharingStatus == LocalizedStringResource("Sharing paused"))
         #expect(connection.setupCaption == nil)

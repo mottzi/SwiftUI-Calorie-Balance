@@ -47,9 +47,11 @@ final class SharingRuntime {
     private(set) var preparingInvitations: Set<UUID> = []
 
     var hasIncomingInvitation: Bool {
-        guard let coordinator, let id = coordinator.identity?.id else { return false }
-        return coordinator.connections.contains { $0.proposal?.recipientID == id }
-            || pendingInvitations.contains { if case .awaitingInviter = $0.stage { return true }; return false }
+        guard let coordinator else { return false }
+        return !coordinator.incomingRequests.isEmpty || pendingInvitations.contains {
+            if case .awaitingInviter = $0.stage { return $0.preview == nil }
+            return false
+        }
     }
 
     /// Imported invitation shown for review without dashboard navigation.
@@ -257,6 +259,7 @@ final class SharingRuntime {
         case opening
         case failed(String)
         case pending
+        case settingUp
         case request(UUID)
         case connected(UUID)
         case unavailable
@@ -273,6 +276,11 @@ final class SharingRuntime {
             if connection.hasAcceptedSharing { return .connected(id) }
             return .unavailable
         }
+        if let coordinator, coordinator.incomingRequests.contains(where: { $0.id == id }) {
+            return .request(id)
+        }
+        if coordinator?.acceptedPreviews.contains(where: { $0.id == id }) == true { return .settingUp }
+        if pendingInvitations.contains(where: { $0.id == id && $0.preview != nil }) { return .unavailable }
         // Keep a successful handoff pending until discovery actually runs. A redraw
         // at the retry deadline must not dismiss the task that performs that discovery.
         if importSession != nil { return .pending }
@@ -320,7 +328,8 @@ final class SharingRuntime {
         guard !isFixture, let coordinator, let identity = coordinator.verifiedAccount else { return [] }
         var waits = Set<SetupWait>()
         for invitation in pendingInvitations {
-            guard !coordinator.state.invitationWithdrawals.contains(invitation.id) else { continue }
+            guard !coordinator.state.invitationWithdrawals.contains(invitation.id),
+                  coordinator.state.invitationReplies[invitation.id]?.accept != false else { continue }
             if invitation.isUnboundLink, invitation.id != checkingInvitationID { continue }
             switch invitation.stage {
             case .outgoing(_, _, _, _, let hasRecipient):
@@ -359,16 +368,8 @@ final class SharingRuntime {
         }
     }
 
-    /// Reports the entry refresh if available and retries while the Sharing screen stays visible.
-    func observeSharingScreen(
-        connectionID: UUID? = nil,
-        onEntryPass: (@MainActor (SharingIncomingPass) -> Void)? = nil
-    ) async {
-        var captureEntry = onEntryPass
-        if let active = coordinator?.incomingPass {
-            captureEntry?(active)
-            captureEntry = nil
-        }
+    /// Refreshes while a sharing screen stays visible.
+    func observeSharingScreen(connectionID: UUID? = nil) async {
         defer { if connectionID != nil { cloud?.prioritize(connectionID: nil) } }
         while !Task.isCancelled {
             if let connectionID { cloud?.prioritize(connectionID: connectionID) }
@@ -379,11 +380,10 @@ final class SharingRuntime {
                     continue
                 }
                 // Join any discovery already started by receiveInvitation.
-                await refreshState(.current, source: .invitation, onPass: captureEntry)
+                await refreshState(.current, source: .invitation)
             } else if isFixture || freshness.shouldRefresh(at: .now) {
-                await refreshState(source: .visible, onPass: captureEntry)
+                await refreshState(source: .visible)
             }
-            captureEntry = nil
             if isFixture { return }
             let delay = freshness.nextRefreshDelay(at: .now)
             do { try await Task.sleep(for: .seconds(delay)) } catch { return }
@@ -634,7 +634,11 @@ final class SharingRuntime {
         do {
             let id = try await load()
             SharingDiagnostics.log.notice("Invitation metadata imported")
-            if importSession == session { receivedInvitationID = id }
+            guard importSession == session else { return }
+            if coordinator?.verifiedAccount == nil { await coordinator?.verifyAccount() }
+            guard importSession == session else { return }
+            coordinator?.cacheInvitations()
+            receivedInvitationID = id
             await refreshState(.changed, source: .invitation)
         } catch {
             if let cloudError = error as? CKError {
@@ -798,8 +802,7 @@ extension SharingRuntime {
     private func refreshState(
         _ request: SharingRefresh = .current,
         scheduleNewGrants: Bool = true,
-        source: RefreshSource = .routine,
-        onPass: (@MainActor (SharingIncomingPass) -> Void)? = nil
+        source: RefreshSource = .routine
     ) async {
 
         #if DEBUG
@@ -824,7 +827,7 @@ extension SharingRuntime {
         startConnectivityObservation()
         let previousGrants = readyPublicationGrants
         let handoff = receivedInvitationID == nil ? nil : importSession
-        await coordinator?.refresh(request, onPass: onPass)
+        await coordinator?.refresh(request)
         if let handoff, importSession == handoff {
             importSession = nil
             if receivedInvitationState == .unavailable, let error = coordinator?.refreshFailure {

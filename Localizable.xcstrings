@@ -3673,41 +3673,6 @@
         }
       }
     },
-    "Checking for an update" : {
-      "comment" : "VoiceOver value while checking for a missing shared Today card.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aktualisierung wird gesucht"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Checking for an update"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buscando una actualización"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recherche d’une mise à jour"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在检查更新"
-          }
-        }
-      }
-    },
     "Checking invitation…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12593,37 +12558,37 @@
         }
       }
     },
-    "Setting up sharing…" : {
+    "Setting up sharing" : {
       "comment" : "Calorie card sharing.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Freigabe wird eingerichtet …"
+            "value" : "Freigabe wird eingerichtet"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Setting up sharing…"
+            "value" : "Setting up sharing"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Configurando el uso compartido…"
+            "value" : "Configurando el uso compartido"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Configuration du partage…"
+            "value" : "Configuration du partage"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在设置共享…"
+            "value" : "正在设置共享"
           }
         }
       }

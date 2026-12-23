@@ -11,7 +11,6 @@ struct SharingOverviewView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var entryPass: SharingIncomingPass?
     @State private var showsInvite = false
     @State private var mode = GraphMode.now
     @State private var selectedRequest: SharingConnection?
@@ -33,7 +32,7 @@ struct SharingOverviewView: View {
                 }
                 SharingMeSection(runtime: runtime, mode: mode)
                 if runtime.coordinator != nil {
-                    SharingPeopleSection(runtime: runtime, mode: mode, entryPass: scenePhase == .active ? entryPass : nil)
+                    SharingPeopleSection(runtime: runtime, mode: mode)
                     Section {
                         Button("Invite", systemImage: "plus.circle.fill") { showsInvite = true }
                             .modifier(SharingActionAppearance())
@@ -79,13 +78,9 @@ struct SharingOverviewView: View {
                 }
             }
             .task(id: scenePhase == .active) {
-                entryPass = nil
                 guard scenePhase == .active else { return }
-                await runtime.observeSharingScreen { pass in
-                    if !Task.isCancelled { entryPass = pass }
-                }
+                await runtime.observeSharingScreen()
             }
-            .onDisappear { entryPass = nil }
         } else {
             ContentUnavailableView("Sharing is available on iPhone", systemImage: "iphone")
                 .navigationTitle("Sharing")
@@ -168,14 +163,20 @@ private struct SharingPeopleSection: View {
 
     let runtime: SharingRuntime
     let mode: GraphMode
-    let entryPass: SharingIncomingPass?
 
     var body: some View {
         let people = runtime.people
+        let settingUp = runtime.coordinator?.acceptedPreviews ?? []
         let showPlaceholder = runtime.hasLoaded && !runtime.hasIncomingInvitation
-        if !people.isEmpty || showPlaceholder {
+        if !people.isEmpty || !settingUp.isEmpty || showPlaceholder {
             Section {
-                if people.isEmpty {
+                if let coordinator = runtime.coordinator {
+                    ForEach(settingUp) { preview in
+                        SharingPendingPerson(runtime: runtime, coordinator: coordinator, preview: preview)
+                            .listRowInsets(SharingSummaryRowMetrics.insets)
+                    }
+                }
+                if people.isEmpty && settingUp.isEmpty {
                     ContentUnavailableView {
                         Label("Share calorie cards", systemImage: "person.2")
                     } description: {
@@ -191,8 +192,7 @@ private struct SharingPeopleSection: View {
                             SharingPersonRow(
                                 connection: connection,
                                 coordinator: coordinator,
-                                mode: mode,
-                                entryPass: coordinator === runtime.coordinator ? entryPass : nil
+                                mode: mode
                             )
                         }
                         .listRowInsets(SharingSummaryRowMetrics.insets)
@@ -202,6 +202,31 @@ private struct SharingPeopleSection: View {
         }
     }
 
+}
+
+/// A local choice is reversible, but has no card, settings or publisher yet.
+private struct SharingPendingPerson: View {
+    let runtime: SharingRuntime
+    let coordinator: SharingCoordinator
+    let preview: SharingConnection
+    @State private var showActions = false
+
+    var body: some View {
+        Button { showActions = true } label: {
+            SharingCardSummary(
+                name: preview.inviter.displayName, snapshot: nil, updatedAt: nil,
+                status: SharingConnection.sharingStatus(for: preview.proposal?.scopes ?? []),
+                setupCaption: preview.proposal?.scopes == [.goals] ? nil : "Setting up sharing"
+            )
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .confirmationDialog(preview.inviter.displayName, isPresented: $showActions, titleVisibility: .visible) {
+            Button("Cancel request", role: .destructive) {
+                runtime.applyPermissionChange(on: coordinator) { try coordinator.cancelReply(to: preview) }
+            }
+        }
+    }
 }
 
 /// Incoming requests remain reviewable before the recipient sets a display name.
@@ -217,12 +242,9 @@ private struct SharingRequestsSection: View {
     let coordinator: SharingCoordinator
 
     var body: some View {
-        let requests = coordinator.connections.filter { connection in
-            guard let proposal = connection.proposal else { return false }
-            return proposal.recipientID == coordinator.identity?.id
-        }
+        let requests = coordinator.incomingRequests
         let preparing = runtime.pendingInvitations.filter {
-            if case .awaitingInviter = $0.stage { return true }
+            if case .awaitingInviter = $0.stage { return $0.preview == nil }
             return false
         }
         if !requests.isEmpty || !preparing.isEmpty {
@@ -242,7 +264,7 @@ private struct SharingRequestsSection: View {
                     .accessibilityHint("Review the requested change before accepting or declining")
                 }
                 ForEach(preparing) { _ in
-                    progressRow("Waiting for the other iPhone…")
+                    progressRow("Preparing invitation…")
                 }
             } header: { Text("Invitations") }
         }
@@ -795,17 +817,13 @@ struct SharingPersonRow: View {
 
     @Environment(\.colorScheme) private var scheme
 
-    @State private var visiblePass: SharingIncomingPass?
-
     let connection: SharingConnection
     let coordinator: SharingCoordinator
     var mode: GraphMode = .now
-    var entryPass: SharingIncomingPass?
 
     var body: some View {
         let snapshot = coordinator.summarySnapshot(connectionID: connection.id)
         let isMissingToday = connection.scopes.contains(.today) && snapshot == nil
-        let checkingPass = isMissingToday && coordinator.isCheckingToday(connection, in: entryPass) ? entryPass : nil
         SharingCardSummary(
             name: connection.peer(of: coordinator.identity?.id ?? "")?.displayName ?? "",
             snapshot: snapshot,
@@ -815,16 +833,8 @@ struct SharingPersonRow: View {
             setupCaption: connection.setupCaption,
             streak: coordinator.streak(connectionID: connection.id),
             isMissingToday: isMissingToday,
-            isCheckingToday: checkingPass != nil && visiblePass === checkingPass,
             placeholderNameColor: coordinator.senderNameColor(connectionID: connection.id)?.color(in: scheme)
         )
-        .task(id: checkingPass.map(ObjectIdentifier.init)) {
-            visiblePass = nil
-            guard let checkingPass else { return }
-            do { try await Task.sleep(for: .seconds(1)) } catch { return }
-            if !Task.isCancelled { visiblePass = checkingPass }
-        }
-        .onDisappear { visiblePass = nil }
     }
 
 }
@@ -846,7 +856,6 @@ private struct SharingCardSummary: View {
     var setupCaption: LocalizedStringResource? = nil
     var streak: CalorieCardSnapshot.StreakSummary? = nil
     var isMissingToday = false
-    var isCheckingToday = false
     var placeholderNameColor: Color? = nil
 
     var body: some View {
@@ -873,18 +882,14 @@ private struct SharingCardSummary: View {
                             Text("Card unavailable").font(.body).foregroundStyle(.secondary)
                         }
                     } else {
-                        checkingLabel(isCheckingToday && updatedAt == nil && setupCaption == nil) {
-                            Text(status)
-                                .font(.body)
-                                .foregroundStyle(.secondary)
-                        }
+                        Text(status)
+                            .font(.body)
+                            .foregroundStyle(.secondary)
                     }
                     if let updatedAt {
-                        checkingLabel(isCheckingToday) {
-                            SharingUpdateLabel(date: updatedAt, style: isMissingToday ? .lastShared : .updated)
-                                .font(.caption.weight(.regular))
-                                .foregroundStyle(isMissingToday ? Color.red : Color.secondary)
-                        }
+                        SharingUpdateLabel(date: updatedAt, style: isMissingToday ? .lastShared : .updated)
+                            .font(.caption.weight(.regular))
+                            .foregroundStyle(isMissingToday ? Color.red : Color.secondary)
                     } else if snapshot == nil, let setupCaption {
                         Text(setupCaption)
                             .font(.caption.weight(.regular))
@@ -905,7 +910,7 @@ private struct SharingCardSummary: View {
         .accessibilityElement(children: .combine)
         .accessibilityValue(
             goalReached.map { $0 ? Text("Goal reached") : Text("Goal not reached") }
-                ?? (isCheckingToday ? Text("Checking for an update") : Text(""))
+                ?? Text("")
         )
     }
 
@@ -929,25 +934,6 @@ extension SharingCardSummary {
             progress: showsBarGraphs ? 1 : 0
         )
         .animation(reduceMotion ? nil : .spring(response: 0.60, dampingFraction: 0.84), value: showsBarGraphs)
-    }
-
-    @ViewBuilder
-    private func checkingLabel(_ checking: Bool, @ViewBuilder label: () -> some View) -> some View {
-        if checking {
-            HStack(alignment: .bottom, spacing: 4) {
-                label().fixedSize(horizontal: false, vertical: true)
-                spinner.fixedSize()
-            }
-        } else {
-            label()
-        }
-    }
-
-    private var spinner: some View {
-        ProgressView()
-            .controlSize(.mini)
-            .tint(.secondary)
-            .accessibilityHidden(true)
     }
 
     private var nameColor: Color {
@@ -1114,11 +1100,13 @@ extension SharingConnection {
     var setupCaption: LocalizedStringResource? {
         guard !scopes.isDisjoint(with: [.today, .history]),
               grants.contains(where: { !isReady($0.scope) }) else { return nil }
-        return "Setting up sharing…"
+        return "Setting up sharing"
     }
 
     /// Returns the visible state without implying that a refresh wakes the sender.
-    var sharingStatus: LocalizedStringResource {
+    var sharingStatus: LocalizedStringResource { Self.sharingStatus(for: scopes) }
+
+    static func sharingStatus(for scopes: Set<SharingScope>) -> LocalizedStringResource {
         if scopes.isEmpty { return "Sharing paused" }
         if scopes.isDisjoint(with: [.today, .history]) { return "No calorie cards shared" }
         return scopes.contains(.today) ? "No update yet today" : "No shared days yet"
@@ -1137,7 +1125,6 @@ struct SharingRowStatesGallery: View {
     @State private var goalMode = GraphMode.now
     @State private var coordinator: SharingCoordinator?
     @State private var fixtureServer: SharingFakeServer?
-    @State private var samplePass: SharingIncomingPass?
     @State private var refreshVersion = 0
     @State private var examples: [Example] = []
     @State private var errorMessage: String?
@@ -1182,8 +1169,7 @@ struct SharingRowStatesGallery: View {
                             SharingPersonRow(
                                 connection: example.connection,
                                 coordinator: coordinator,
-                                mode: page == 3 ? goalMode : .now,
-                                entryPass: samplePass
+                                mode: page == 3 ? goalMode : .now
                             )
                         }
                         .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
@@ -1361,7 +1347,7 @@ extension SharingRowStatesGallery {
             self.fixtureServer = server
             if page == 1, ProcessInfo.processInfo.arguments.contains("--sharing-row-slow-refresh") {
                 server.pauseNextFetch = true
-                async let refresh: Void = coordinator.refresh { samplePass = $0 }
+                async let refresh: Void = coordinator.refresh()
                 await server.fetchGate.waitUntilSuspended()
                 try? await Task.sleep(for: .seconds(12))
                 server.fetchGate.resume()

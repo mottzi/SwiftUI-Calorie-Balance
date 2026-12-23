@@ -186,12 +186,20 @@ final class CloudKitSharingTransport: SharingTransport, SharingInvitationTranspo
             createdAt: now,
             expiresAt: now.addingTimeInterval(SharingConsent.requestLifetime)
         )
+        // Share only a review copy. The private directory remains parentless and
+        // authoritative. Reuse the deployed encrypted directory payload field.
+        let offer = CKRecord(recordType: RecordType.directory, recordID: offerID(for: root.recordID))
+        offer.parent = CKRecord.Reference(recordID: root.recordID, action: .none)
+        try encode(SharingInvitationOffer(
+            name: account.displayName, proposalID: draft.proposalID, scopes: scopes,
+            createdAt: now, expiresAt: draft.expiresAt
+        ), into: offer, key: "payload")
         var directory = Directory(connectionID: id, setupID: root.recordID, ownerID: account.id)
         directory.invitation = draft
         let stored = CKRecord(recordType: RecordType.directory, recordID: directoryID)
         try encode(directory, into: stored, key: "payload")
         try await require(account.id)
-        let saved = try await save([root, share, stored], database: container.privateCloudDatabase)
+        let saved = try await save([root, share, stored, offer], database: container.privateCloudDatabase)
         try await require(account.id)
         guard let result = saved.first(where: { $0.recordID == share.recordID }) as? CKShare,
               result.url != nil else { throw SharingError.unavailable }
@@ -259,11 +267,9 @@ final class CloudKitSharingTransport: SharingTransport, SharingInvitationTranspo
                     createdAt: clock()
                 ), as: account)
             }
-            if directory.invitation != nil {
+            if let draft = directory.invitation {
                 directory.invitation = nil
-                try encode(directory, into: stored, key: "payload")
-                try await require(account.id)
-                try await save([stored], database: db)
+                try await updateInvitation(directory, draft: draft)
             }
             directories[id] = directory
         } else if directory.invitation != nil {
@@ -274,6 +280,12 @@ final class CloudKitSharingTransport: SharingTransport, SharingInvitationTranspo
             var deletions: [CKRecord.ID] = []
             if let shareID = setup?.share?.recordID { deletions.append(shareID) }
             if let setup { deletions.append(setup.recordID) }
+            if let offer = try await optionalRecord(offerID(for: directory.setupID), database: db) {
+                // CloudKit validates the parent even during deletion. The review
+                // copy carries no authority; the directory CAS below still decides withdrawal.
+                try await require(account.id)
+                try await delete([offer.recordID], database: db)
+            }
             // The first control writer compares this same directory version in its atomic save.
             directory.retired = true
             directory.invitation = nil
@@ -327,6 +339,24 @@ final class CloudKitSharingTransport: SharingTransport, SharingInvitationTranspo
               let share = try await database(for: directory).record(for: shareID) as? CKShare,
               let url = share.url else { throw SharingError.unavailable }
         return url
+    }
+
+    private func offerID(for setup: CKRecord.ID) -> CKRecord.ID {
+        CKRecord.ID(recordName: "offer-\(setup.recordName)", zoneID: setup.zoneID)
+    }
+
+    private func preview(_ offer: CKRecord, directory: Directory,
+                         account: SharingIdentity) throws -> SharingInvitationPreview {
+        guard directory.setupID.recordName == "setup-\(directory.connectionID)",
+              directory.setupID.zoneID.ownerName == directory.ownerID,
+              offer.recordType == RecordType.directory,
+              offer.recordID == offerID(for: directory.setupID),
+              offer.parent?.recordID == directory.setupID,
+              offer.creatorUserRecordID?.recordName == directory.ownerID,
+              offer.lastModifiedUserRecordID?.recordName == directory.ownerID
+        else { throw SharingError.invalidProposal }
+        let fields: SharingInvitationOffer = try decode(offer, key: "payload")
+        return try fields.preview(owner: directory.ownerID, recipient: account.id, now: clock())
     }
 
     /// Opening the system invitation imports metadata only. In-app acceptance is a
@@ -426,8 +456,15 @@ final class CloudKitSharingTransport: SharingTransport, SharingInvitationTranspo
         }
         SharingDiagnostics.log.notice("Invitation setup validated")
         let directory = Directory(connectionID: id, setupID: setup.recordID, ownerID: owner)
+        let offer = try await optionalRecord(offerID(for: rootID), database: container.sharedCloudDatabase)
+        let review = try offer.map { try preview($0, directory: directory, account: account) }
+        try await require(account.id)
         try await saveDirectory(directory, accountID: account.id)
+        guard currentIdentity?.id == account.id else { throw SharingError.wrongAccount }
         directories[id] = directory
+        if let review {
+            remember(SharingPendingInvitation(id: id, stage: .awaitingInviter, preview: review))
+        }
         return id
     }
 
@@ -444,7 +481,7 @@ final class CloudKitSharingTransport: SharingTransport, SharingInvitationTranspo
         let own = try await allRecords(in: zoneID, database: container.privateCloudDatabase)
         guard currentIdentity?.id == account.id else { throw SharingError.wrongAccount }
         let cached = Dictionary(uniqueKeysWithValues: own.map { ($0.recordID, $0) })
-        for record in own where record.recordType == RecordType.directory {
+        for record in own where record.recordType == RecordType.directory && record.parent == nil {
             guard let directory: Directory = try? decode(record, key: "payload"),
                   record.recordID.recordName == "directory-\(directory.connectionID)" else { continue }
             directories[directory.connectionID] = directory
@@ -473,7 +510,9 @@ final class CloudKitSharingTransport: SharingTransport, SharingInvitationTranspo
         // independently of the local cache, then verify its owner-controlled control
         for setup in sharedReader?.records ?? [] where setup.recordType == RecordType.setup {
             guard let raw = setup["connectionID"] as? String, let id = UUID(uuidString: raw),
-                  let owner = setup.creatorUserRecordID?.recordName else { continue }
+                  setup.parent == nil, setup.recordID.recordName == "setup-\(id)",
+                  let owner = setup.creatorUserRecordID?.recordName,
+                  owner == setup.recordID.zoneID.ownerName else { continue }
             directories[id] = Directory(connectionID: id, setupID: setup.recordID, ownerID: owner)
         }
         // Only after both incremental reads completed can a restored wait be absent from
@@ -530,10 +569,20 @@ final class CloudKitSharingTransport: SharingTransport, SharingInvitationTranspo
                     result.retired.formUnion(resolution.retired)
                 } else if directory.ownerID != account.id {
                     guard currentIdentity?.id == account.id else { throw SharingError.wrongAccount }
-                    remember(SharingPendingInvitation(id: directory.connectionID, stage: .awaitingInviter))
+                    let existing = pendingInvitations.first { $0.id == id }?.preview
+                    let offer = sharedReader?.records.first { $0.recordID == offerID(for: directory.setupID) }
+                    let review = existing ?? offer.flatMap { try? preview($0, directory: directory, account: account) }
+                    remember(SharingPendingInvitation(id: id, stage: .awaitingInviter, preview: review))
                 }
             } catch where SharingAccess.isUncertain(error) {
                 guard currentIdentity?.id == account.id else { throw SharingError.wrongAccount }
+                if directory.ownerID != account.id, SharingAccess.isAbsent(error),
+                   pendingInvitations.contains(where: { $0.id == id && $0.preview != nil }),
+                   !establishedIDs.contains(id),
+                   !(sharedReader?.records.contains { $0.recordID == directory.setupID } ?? false) {
+                    forget(id)
+                    result.withdrawnInvitations.insert(id)
+                }
                 if original.invitation == nil { result.unverified.insert(id) }
             }
         }
@@ -1230,8 +1279,13 @@ extension CloudKitSharingTransport {
     private func updateInvitation(_ directory: Directory, draft: InvitationDraft) async throws {
         let record = try await invitationRecord(directory, draft: draft)
         try encode(directory, into: record, key: "payload")
+        var deletions: [CKRecord.ID] = []
+        if directory.invitation == nil,
+           let offer = try await optionalRecord(offerID(for: directory.setupID), database: container.privateCloudDatabase) {
+            deletions.append(offer.recordID)
+        }
         try await require(directory.ownerID)
-        try await save([record], database: container.privateCloudDatabase)
+        try await save([record], deleting: deletions, database: container.privateCloudDatabase)
         guard currentIdentity?.id == directory.ownerID else { throw SharingError.wrongAccount }
         directories[directory.connectionID] = directory
     }

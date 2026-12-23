@@ -1,6 +1,10 @@
 import SwiftUI
 import UIKit
 
+enum DashboardRoute: Hashable {
+    case sharing
+}
+
 @main
 /// Main app scene for settings, health pages, streak state, and sharing lifecycle.
 struct CountApp: App {
@@ -10,6 +14,7 @@ struct CountApp: App {
 
     @StateObject private var AppSettings = Settings.shared
 
+    @State private var dashboardPath: [DashboardRoute] = []
     @State private var weightHistory = WeightHistory()
     @State private var StreakManager = Streak()
 
@@ -81,7 +86,7 @@ struct CountApp: App {
 
     /// Builds the dashboard and attaches app-scene sharing lifecycle work.
     private var dashboard: some View {
-        NavigationStack {
+        NavigationStack(path: $dashboardPath) {
             ZStack {
                 AppSettings.AppBackground
                     .ignoresSafeArea(.all)
@@ -91,6 +96,13 @@ struct CountApp: App {
                     .environment(weightHistory)
                     .environment(StreakManager)
             }
+            .navigationDestination(for: DashboardRoute.self) { route in
+                switch route {
+                case .sharing:
+                    SharingOverviewView(runtime: .shared)
+                        .environment(\.dashboardContentWidth, 0)
+                }
+            }
             #if DEBUG && targetEnvironment(simulator)
             .task { await SimulatorHealthSeeder.runIfRequested() }
             #endif
@@ -98,7 +110,9 @@ struct CountApp: App {
             .modifier(SettingsContextSync(weightHistory: weightHistory))
             #endif
         }
-        .modifier(SharingLifecycleModifier(runtime: .shared))
+        .modifier(SharingLifecycleModifier(runtime: .shared) {
+            dashboardPath = [.sharing]
+        })
         .environmentObject(AppSettings)
     }
 

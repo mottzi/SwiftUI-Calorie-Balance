@@ -31,6 +31,7 @@ enum SharingAccess {
 }
 
 struct SharingDiscovery {
+    var withdrawnInvitations: Set<UUID> = []
     var connections: [SharingConnection] = []
     var retired: Set<SharingGrantKey> = []
     var unverified: Set<UUID> = []

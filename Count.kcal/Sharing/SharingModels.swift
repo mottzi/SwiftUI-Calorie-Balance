@@ -9,6 +9,46 @@ struct SharingIdentity: Codable, Equatable, Hashable, Sendable, Identifiable {
     var displayName: String
 }
 
+/// An invitation carries no health data. The account IDs come from CloudKit,
+/// never from the writable invitation fields.
+struct SharingInvitationOffer: Codable, Equatable, Sendable {
+    let name: String
+    let proposalID: UUID
+    let scopes: Set<SharingScope>
+    let createdAt: Date
+    let expiresAt: Date
+
+    func preview(owner: String, recipient: String, now: Date) throws -> SharingInvitationPreview {
+        guard owner != recipient, !owner.isEmpty, !recipient.isEmpty,
+              !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !scopes.isEmpty, scopes.isSubset(of: Set(SharingScope.allCases)),
+              expiresAt > createdAt, expiresAt <= createdAt.addingTimeInterval(SharingConsent.requestLifetime)
+        else { throw SharingError.invalidProposal }
+        guard expiresAt > now else { throw SharingError.proposalExpired }
+        return SharingInvitationPreview(name: name, proposal: SharingProposal(
+            id: proposalID, proposerID: owner, recipientID: recipient, baseRevision: 0,
+            scopes: scopes, createdAt: createdAt, expiresAt: expiresAt
+        ))
+    }
+}
+
+struct SharingInvitationPreview: Codable, Equatable, Sendable {
+    let name: String
+    let proposal: SharingProposal
+
+    /// Presentation only. Never insert this into the coordinator's connections.
+    func review(id: UUID, container: String, recipient: SharingIdentity) -> SharingConnection {
+        SharingConnection(id: id, containerIdentifier: container,
+                          inviter: SharingIdentity(id: proposal.proposerID, displayName: name),
+                          invitee: recipient, revision: 1, proposal: proposal)
+    }
+}
+
+struct SharingInvitationReply: Codable, Equatable, Sendable {
+    let proposal: SharingProposal
+    let accept: Bool
+}
+
 /// Metadata invitation state without calorie authority.
 struct SharingPendingInvitation: Codable, Equatable, Identifiable, Sendable {
     /// Connection identifier for the invitation.
@@ -17,12 +57,16 @@ struct SharingPendingInvitation: Codable, Equatable, Identifiable, Sendable {
     /// Metadata handoff state shown to the user.
     var stage: Stage
 
+    /// For review only. This is never a grant or a source of publisher authority.
+    var preview: SharingInvitationPreview? = nil
+
     var isUnboundLink: Bool {
         if case .outgoing(_, _, _, _, false) = stage { return true }
         return false
     }
 
     var expiresAt: Date? {
+        if let preview { return preview.proposal.expiresAt }
         if case .outgoing(_, _, _, let expiry, _) = stage { return expiry }
         return nil
     }
@@ -394,6 +438,8 @@ struct SharingLocalState: Codable, Equatable, Sendable {
     /// Last observed metadata and outstanding withdrawals are scoped to the same account as consent.
     var pendingInvitations: [SharingPendingInvitation] = []
     var invitationWithdrawals: Set<UUID> = []
+    var invitationReplies: [UUID: SharingInvitationReply] = [:]
+    var goalCleanupDue = false
 
     /// Known connections for this account.
     var connections: [SharingConnection] = []
@@ -428,7 +474,7 @@ struct SharingLocalState: Codable, Equatable, Sendable {
     /// Property names used by the persisted account record.
     private enum CodingKeys: String, CodingKey {
 
-        case pendingInvitations, invitationWithdrawals, unverifiedGrants
+        case pendingInvitations, invitationWithdrawals, unverifiedGrants, invitationReplies, goalCleanupDue
 
         /// Stored connections.
         case connections
@@ -466,6 +512,8 @@ extension SharingLocalState {
 
         let values = try decoder.container(keyedBy: CodingKeys.self)
         pendingInvitations = try values.decodeIfPresent([SharingPendingInvitation].self, forKey: .pendingInvitations) ?? []
+        invitationReplies = try values.decodeIfPresent([UUID: SharingInvitationReply].self, forKey: .invitationReplies) ?? [:]
+        goalCleanupDue = try values.decodeIfPresent(Bool.self, forKey: .goalCleanupDue) ?? false
         invitationWithdrawals = try values.decodeIfPresent(Set<UUID>.self, forKey: .invitationWithdrawals) ?? []
         connections = try values.decodeIfPresent([SharingConnection].self, forKey: .connections) ?? []
         pendingMutations = try values.decodeIfPresent([SharingConsentMutation].self, forKey: .pendingMutations) ?? []
@@ -547,7 +595,7 @@ enum SharingError: Error, Equatable {
         case .multipleRecipients:
             return String(localized: "Invite one person at a time. Create a new invitation to try again.")
         case .peerSetupPending:
-            return String(localized: "Setting up sharing…")
+            return String(localized: "Setting up sharing")
         }
     }
 

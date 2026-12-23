@@ -8,16 +8,6 @@ enum SharingDiagnostics {
 }
 
 @MainActor @Observable
-/// Incoming refresh pass that tracks pending Today reads.
-final class SharingIncomingPass {
-    fileprivate(set) var pendingToday: Set<UUID> = []
-
-    fileprivate func updateEligiblePeople(_ connections: [SharingConnection]) {
-        pendingToday = Set(connections.filter { $0.isReady(.today) }.map(\.id))
-    }
-}
-
-@MainActor @Observable
 /// Account-scoped coordinator for UI state and durable consent work.
 final class SharingCoordinator {
 
@@ -35,9 +25,6 @@ final class SharingCoordinator {
 
     /// Underlying failure retained for silent retry scheduling.
     private(set) var refreshFailure: Error?
-
-    /// Whether a refresh pass is active.
-    private(set) var incomingPass: SharingIncomingPass?
 
     /// Identifier of this publishing device.
     let deviceID: UUID
@@ -70,7 +57,7 @@ final class SharingCoordinator {
     @ObservationIgnored private var refreshAgain = false
 
     /// Shared refresh task whose lifetime does not depend on a requesting view.
-    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    private var refreshTask: Task<Void, Never>?
 
     init(
         store: SharingStore,
@@ -87,43 +74,27 @@ final class SharingCoordinator {
     }
 
     /// Shares active reads and repeats only after an explicit invalidation.
-    func refresh(_ request: SharingRefresh = .current, onPass: (@MainActor (SharingIncomingPass) -> Void)? = nil) async {
-        if let refreshTask, let incomingPass {
+    func refresh(_ request: SharingRefresh = .current) async {
+        if let refreshTask {
             if request == .changed { refreshAgain = true }
-            onPass?(incomingPass)
             await refreshTask.value
             return
         }
-        let first = SharingIncomingPass()
-        incomingPass = first
         refreshAgain = false
         let task = Task {
-            defer {
-                incomingPass = nil
-                refreshTask = nil
-            }
-            var pass = first
+            defer { refreshTask = nil }
             while true {
-                await performRefresh(pass)
+                await performRefresh()
                 guard refreshAgain else { return }
                 refreshAgain = false
-                pass = SharingIncomingPass()
-                incomingPass = pass
             }
         }
         refreshTask = task
-        onPass?(first)
         await task.value
     }
 
-    /// Whether the screen's entry pass still has a Today read pending for this person.
-    func isCheckingToday(_ connection: SharingConnection, in pass: SharingIncomingPass?) -> Bool {
-        guard let pass, pass === incomingPass, verifiedAccount != nil, connection.isReady(.today) else { return false }
-        return pass.pendingToday.contains(connection.id)
-    }
-
     /// Whether an incoming read is in progress, including invitation discovery.
-    var isRefreshing: Bool { incomingPass != nil }
+    var isRefreshing: Bool { refreshTask != nil }
 
     /// Connections that have not been removed.
     var connections: [SharingConnection] { state.connections.filter { !$0.removed } }
@@ -152,7 +123,6 @@ final class SharingCoordinator {
                     purgeExpiredCache()
                 case .signedOut:
                     confirmedSignOut = true
-                    incomingPass?.pendingToday.removeAll()
                     accountEpoch += 1
                     identity = nil
                     undiscoveredConnections = []
@@ -168,14 +138,12 @@ final class SharingCoordinator {
                         } catch {
                             // The previous account is no longer current. Never give an empty
                             // replacement state a persistence key for the unreadable row.
-                            incomingPass?.pendingToday.removeAll()
                             accountEpoch += 1
                             identity = nil
                             undiscoveredConnections = []
                             state = SharingLocalState()
                             throw error
                         }
-                        incomingPass?.pendingToday.removeAll()
                         accountEpoch += 1
                         restored.publisherLease = nil
                         undiscoveredConnections = Set(restored.connections.map(\.id))
@@ -229,6 +197,90 @@ final class SharingCoordinator {
         try enqueue(connection: connection, action: .propose(proposal), account: account)
         await refresh(.changed)
         return connection.id
+    }
+
+    /// Previews can drive the consent UI, never the ledger, publisher or Watch.
+    var invitationPreviews: [SharingConnection] {
+        guard let account = identity else { return [] }
+        var seen = Set<String>()
+        let pending = state.pendingInvitations.sorted {
+            state.invitationReplies[$0.id]?.accept == true && state.invitationReplies[$1.id]?.accept != true
+        }
+        return pending.compactMap { item in
+            guard state.invitationReplies[item.id]?.accept != false, let preview = item.preview, preview.proposal.recipientID == account.id,
+                  preview.proposal.expiresAt > clock(),
+                  !state.connections.contains(where: { $0.id == item.id }),
+                  !hasOtherConnection(id: item.id, owner: preview.proposal.proposerID, account: account),
+                  seen.insert(preview.proposal.proposerID).inserted else { return nil }
+            return preview.review(id: item.id, container: containerIdentifier, recipient: account)
+        }
+    }
+
+    private func hasOtherConnection(id: UUID, owner: String, account: SharingIdentity) -> Bool {
+        connections.contains { $0.blocksInvitation(id: id, owner: account.id, peer: owner, now: clock()) }
+    }
+
+    var incomingRequests: [SharingConnection] {
+        guard let account = verifiedAccount else { return [] }
+        return connections.filter { $0.proposal?.recipientID == account.id }
+            + invitationPreviews.filter { state.invitationReplies[$0.id] == nil }
+    }
+
+    var acceptedPreviews: [SharingConnection] {
+        invitationPreviews.filter { state.invitationReplies[$0.id]?.accept == true }
+    }
+
+    /// A reply is local until a matching proposal arrives from the owner's control.
+    func reply(to reviewed: SharingConnection, accept: Bool) throws {
+        guard let account = verifiedAccount, let proposal = reviewed.proposal,
+              proposal.recipientID == account.id, proposal.expiresAt > clock(),
+              incomingRequests.contains(where: { $0.id == reviewed.id && $0.proposal == proposal })
+        else { throw SharingError.invalidProposal }
+        if connections.contains(where: { $0.id == reviewed.id }) {
+            if accept { try enqueueAcceptance(connectionID: reviewed.id, proposalID: proposal.id) }
+            else { try enqueueDecline(connectionID: reviewed.id, proposalID: proposal.id) }
+            return
+        }
+        try saveReply(id: reviewed.id, proposal: proposal, accept: accept, account: account)
+    }
+
+    func cancelReply(to reviewed: SharingConnection) throws {
+        guard let account = identity, let proposal = reviewed.proposal,
+              proposal.recipientID == account.id,
+              state.invitationReplies[reviewed.id] == SharingInvitationReply(proposal: proposal, accept: true)
+        else { throw SharingError.invalidProposal }
+        try saveReply(id: reviewed.id, proposal: proposal, accept: false, account: account)
+    }
+
+    private func saveReply(id: UUID, proposal: SharingProposal, accept: Bool, account: SharingIdentity) throws {
+        var updated = state
+        updated.invitationReplies[id] = SharingInvitationReply(proposal: proposal, accept: accept)
+        try store.save(updated, accountID: account.id)
+        state = updated
+    }
+
+    private func reconcileReplies(_ discovery: SharingDiscovery, account: SharingIdentity) throws {
+        for id in discovery.withdrawnInvitations { state.invitationReplies[id] = nil }
+        for remote in discovery.connections {
+            let id = remote.id
+            guard let reply = state.invitationReplies[id], !discovery.unverified.contains(id) else { continue }
+            let prior = state
+            state.invitationReplies[id] = nil
+            guard valid(remote, account: account), !remote.removed, !remote.hasAcceptedSharing,
+                  remote.invitee.id == account.id, remote.inviter.id == reply.proposal.proposerID,
+                  remote.proposal == reply.proposal, reply.proposal.recipientID == account.id,
+                  reply.proposal.expiresAt > clock(), connections.contains(remote),
+                  !hasOtherConnection(id: id, owner: remote.inviter.id, account: account)
+            else { continue }
+            let action: SharingConsentAction = reply.accept ? .accept(proposalID: reply.proposal.id)
+                : .decline(proposalID: reply.proposal.id)
+            do { try enqueue(connection: remote, action: action, account: account) }
+            catch {
+                state = prior
+                throw error
+            }
+            refreshAgain = true
+        }
     }
 
     /// Queues the recipient's acceptance of a proposal.
@@ -568,6 +620,7 @@ final class SharingCoordinator {
     func purgeExpiredCache() {
 
         let now = clock()
+        state.invitationReplies = state.invitationReplies.filter { $0.value.proposal.expiresAt > now }
         state.pendingInvitations.removeAll { ($0.expiresAt ?? .distantFuture) <= now }
         let expired = Set(state.connections.compactMap { connection in
             connection.proposal.flatMap { $0.expiresAt <= now ? $0.id : nil }
@@ -638,15 +691,13 @@ final class SharingCoordinator {
 extension SharingCoordinator {
 
     /// Refreshes the verified account's queued operations and remote state.
-    private func performRefresh(_ pass: SharingIncomingPass) async {
+    private func performRefresh() async {
 
         SharingDiagnostics.log.info("Incoming pass started")
         defer { SharingDiagnostics.log.info("Incoming pass finished") }
         await verifyAccount()
         guard let account = verifiedAccount else { return }
         let epoch = accountEpoch
-        pass.updateEligiblePeople(connections)
-        defer { pass.pendingToday.removeAll() }
         var firstError: Error?
         do {
             if let invitationTransport {
@@ -673,9 +724,15 @@ extension SharingCoordinator {
             applyDiscovery(discovery, account: account, firstError: &firstError)
             if try retireObsoleteGrants(account: account) { refreshAgain = true }
             try persist()
-            pass.updateEligiblePeople(connections)
             var attemptedProvision = false
             for connection in state.connections where !connection.removed {
+                // A saved reply can enqueue an acceptance during discovery, after
+                // this pass flushed mutations. Provision only committed grants.
+                if state.pendingMutations.contains(where: { mutation in
+                    guard mutation.connection.id == connection.id else { return false }
+                    if case .accept = mutation.action { return true }
+                    return false
+                }) { continue }
                 for grant in connection.grants where !grant.readyAccountIDs.contains(account.id) {
                     do {
                         let request = SharingProvisionRequest(
@@ -711,19 +768,28 @@ extension SharingCoordinator {
                 let provisioned = try await transport.discover(for: account)
                 guard isCurrent(account, epoch: epoch) else { return }
                 applyDiscovery(provisioned, account: account, firstError: &firstError)
-                pass.updateEligiblePeople(connections)
                 if try retireObsoleteGrants(account: account) { refreshAgain = true }
             }
             for connection in state.connections
                 where !connection.removed && connection.grants.contains(where: { connection.isReady($0.scope) }) {
-                defer { pass.pendingToday.remove(connection.id) }
                 do {
                     SharingDiagnostics.log.info("Card verification started")
-                    let incoming = try await transport.fetchSnapshots(connection: connection, as: account)
+                    // A request may have arrived during discovery. Its proposed revision
+                    // is not yet a server revision. Verify the unchanged grants at their
+                    // last committed revision, still honoring genuine access loss.
+                    var base = connection
+                    if let mutation = state.pendingMutations.first(where: { $0.connection.id == connection.id }),
+                       mutation.connection.grants == connection.grants {
+                        switch mutation.action {
+                        case .propose, .cancel, .decline: base = mutation.connection
+                        default: break
+                        }
+                    }
+                    let incoming = try await transport.fetchSnapshots(connection: base, as: account)
                     guard isCurrent(account, epoch: epoch) else { return }
                     let verified = incoming.connection
                     guard verified.id == connection.id, valid(verified, account: account),
-                          verified.revision >= connection.revision else { throw SharingError.invalidConnection }
+                          verified.revision >= base.revision else { throw SharingError.invalidConnection }
                     mergeVerified([verified], account: account)
                     if try retireObsoleteGrants(account: account) { refreshAgain = true }
                     for grant in connection.grants where connection.isReady(grant.scope) {
@@ -752,7 +818,11 @@ extension SharingCoordinator {
                         }
                         if !losses.isEmpty {
                             SharingDiagnostics.log.notice("Automatic reduction after verified participant removal")
-                            try enqueueReduction(connection: current, to: current.scopes.subtracting(losses.map(\.scope)),
+                            // A pending proposal is discarded by the reduction. Use
+                            // the verified revision when it still has the same grants.
+                            let target = verified.grants == current.grants && verified.revision < current.revision
+                                ? verified : current
+                            try enqueueReduction(connection: target, to: current.scopes.subtracting(losses.map(\.scope)),
                                                  account: account, removing: false)
                             refreshAgain = true
                         }
@@ -770,6 +840,19 @@ extension SharingCoordinator {
             if isPublisher {
                 state.cleanupPending = true
                 try persist()
+            }
+            // A peer can reduce calendar access while our own Health data is idle.
+            // Retry on subsequent refreshes only until this reduction is cleaned.
+            if isPublisher, state.goalCleanupDue {
+                do {
+                    try await cleanupPublishedWindow()
+                    guard isCurrent(account, epoch: epoch) else { return }
+                    state.goalCleanupDue = false
+                    try persist()
+                } catch {
+                    guard isCurrent(account, epoch: epoch) else { return }
+                    firstError = firstError ?? error
+                }
             }
             refreshFailure = firstError
             lastError = firstError.map(SharingError.message(for:))
@@ -966,7 +1049,10 @@ extension SharingCoordinator {
             firstError = firstError ?? SharingError.unavailable
         }
         mergeVerified(discovery.connections, account: account)
-        do { try reconcileRetirements(discovery, account: account) }
+        do {
+            try reconcileReplies(discovery, account: account)
+            try reconcileRetirements(discovery, account: account)
+        }
         catch { firstError = firstError ?? error }
     }
 
@@ -1159,6 +1245,10 @@ extension SharingCoordinator {
                                 if !state.pendingMutations.contains(where: { $0.connection.id == current.id }) {
                                     state.connections.removeAll { $0.id == current.id }
                                     state.connections.append(current)
+                                    if current.scopes.contains(.goals),
+                                       !mutation.connection.scopes.subtracting(current.scopes).isDisjoint(with: [.today, .history]) {
+                                        state.goalCleanupDue = true
+                                    }
                                 }
                         }
                     }
@@ -1197,6 +1287,16 @@ extension SharingCoordinator {
             if let local = state.connections.first(where: { $0.id == connection.id }),
                connection.revision >= local.revision, !local.scopes.isSubset(of: connection.scopes) {
                 SharingDiagnostics.log.notice("Remote permission reduction observed")
+                // A newer reduction supersedes an unsent expansion. Do not let
+                // that optimistic proposal keep the peer's revoked cards visible.
+                if let mutation = state.pendingMutations.first(where: { $0.connection.id == connection.id }),
+                   case .propose = mutation.action, mutation.expectedRevision + 1 == local.revision {
+                    discardDecisions(connectionID: connection.id, from: mutation.expectedRevision)
+                }
+                if connection.scopes.contains(.goals),
+                   !local.scopes.subtracting(connection.scopes).isDisjoint(with: [.today, .history]) {
+                    state.goalCleanupDue = true
+                }
             }
             if connection.removed {
                 state.pendingMutations.removeAll { $0.connection.id == connection.id }

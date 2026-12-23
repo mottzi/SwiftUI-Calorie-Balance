@@ -387,12 +387,14 @@ struct SharingRequestConsentView: View {
     let runtime: SharingRuntime
     let coordinator: SharingCoordinator
     let connectionID: UUID
+    let onAccepted: (() -> Void)?
 
-    init(runtime: SharingRuntime, coordinator: SharingCoordinator, connectionID: UUID) {
+    init(runtime: SharingRuntime, coordinator: SharingCoordinator, connectionID: UUID, onAccepted: (() -> Void)? = nil) {
+        self.onAccepted = onAccepted
         self.runtime = runtime
         self.coordinator = coordinator
         self.connectionID = connectionID
-        _reviewedConnection = State(initialValue: coordinator.connections.first { $0.id == connectionID })
+        _reviewedConnection = State(initialValue: coordinator.incomingRequests.first { $0.id == connectionID })
     }
 
     var body: some View {
@@ -497,12 +499,12 @@ struct SharingRequestConsentView: View {
 extension SharingRequestConsentView {
 
     private var connection: SharingConnection? {
-        coordinator.connections.first { $0.id == connectionID }
+        coordinator.incomingRequests.first { $0.id == connectionID }
     }
 
     private var displayedConnection: SharingConnection? {
         if isSubmitting { return reviewedConnection }
-        guard let connection, connection.proposal?.id == reviewedConnection?.proposal?.id else { return nil }
+        guard let connection, connection.proposal == reviewedConnection?.proposal else { return nil }
         return connection
     }
 
@@ -526,7 +528,7 @@ extension SharingRequestConsentView {
     }
 
     private func accept() {
-        guard !isSubmitting, let proposal = displayedConnection?.proposal else { return }
+        guard !isSubmitting, let reviewed = displayedConnection else { return }
         guard runtime.hasDisplayName else {
             showsNameSetup = true
             return
@@ -534,17 +536,19 @@ extension SharingRequestConsentView {
         reviewedConnection = connection
         isSubmitting = true
         let accepted = runtime.applyPermissionChange(on: coordinator) {
-            try coordinator.enqueueAcceptance(connectionID: connectionID, proposalID: proposal.id)
+            try coordinator.reply(to: reviewed, accept: true)
         }
-        if accepted { dismiss() } else { isSubmitting = false }
+        if !accepted { isSubmitting = false }
+        else if reviewed.isInitialRequest, let onAccepted { onAccepted() }
+        else { dismiss() }
     }
 
     private func decline() {
-        guard !isSubmitting, let proposal = displayedConnection?.proposal else { return }
+        guard !isSubmitting, let reviewed = displayedConnection else { return }
         reviewedConnection = connection
         isSubmitting = true
         let declined = runtime.applyPermissionChange(on: coordinator) {
-            try coordinator.enqueueDecline(connectionID: connectionID, proposalID: proposal.id)
+            try coordinator.reply(to: reviewed, accept: false)
         }
         if declined { dismiss() } else { isSubmitting = false }
     }
