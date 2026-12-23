@@ -36,8 +36,8 @@ struct CountApp: App {
                 } else if ProcessInfo.processInfo.arguments.contains("--sharing-qa") {
                     NavigationStack { SharingOverviewView(runtime: .shared) }
                         .sheet(isPresented: Binding(
-                            get: { SharingRuntime.shared.receivedInvitationID != nil },
-                            set: { if !$0 { SharingRuntime.shared.receivedInvitationID = nil } }
+                            get: { SharingRuntime.shared.presentsInvitation },
+                            set: { if !$0 { SharingRuntime.shared.dismissReceivedInvitation() } }
                         )) {
                             SharingReceivedInvitationView(runtime: .shared)
                         }

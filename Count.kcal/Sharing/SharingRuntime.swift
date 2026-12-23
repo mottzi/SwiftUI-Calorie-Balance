@@ -1,6 +1,7 @@
 import Network
 import CloudKit
 import Observation
+import OSLog
 import SwiftUI
 import UserNotifications
 
@@ -36,10 +37,37 @@ final class SharingRuntime {
     private(set) var hasLoaded = false
 
     /// CloudKit invitations that still need user action.
-    private(set) var pendingInvitations: [SharingPendingInvitation] = []
+    var pendingInvitations: [SharingPendingInvitation] {
+        guard let coordinator else { return [] }
+        let known = Set(coordinator.state.connections.map(\.id))
+        return coordinator.state.pendingInvitations.filter { !known.contains($0.id) }
+    }
+
+    private(set) var checkingInvitationID: UUID?
+    private(set) var preparingInvitations: Set<UUID> = []
+
+    var hasIncomingInvitation: Bool {
+        guard let coordinator, let id = coordinator.identity?.id else { return false }
+        return coordinator.connections.contains { $0.proposal?.recipientID == id }
+            || pendingInvitations.contains { if case .awaitingInviter = $0.stage { return true }; return false }
+    }
 
     /// Imported invitation shown for review without dashboard navigation.
     var receivedInvitationID: UUID?
+    private var importSession: UUID?
+    private var importingURL: URL?
+    private var importError: String?
+
+    var presentsInvitation: Bool {
+        receivedInvitationID != nil || importSession != nil || importError != nil
+    }
+
+    func dismissReceivedInvitation() {
+        receivedInvitationID = nil
+        importSession = nil
+        importingURL = nil
+        importError = nil
+    }
 
     /// Saved name shown to people invited by this account.
     var displayName: String {
@@ -132,6 +160,7 @@ final class SharingRuntime {
     @ObservationIgnored private var freshness = SharingFreshness()
     @ObservationIgnored private var remoteChangePending = false
     @ObservationIgnored private var remoteRefreshTask: Task<Void, Never>?
+    @ObservationIgnored private var deferredPush: Task<Void, Never>?
     @ObservationIgnored private var publicationRetryTask: Task<Void, Never>?
     @ObservationIgnored private var publicationFreshness = SharingFreshness()
 
@@ -157,7 +186,17 @@ final class SharingRuntime {
                 fixtureName = ProcessInfo.processInfo.arguments.contains("--sharing-qa-no-name") ? "" : "Alice"
                 let store = try SharingStore()
                 notificationStore = store
-                coordinator = SharingCoordinator(store: store, transport: server.transport(for: SharingFixtures.alice))
+                let transport = server.transport(for: SharingFixtures.alice)
+                if ProcessInfo.processInfo.arguments.contains("--sharing-qa-invitations") {
+                    let now = Date.now
+                    transport.pendingInvitations = [true, false].map { selected in
+                        SharingPendingInvitation(id: UUID(), stage: .outgoing(
+                            name: nil, scopes: selected ? [.today, .history, .goals] : [.today], createdAt: now,
+                            expiresAt: now.addingTimeInterval(SharingConsent.requestLifetime), hasRecipient: selected
+                        ))
+                    }
+                }
+                coordinator = SharingCoordinator(store: store, transport: transport)
                 fixturePeer = SharingCoordinator(
                     store: try SharingStore(),
                     transport: server.transport(for: SharingFixtures.bob)
@@ -203,7 +242,7 @@ final class SharingRuntime {
     /// Refreshes account and invitation state, then attempts live foreground publication.
     func start(settings: Settings? = nil, refresh: SharingRefresh = .current) async {
 
-        await refreshState(refresh)
+        await refreshState(refresh, scheduleNewGrants: false)
         if !isFixture { await publishCurrentWindow(settings: settings ?? .shared) }
     }
 
@@ -215,6 +254,8 @@ final class SharingRuntime {
 
     /// Screen state for the imported invitation, from setup through request review or connection.
     enum ReceivedInvitationState: Equatable {
+        case opening
+        case failed(String)
         case pending
         case request(UUID)
         case connected(UUID)
@@ -223,7 +264,8 @@ final class SharingRuntime {
 
     /// Resolves imported links without treating completed consent as unfinished setup.
     var receivedInvitationState: ReceivedInvitationState {
-        guard let id = receivedInvitationID else { return .unavailable }
+        if let importError { return .failed(importError) }
+        guard let id = receivedInvitationID else { return importSession == nil ? .unavailable : .opening }
         if let connection = coordinator?.connections.first(where: { $0.id == id }) {
             if let proposal = connection.proposal, proposal.recipientID == coordinator?.identity?.id {
                 return .request(id)
@@ -231,6 +273,9 @@ final class SharingRuntime {
             if connection.hasAcceptedSharing { return .connected(id) }
             return .unavailable
         }
+        // Keep a successful handoff pending until discovery actually runs. A redraw
+        // at the retry deadline must not dismiss the task that performs that discovery.
+        if importSession != nil { return .pending }
         if coordinator?.isRefreshing == true || pendingInvitations.contains(
             where: {
                 guard $0.id == id, case .awaitingInviter = $0.stage else { return false }
@@ -262,6 +307,58 @@ final class SharingRuntime {
         return result
     }
 
+    /// A change of phase restarts a bounded burst. A push or a changed
+    /// timestamp within the same phase must not restart it.
+    enum SetupWait: Hashable {
+        case invitation(UUID, hasRecipient: Bool)
+        case consent(UUID)
+        case permissions(UUID)
+        case firstCards(UUID)
+    }
+
+    var setupWaits: Set<SetupWait> {
+        guard !isFixture, let coordinator, let identity = coordinator.verifiedAccount else { return [] }
+        var waits = Set<SetupWait>()
+        for invitation in pendingInvitations {
+            guard !coordinator.state.invitationWithdrawals.contains(invitation.id) else { continue }
+            if invitation.isUnboundLink, invitation.id != checkingInvitationID { continue }
+            switch invitation.stage {
+            case .outgoing(_, _, _, _, let hasRecipient):
+                waits.insert(.invitation(invitation.id, hasRecipient: hasRecipient))
+            case .awaitingInviter:
+                waits.insert(.invitation(invitation.id, hasRecipient: true))
+            }
+        }
+        for connection in coordinator.connections {
+            if let proposal = connection.proposal, proposal.proposerID == identity.id {
+                waits.insert(.consent(proposal.id))
+            }
+            if connection.grants.contains(where: { !connection.isReady($0.scope) }) {
+                waits.insert(.permissions(connection.id))
+            } else if !connection.grants.isEmpty,
+                      coordinator.senderMetadata(connectionID: connection.id) == nil
+                        || (connection.sharingStartedAt.map { Date.now.timeIntervalSince($0) < 300 } == true
+                            && connection.grants.contains(where: {
+                                coordinator.snapshots(connectionID: connection.id, scope: $0.scope).isEmpty
+                            })) {
+                waits.insert(.firstCards(connection.id))
+            }
+        }
+        return waits
+    }
+
+    /// One foreground task also covers a link opened over the dashboard.
+    func followSetup() async {
+        guard !setupWaits.isEmpty else { return }
+        for delay in SharingFreshness.setupDelays {
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            guard !Task.isCancelled, !setupWaits.isEmpty else { return }
+            if coordinator?.isRefreshing == false, freshness.shouldCheckSetup(at: .now) {
+                await refreshState(source: .setup)
+            }
+        }
+    }
+
     /// Reports the entry refresh if available and retries while the Sharing screen stays visible.
     func observeSharingScreen(
         connectionID: UUID? = nil,
@@ -272,11 +369,19 @@ final class SharingRuntime {
             captureEntry?(active)
             captureEntry = nil
         }
-        defer { cloud?.prioritize(connectionID: nil) }
+        defer { if connectionID != nil { cloud?.prioritize(connectionID: nil) } }
         while !Task.isCancelled {
-            cloud?.prioritize(connectionID: connectionID)
-            if isFixture || freshness.shouldRefresh(at: .now) {
-                await refreshState(onPass: captureEntry)
+            if let connectionID { cloud?.prioritize(connectionID: connectionID) }
+            if receivedInvitationID != nil, importSession != nil {
+                if let deadline = freshness.serverRetryNotBefore, deadline > .now {
+                    do { try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow))) }
+                    catch { return }
+                    continue
+                }
+                // Join any discovery already started by receiveInvitation.
+                await refreshState(.current, source: .invitation, onPass: captureEntry)
+            } else if isFixture || freshness.shouldRefresh(at: .now) {
+                await refreshState(source: .visible, onPass: captureEntry)
             }
             captureEntry = nil
             if isFixture { return }
@@ -285,11 +390,18 @@ final class SharingRuntime {
         }
     }
 
-    /// A push starts incremental discovery; outgoing health work is independent.
+    /// A push starts incremental discovery. Only new grants need a first upload.
     func receiveRemoteChange() async -> UIBackgroundFetchResult {
         guard !isFixture, defaults.bool(forKey: "sharing.used") else { return .noData }
+        SharingDiagnostics.log.notice("Remote change received")
         let before = coordinator?.state
-        await refreshState(.changed)
+        let previousGrants = readyPublicationGrants
+        await refreshState(.changed, scheduleNewGrants: false, source: .push)
+        // Start the first upload without delaying iOS's push completion for a
+        // whole week of health reads. Foreground activation also retries it.
+        if !readyPublicationGrants.subtracting(previousGrants).isEmpty {
+            Task { await publishCurrentWindow(settings: .shared) }
+        }
         Connectivity.shared.sendSettingsContext()
         if coordinator?.refreshFailure != nil { return .failed }
         return before == coordinator?.state ? .noData : .newData
@@ -384,7 +496,8 @@ final class SharingRuntime {
                 _ = try await coordinator.propose(to: SharingFixtures.bob, scopes: scopes)
             } else {
                 guard let cloud = self.cloud else { throw SharingError.unavailable }
-                let invitation = cloud.invitation(id: session, scopes: scopes)
+                guard let account = coordinator.verifiedAccount else { throw SharingError.accountUnavailable }
+                let invitation = cloud.invitation(id: session, scopes: scopes, accountID: account.id)
                 guard session == self.invitationSession else { return }
                 self.invitation = invitation
             }
@@ -397,59 +510,43 @@ final class SharingRuntime {
     /// Clears the invitation and invalidates any pending invitation session.
     func clearInvitation() {
         invitationSession = UUID()
+        invitation?.close()
         invitation = nil
         invitationCreated = false
     }
 
-    /// Reloads a pending invitation for native recipient selection and delivery.
-    func resumeInvitation(id: UUID) async -> SharingCloudInvitation? {
-        guard !isManagingInvitations, !isChangingPublisher else { return nil }
-        isManagingInvitations = true
-        defer { isManagingInvitations = false }
-        let session = invitationSession
-        var invitation: SharingCloudInvitation?
-        await perform {
-            guard let cloud = self.cloud else { throw SharingError.unavailable }
-            do {
-                invitation = try await cloud.invitation(for: id)
-            } catch {
-                guard session == self.invitationSession else { return }
-                throw error
+    /// The system activity result cannot prove delivery. Let a started save finish even after dismissal.
+    func finishInvitation(_ provider: SharingCloudInvitation, showProgress: Bool) {
+        provider.close()
+        guard provider.started else { return }
+        let accountID = coordinator?.identity?.id
+        if showProgress, freshness.canCheckInvitations(at: .now) {
+            checkingInvitationID = provider.id
+            Task {
+                try? await Task.sleep(for: .seconds(15))
+                if checkingInvitationID == provider.id { checkingInvitationID = nil }
             }
         }
-        return session == invitationSession ? invitation : nil
+        preparingInvitations.insert(provider.id)
+        Task {
+            let saved = await provider.waitForPreparation()
+            preparingInvitations.remove(provider.id)
+            if !saved, checkingInvitationID == provider.id { checkingInvitationID = nil }
+            guard accountID == coordinator?.identity?.id else { return }
+            coordinator?.cacheInvitations()
+            await refreshState(.changed, source: .invitation)
+        }
     }
 
-    /// Refreshes the selected recipient after the system sheet completes.
-    func finishInvitation(error: Error?) async {
-
-        if !isFixture {
-            invitationCreated = invitation?.share != nil
-            if !invitationCreated { invitation = nil }
-        }
-        if let error {
-            await perform { throw error }
-            return
-        }
-        await start(refresh: .changed)
+    func refreshInvitationLinks() async {
+        guard pendingInvitations.contains(where: \.isUnboundLink),
+              freshness.canCheckInvitations(at: .now) else { return }
+        cloud?.recheckLinks()
+        await refreshState(.changed, source: .invitation)
     }
 
     /// Clears the latest sharing action error.
     func clearError() { actionError = nil }
-
-    @discardableResult
-    /// Cancels a pending invitation and refreshes the overview.
-    func cancelPendingInvitation(id: UUID) async -> Bool {
-        guard !isManagingInvitations else { return false }
-        isManagingInvitations = true
-        defer { isManagingInvitations = false }
-        let cancelled = await perform { try await self.cloud?.cancelPendingInvitation(id: id) }
-        if cancelled {
-            if invitation?.id == id { clearInvitation() }
-            await start(refresh: .changed)
-        }
-        return cancelled
-    }
 
     @discardableResult
     /// Cloud confirmation is needed for ownership, but only this action stays busy.
@@ -468,9 +565,6 @@ final class SharingRuntime {
     func perform(on actionCoordinator: SharingCoordinator? = nil, _ action: () async throws -> Void) async -> Bool {
 
         actionError = nil
-        defer {
-            pendingInvitations = cloud?.pendingInvitations ?? []
-        }
         do {
             try await action()
             await finishSharingAction(on: actionCoordinator)
@@ -502,31 +596,56 @@ final class SharingRuntime {
         return true
     }
 
-    /// Imports CloudKit invitation metadata on iPhone and refreshes connections.
     func importInvitation(_ metadata: CKShare.Metadata) async {
-
         guard UIDevice.current.userInterfaceIdiom == .phone else { return }
-        guard let cloud else { return }
-        defaults.set(true, forKey: "sharing.used")
-        await perform {
-            let id = try await cloud.importInvitation(metadata)
-            await coordinator?.refresh(.changed)
-            pendingInvitations = cloud.pendingInvitations
-            receivedInvitationID = id
+        guard let url = SharingSetupLink.url(for: metadata) else {
+            SharingDiagnostics.log.error("Invitation handoff has no valid private setup link")
+            dismissReceivedInvitation()
+            importError = SharingError.message(for: SharingError.invalidConnection)
+            return
+        }
+        await receiveInvitation(url: url) {
+            guard let cloud = self.cloud else { throw SharingError.unavailable }
+            return try await cloud.importInvitation(url: url, matching: metadata)
         }
     }
 
-    /// Imports an invitation URL on iPhone and refreshes connections.
     func importInvitation(url: URL) async {
+        guard SharingSetupLink.isSupported(url) else { return }
+        await receiveInvitation(url: url) {
+            guard let cloud = self.cloud else { throw SharingError.unavailable }
+            return try await cloud.importInvitation(url: url)
+        }
+    }
 
+    /// Show progress before the first network call. A dismissed or superseded
+    /// handoff can still finish syncing, but cannot present a late sheet.
+    func receiveInvitation(url: URL, load: () async throws -> UUID) async {
         guard UIDevice.current.userInterfaceIdiom == .phone else { return }
-        guard let cloud else { return }
+        let identity = SharingSetupLink.normalized(url)
+        guard importingURL != identity else { return }
+        SharingDiagnostics.log.notice("Invitation link opened")
+        let session = UUID()
+        importSession = session
+        importingURL = identity
+        receivedInvitationID = nil
+        importError = nil
         defaults.set(true, forKey: "sharing.used")
-        await perform {
-            let id = try await cloud.importInvitation(url: url)
-            await coordinator?.refresh(.changed)
-            pendingInvitations = cloud.pendingInvitations
-            receivedInvitationID = id
+        do {
+            let id = try await load()
+            SharingDiagnostics.log.notice("Invitation metadata imported")
+            if importSession == session { receivedInvitationID = id }
+            await refreshState(.changed, source: .invitation)
+        } catch {
+            if let cloudError = error as? CKError {
+                SharingDiagnostics.log.error("Invitation import failed, CloudKit code \(cloudError.code.rawValue, privacy: .public)")
+            } else {
+                SharingDiagnostics.log.error("Invitation import failed")
+            }
+            guard importSession == session else { return }
+            importSession = nil
+            importingURL = nil
+            importError = SharingError.message(for: error)
         }
     }
 
@@ -568,6 +687,9 @@ final class SharingRuntime {
 
         guard !isFixture, UIDevice.current.userInterfaceIdiom == .phone,
               defaults.bool(forKey: "sharing.used") else { return }
+        dismissReceivedInvitation()
+        deferredPush?.cancel()
+        deferredPush = nil
         freshness = SharingFreshness()
         publicationFreshness = SharingFreshness()
         publicationRetryTask?.cancel()
@@ -587,9 +709,32 @@ final class SharingRuntime {
             do { try await Task.sleep(for: .seconds(max(0.01, next.timeIntervalSinceNow))) }
             catch { return }
             coordinator?.purgeExpiredCache()
-            pendingInvitations.removeAll {
-                if case .awaitingRecipient(_, _, let expiry, _) = $0.stage { return expiry <= Date.now }
-                return false
+        }
+    }
+
+    /// A dashboard pull is a low-priority opportunity. It cannot wake a peer
+    /// and must not queue another full pass behind an upload already in flight.
+    func dashboardDidRefresh(settings: Settings) {
+        guard publicationTask == nil, publicationFreshness.shouldRefresh(at: .now) else { return }
+        schedulePublication(settings: settings)
+    }
+
+    /// Custom energy estimates advance with time even without a HealthKit change.
+    var sharesTimedEnergy: Bool {
+        guard !isFixture, let coordinator, coordinator.verifiedAccount != nil, coordinator.isPublisher else { return false }
+        return coordinator.connections.contains { $0.isReady(.today) }
+    }
+
+    func publishTimedEnergyWhileActive(settings: Settings) async {
+        let activeSince = Date.now
+        while !Task.isCancelled, sharesTimedEnergy, settings.usesCustomEnergy {
+            let delay = publicationFreshness.nextTimedEnergyDelay(at: .now, activeSince: activeSince)
+            do { try await Task.sleep(for: .seconds(max(1, delay))) } catch { return }
+            guard !Task.isCancelled, sharesTimedEnergy, settings.usesCustomEnergy else { return }
+            if let publicationTask {
+                await publicationTask.value
+            } else if publicationFreshness.nextTimedEnergyDelay(at: .now, activeSince: activeSince) == 0 {
+                await publishCurrentWindow(settings: settings)
             }
         }
     }
@@ -599,11 +744,11 @@ final class SharingRuntime {
 
         guard !isFixture, defaults.bool(forKey: "sharing.used") else { return }
         // an active pass owns its network work so a new trigger requests one more pass with current inputs
+        if let deadline = publicationFreshness.retryNotBefore, Date.now < deadline { return }
         if publicationTask != nil {
             requestedPublicationSettings = settings
             return
         }
-        if let deadline = publicationFreshness.retryNotBefore, Date.now < deadline { return }
         scheduledPublicationTask?.cancel()
         scheduledPublicationTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(400))
@@ -630,6 +775,10 @@ final class SharingRuntime {
             while let settings = self.requestedPublicationSettings {
                 self.requestedPublicationSettings = nil
                 await self.publishWindow(settings: settings)
+                if self.publicationFreshness.retryNotBefore != nil {
+                    self.requestedPublicationSettings = nil
+                    break
+                }
             }
         }
         publicationTask = task
@@ -641,25 +790,52 @@ final class SharingRuntime {
 
 extension SharingRuntime {
 
+    private enum RefreshSource: String {
+        case routine, push, invitation, setup, visible
+    }
+
     /// Loads account, invitation, and request state for startup or a visible refresh.
     private func refreshState(
         _ request: SharingRefresh = .current,
+        scheduleNewGrants: Bool = true,
+        source: RefreshSource = .routine,
         onPass: (@MainActor (SharingIncomingPass) -> Void)? = nil
     ) async {
 
         #if DEBUG
         await refreshSamplePeople()
         #endif
-        if !isFixture, let deadline = freshness.retryNotBefore, Date.now < deadline { return }
+        let now = Date.now
+        if !isFixture, let deadline = freshness.retryNotBefore, now < deadline {
+            let invalidated = source == .invitation || source == .push
+            guard invalidated && freshness.shouldRefresh(at: now, changed: true) else {
+                let server = freshness.serverRetryNotBefore.map { now < $0 } ?? false
+                SharingDiagnostics.log.notice(
+                    "Refresh deferred: \(source.rawValue, privacy: .public), server delay: \(server, privacy: .public)"
+                )
+                if source == .push { deferPushUntilServerDeadline() }
+                return
+            }
+        }
+        SharingDiagnostics.log.info("Refresh start: \(source.rawValue, privacy: .public)")
         defer { hasLoaded = true }
         if isFixture, !hasStarted { await prepareFixture() }
         hasStarted = true
         startConnectivityObservation()
         let previousGrants = readyPublicationGrants
+        let handoff = receivedInvitationID == nil ? nil : importSession
         await coordinator?.refresh(request, onPass: onPass)
+        if let handoff, importSession == handoff {
+            importSession = nil
+            if receivedInvitationState == .unavailable, let error = coordinator?.refreshFailure {
+                importingURL = nil
+                importError = SharingError.message(for: error)
+            }
+        }
         Task { await syncProfileName() }
         if !readyPublicationGrants.subtracting(previousGrants).isEmpty {
-            schedulePublication(settings: .shared)
+            SharingDiagnostics.log.notice("New sharing permissions ready")
+            if scheduleNewGrants { schedulePublication(settings: .shared) }
         }
         if let error = coordinator?.refreshFailure {
             if error as? SharingError == .publisherNotOwned { publisherNeedsConfirmation = true }
@@ -669,7 +845,6 @@ extension SharingRuntime {
         } else {
             freshness.failed(at: .now)
         }
-        pendingInvitations = cloud?.pendingInvitations ?? []
         await advanceFixturePeer()
         #if DEBUG
         await refreshSamplePeople()
@@ -685,10 +860,26 @@ extension SharingRuntime {
     private var readyPublicationGrants: Set<String> {
         guard let coordinator, coordinator.isPublisher, let identity = coordinator.identity else { return [] }
         return Set(coordinator.connections.flatMap { connection in
-            connection.grants.filter { !connection.removed && connection.isReady($0.scope) }.map {
+            connection.grants.filter {
+                connection.isReady($0.scope)
+                    && !coordinator.state.unverifiedGrants.contains(SharingGrantKey(connection.id, $0))
+            }.map {
                 "\(identity.id)/\(connection.id)/\($0.scope.rawValue)/\($0.generation)"
             }
         })
+    }
+
+    /// A deferred push is still an invalidation. An unrelated local failure
+    /// must not extend the server deadline for it.
+    private func deferPushUntilServerDeadline() {
+        guard deferredPush == nil, let deadline = freshness.serverRetryNotBefore else { return }
+        deferredPush = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow))) }
+            catch { return }
+            guard let self, !Task.isCancelled else { return }
+            self.deferredPush = nil
+            await self.refreshState(.changed, source: .push)
+        }
     }
 
     /// Coalesces network recovery notifications without republishing incoming cards.
@@ -762,6 +953,7 @@ extension SharingRuntime {
 
         guard let coordinator, coordinator.isPublisher,
               case .available = coordinator.accountStatus else { return }
+        SharingDiagnostics.log.notice("Publication started")
         let lease = coordinator.state.publisherLease
         let policy = HealthSnapshotPolicy(settings: settings)
         let sourceRevision = repository.revision
@@ -814,19 +1006,24 @@ extension SharingRuntime {
         let failureMessage = String(localized: "Sharing could not finish updating. Count.kcal will retry.")
         do {
             try await coordinator.publish(snapshots: snapshots, streakSnapshot: streakSnapshot)
+            SharingDiagnostics.log.notice("Publication completed")
             publicationFreshness.succeeded(at: .now)
             publicationRetryTask?.cancel()
             publicationRetryTask = nil
             if actionError == failureMessage { actionError = nil }
         } catch {
+            SharingDiagnostics.log.notice("Publication deferred")
             actionError = failureMessage
             publicationFreshness.failed(at: .now, serverDelay: (error as? CKError)?.retryAfterSeconds)
             publicationRetryTask?.cancel()
             let delay = max(1, publicationFreshness.retryNotBefore?.timeIntervalSinceNow ?? 5)
+            let reconcileGrants = error as? SharingError == .staleGeneration
             publicationRetryTask = Task { [weak self] in
                 do { try await Task.sleep(for: .seconds(delay)) } catch { return }
                 guard !Task.isCancelled, let self else { return }
-                // Suspension is allowed; foreground/HealthKit delivery also retries this work.
+                // Rebuild a rejected atomic batch with just the grants that survived a reduction.
+                if reconcileGrants { await self.refreshState(.changed, scheduleNewGrants: false) }
+                guard !Task.isCancelled else { return }
                 await self.publishCurrentWindow(settings: settings)
             }
         }
@@ -916,7 +1113,8 @@ extension SharingRuntime {
         await peer.verifyAccount()
         do {
             let arguments = ProcessInfo.processInfo.arguments
-            if arguments.contains("--sharing-qa-initial-request"), let recipient = coordinator.identity {
+            if arguments.contains("--sharing-qa-initial-request"),
+               let recipient = coordinator.identity {
                 let scopes: Set<SharingScope> = arguments.contains("--sharing-qa-goals-only")
                     ? [.goals] : [.today, .history]
                 try await peer.propose(to: recipient, scopes: scopes)

@@ -28,14 +28,11 @@ struct SharingPersonDetail: View {
         return (today + history).sorted { $0.snapshot.dayStart > $1.snapshot.dayStart }
     }
 
-    /// Shows permitted daily cards newest first, with requests and access warnings above them.
+    /// Shows permitted daily cards newest first, with any incoming request.
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 if let connection {
-                    if coordinator.pendingRevocations.contains(where: { $0.connectionID == connectionID }) {
-                        SharingPendingRemovalView(runtime: runtime, coordinator: coordinator, connectionID: connectionID)
-                    }
                     if connection.scopes.isSuperset(of: [.today, .history]), !snapshots.isEmpty {
                         SharedWeekBalanceChart(snapshots: snapshots.map(\.snapshot))
                             .padding(.horizontal, 4)
@@ -212,9 +209,7 @@ extension SharingPersonDetail {
         if !connection.scopes.isEmpty && connection.scopes.isDisjoint(with: [.today, .history]) {
             return "Enable Today or Previous 6 Days to share daily goal results."
         }
-        if connection.grants.contains(where: { !connection.isReady($0.scope) }) {
-            return "Cards appear when both iPhones finish setting up sharing."
-        }
+        if let setupCaption = connection.setupCaption { return setupCaption }
         return "Updates arrive when the other person's iPhone sends them."
     }
 
@@ -275,39 +270,6 @@ struct SharingCardSection: View {
 
 }
 
-/// Shows pending access removal while automatic retries continue.
-struct SharingPendingRemovalView: View {
-
-    let runtime: SharingRuntime
-    let coordinator: SharingCoordinator
-    var connectionID: UUID?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label("Access removal pending", systemImage: "exclamationmark.icloud")
-                .font(.headline)
-            if let connectionID, let connection = coordinator.connections.first(where: { $0.id == connectionID }) {
-                if connection.scopes.isEmpty {
-                    Text("Sharing is paused").font(.subheadline)
-                } else {
-                    Text("Currently sharing \(Text(connection.scopes.sharingDescription)) on this iPhone.")
-                        .font(.subheadline)
-                }
-            } else {
-                Text("Sharing was reduced or stopped on this iPhone.").font(.subheadline)
-            }
-            Text(
-                "iCloud access removal is still pending. The other person may still be able to access earlier cloud copies."
-            )
-                .font(.subheadline).foregroundStyle(.secondary)
-
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityElement(children: .contain)
-    }
-
-}
-
 /// Scope drafts distinguish immediate reductions from requested additions.
 private struct SharingPermissionsView: View {
 
@@ -320,8 +282,6 @@ private struct SharingPermissionsView: View {
     @State private var confirmsChanges = false
     @State private var confirmsPause = false
     @State private var confirmsRemoval = false
-    @State private var contentHeight: CGFloat = 300
-    @State private var navigationHeight: CGFloat = 0
 
     let runtime: SharingRuntime
     let coordinator: SharingCoordinator
@@ -391,7 +351,7 @@ private struct SharingPermissionsView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            SharingSheetScrollView(resizeAnimation: reduceMotion ? nil : .smooth(duration: 0.3)) {
                 VStack(alignment: .leading, spacing: 24) {
                     actionButtons
                     if let connection, let proposal = connection.proposal {
@@ -438,18 +398,9 @@ private struct SharingPermissionsView: View {
                         .disabled(actionIsDisabled)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 16)
                 .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: connection?.proposal?.id)
-                .onGeometryChange(for: CGFloat.self) { geometry in
-                    ceil(geometry.size.height)
-                } action: { height in
-                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.3)) { contentHeight = height }
-                }
+                .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: draft.scopes)
             }
-            .onGeometryChange(for: CGFloat.self) { geometry in
-                geometry.safeAreaInsets.top
-            } action: { navigationHeight = $0 }
             .softTopScrollEdge()
             .navigationTitle("Sharing with \(peerName)")
             .navigationBarTitleDisplayMode(.inline)
@@ -477,8 +428,6 @@ private struct SharingPermissionsView: View {
                 }
             }
         }
-        .presentationDetents([.height(contentHeight + navigationHeight)])
-        .presentationDragIndicator(.visible)
         .onAppear { runtime.clearError() }
         .onChange(of: connection) {
             if !draft.isEdited { resetDraft() }

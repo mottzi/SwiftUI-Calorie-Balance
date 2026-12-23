@@ -10,6 +10,8 @@ final class SharingCloudCache {
         var accountID: String
         var records: [Data]
         var checkpoint: Data?
+        // Optional for existing installations. Late delta pages may replay deleted cards.
+        var retired: Set<SharingRetiredDownload>?
     }
 
     static func directory() throws -> URL {
@@ -50,6 +52,9 @@ final class SharingCloudCache {
         try url.setResourceValues(values)
     }
 
+    private var retired = Set<SharingRetiredDownload>()
+    private var retirementNeedsWrite = false
+
     let file: URL
     let accountID: String
     private(set) var records: [CKRecord.ID: CKRecord] = [:]
@@ -63,10 +68,11 @@ final class SharingCloudCache {
         do {
             let archive = try JSONDecoder().decode(Archive.self, from: data)
             guard archive.accountID == accountID else { throw SharingError.wrongAccount }
+            retired = archive.retired ?? []
             for data in archive.records {
                 guard let record = try NSKeyedUnarchiver.unarchivedObject(ofClass: CKRecord.self, from: data)
                     else { throw SharingError.unavailable }
-                records[record.recordID] = record
+                if !isRetired(record) { records[record.recordID] = record }
             }
             checkpoint = archive.checkpoint
         } catch SharingError.wrongAccount {
@@ -80,7 +86,31 @@ final class SharingCloudCache {
     func apply(saving: [CKRecord] = [], deleting: [CKRecord.ID] = [], deletedZones: [CKRecordZone.ID] = []) {
         for zone in deletedZones { records = records.filter { $0.key.zoneID != zone } }
         for id in deleting { records[id] = nil }
-        for record in saving { records[record.recordID] = record }
+        for record in saving where !isRetired(record) { records[record.recordID] = record }
+    }
+
+    /// Record names include the complete permission version even if the parent has vanished.
+    /// A missing root by itself is never proof of revocation.
+    private func isRetired(_ record: CKRecord) -> Bool {
+        guard !retired.isEmpty, record.recordID.zoneID.zoneName == "CalorieSharing",
+              record.recordType == "CountSharingCard" || record.recordType == "CountSharingScope" else { return false }
+        let id = record.recordID
+        return retired.contains { entry in
+            guard entry.peerID == id.zoneID.ownerName else { return false }
+            let key = entry.grant
+            let suffix = "\(key.connectionID)-\(key.scope.rawValue)-\(key.generation)"
+            if record.recordType == "CountSharingScope" { return id.recordName == "scope-" + suffix }
+            return id.recordName.hasPrefix("card-" + suffix + "-")
+        }
+    }
+
+    func retireDownloads(_ entries: Set<SharingRetiredDownload>) throws {
+        if !entries.isSubset(of: retired) {
+            retired.formUnion(entries)
+            records = records.filter { !isRetired($0.value) }
+            retirementNeedsWrite = true
+        }
+        if retirementNeedsWrite { try persist(checkpoint: checkpoint) }
     }
 
     /// A failed write never advances the durable checkpoint past its durable records.
@@ -88,16 +118,20 @@ final class SharingCloudCache {
         let archive = Archive(
             accountID: accountID,
             records: try records.values.map { try NSKeyedArchiver.archivedData(withRootObject: $0, requiringSecureCoding: true) },
-            checkpoint: proposedState
+            checkpoint: proposedState,
+            retired: retired.isEmpty ? nil : retired
         )
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONEncoder().encode(archive).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         try Self.excludeFromBackup(file)
         checkpoint = proposedState
+        retirementNeedsWrite = false
     }
 
     func clear() throws {
         records = [:]
+        retired = []
+        retirementNeedsWrite = false
         checkpoint = nil
         if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
     }

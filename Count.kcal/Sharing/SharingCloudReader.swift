@@ -92,6 +92,11 @@ final class SharingCloudReader {
         try cache.persist(checkpoint: cache.checkpoint)
     }
 
+    func retireDownloads(_ retired: Set<SharingRetiredDownload>) throws {
+        guard isActive, database.databaseScope == .shared else { throw SharingError.wrongAccount }
+        try cache.retireDownloads(retired)
+    }
+
     func invalidate() {
         isActive = false
         fetchTask?.cancel()

@@ -154,6 +154,7 @@ final class SharingFakeServer {
 
     /// Snapshot envelopes submitted for publication.
     var publicationAttempts: [SharedSnapshotEnvelope] = []
+    var publishedBatches: [[SharedSnapshotEnvelope]] = []
 
     /// Whether the next publication waits for the test to resume it.
     var pauseNextPublication = false
@@ -189,6 +190,9 @@ final class SharingFakeServer {
     var failSnapshotConnections: Set<UUID> = []
 
     /// Scope reads that fail for each connection.
+    var uncertainConnections: Set<UUID> = []
+    var uncertainScopes: [UUID: Set<SharingScope>] = [:]
+    var retiredGrants: Set<SharingGrantKey> = []
     var scopeFetchFailures: [UUID: Set<SharingScope>] = [:]
 
     /// Whether all cleanup writes fail.
@@ -232,7 +236,36 @@ final class SharingFakeServer {
 
 @MainActor
 /// In-memory transport used by sharing protocol tests.
-final class FakeSharingTransport: SharingTransport {
+final class FakeSharingTransport: SharingTransport, SharingInvitationTransport, SharingDownloadCache {
+    var failDownloadCleanup = false
+    private(set) var retiredDownloads = Set<SharingRetiredDownload>()
+
+    func retireDownloads(_ retired: Set<SharingRetiredDownload>, accountID: String) throws {
+        guard accountID == account.id else { throw SharingError.wrongAccount }
+        if failDownloadCleanup { throw SharingError.unavailable }
+        retiredDownloads.formUnion(retired)
+    }
+
+    var invitationAccountID: String? { account.id }
+    var pendingInvitations: [SharingPendingInvitation] = []
+    var failWithdrawal = false
+    var connectionFetchError: Error?
+    private(set) var withdrawnIDs: [UUID] = []
+
+    func restoreInvitations(from state: SharingLocalState, accountID: String) {
+        guard account.id == accountID else { return }
+        for invitation in state.pendingInvitations where !withdrawnIDs.contains(invitation.id) {
+            pendingInvitations.record(invitation)
+        }
+    }
+
+    func withdrawInvitation(id: UUID, account: SharingIdentity) async throws {
+        try authenticate(account.id)
+        if failWithdrawal { throw SharingError.unavailable }
+        withdrawnIDs.append(id)
+        pendingInvitations.removeAll { $0.id == id }
+    }
+
 
     /// Shared service state used by this account's transport.
     let server: SharingFakeServer
@@ -274,10 +307,11 @@ final class FakeSharingTransport: SharingTransport {
     }
 
     /// Loads the connections where the account is a participant.
-    func fetchConnections(for account: SharingIdentity) async throws -> [SharingConnection] {
+    func discover(for account: SharingIdentity) async throws -> SharingDiscovery {
 
         server.connectionFetchCount += 1
         try authenticate(account.id)
+        if let connectionFetchError { throw connectionFetchError }
         if server.failFetch { throw SharingError.unavailable }
         let captured = server.connections.values.filter { $0.peer(of: account.id) != nil }
         if server.pauseNextFetch {
@@ -286,7 +320,8 @@ final class FakeSharingTransport: SharingTransport {
             try Task.checkCancellation()
         }
         discoveredIDs.formUnion(captured.map(\.id))
-        return captured
+        return SharingDiscovery(connections: captured.filter { !server.uncertainConnections.contains($0.id) },
+                                retired: server.retiredGrants, unverified: server.uncertainConnections)
     }
 
     /// Applies one account-authorized event and reuses its result on replay.
@@ -380,50 +415,42 @@ final class FakeSharingTransport: SharingTransport {
         return lease
     }
 
-    /// Stores a supported snapshot while its grant and publisher authority remain current.
-    func publish(_ envelope: SharedSnapshotEnvelope) async throws {
-
-        try authenticate(envelope.senderID)
-        server.publicationAttempts.append(envelope)
+    /// Validate the complete batch again after any suspended write before applying it.
+    func publish(_ batch: [SharedSnapshotEnvelope]) async throws {
+        guard let first = batch.first else { return }
+        try authenticate(first.senderID)
+        server.publicationAttempts.append(contentsOf: batch)
         if server.pauseNextPublication {
             server.pauseNextPublication = false
             await server.publicationGate.suspend()
         }
-        try authenticate(envelope.senderID)
-        guard server.leases[envelope.senderID]?.generation == envelope.publisherGeneration
-        else { throw SharingError.publisherNotOwned }
-        if server.failPublication || server.failPublicationConnections.contains(envelope.connectionID)
-            || server.failPublicationDates.contains(envelope.snapshot.senderLocalDate)
-        { throw SharingError.unavailable }
-        guard let connection = server.connections[envelope.connectionID], connection.isReady(envelope.scope),
-              envelope.hasValidPublicationPayload, envelope.hasPermittedGoalDate(in: connection),
-              connection.grants.contains(where: { grant in
-                  grant.scope == envelope.scope && grant.generation == envelope.consentGeneration
-              }),
-              !server.isRevoked(envelope)
-        else { throw SharingError.staleGeneration }
-        guard server.leases[envelope.senderID]?.generation == envelope.publisherGeneration
-        else { throw SharingError.publisherNotOwned }
-        guard envelope.snapshot.isSupported,
-              SharingDateWindow.permits(
-                  envelope.snapshot,
-                  scope: envelope.scope,
-                  now: server.clock(),
-                  latestSenderTimeZone: publisherTimeZone
-              )
-        else { throw SharingError.unsupportedSchema }
-        if let previous = server.snapshots[envelope.id],
-           previous.snapshot.capturedAt > envelope.snapshot.capturedAt { return }
-        server.publisherTimeZones[envelope.senderID] = publisherTimeZone.identifier
-        server.publisherRevisions[envelope.senderID, default: 0] += 1
-        server.snapshots[envelope.id] = envelope
+        try authenticate(first.senderID)
+        for card in batch {
+            guard server.leases[card.senderID]?.generation == card.publisherGeneration
+            else { throw SharingError.publisherNotOwned }
+            if server.failPublication || server.failPublicationConnections.contains(card.connectionID)
+                || server.failPublicationDates.contains(card.snapshot.senderLocalDate)
+            { throw SharingError.unavailable }
+            guard let connection = server.connections[first.connectionID], first.senderID == card.senderID,
+                  !server.isRevoked(card), card.hasCurrentGrant(in: connection)
+            else { throw SharingError.staleGeneration }
+            guard SharingDateWindow.permits(card.snapshot, scope: card.scope, now: server.clock(),
+                                            latestSenderTimeZone: publisherTimeZone)
+            else { throw SharingError.unsupportedSchema }
+        }
+        let changes = SharedSnapshotEnvelope.changes(in: batch, existing: server.snapshots)
+        guard !changes.isEmpty else { return }
+        server.publishedBatches.append(changes)
+        server.publisherTimeZones[first.senderID] = publisherTimeZone.identifier
+        server.publisherRevisions[first.senderID, default: 0] += 1
+        for card in changes { server.snapshots[card.id] = card }
     }
 
     /// Returns unrevoked snapshots that the account may read for this connection.
     func fetchSnapshots(
         connection: SharingConnection,
         as account: SharingIdentity
-    ) async throws -> (connection: SharingConnection?, snapshots: [SharedSnapshotEnvelope]) {
+    ) async throws -> SharingSnapshotRead {
 
         let change = server.beforeSnapshotFetch
         server.beforeSnapshotFetch = nil
@@ -434,12 +461,7 @@ final class FakeSharingTransport: SharingTransport {
         guard let current = server.connections[connection.id],
               let peer = current.peer(of: account.id)
         else { throw SharingError.invalidConnection }
-        guard !current.removed else { return (current, []) }
-        for scope in SharingScope.allCases
-        where connection.scopes.contains(scope)
-            && server.scopeFetchFailures[connection.id]?.contains(scope) == true {
-            throw SharingError.scopeRevoked(connectionID: connection.id, scope: scope)
-        }
+        guard !current.removed else { return SharingSnapshotRead(connection: current) }
         let snapshots = server.snapshots.values.filter { envelope in
             envelope.connectionID == connection.id && envelope.senderID == peer.id && current.isReady(envelope.scope)
                 && current.grants.contains(where: { grant in
@@ -448,7 +470,9 @@ final class FakeSharingTransport: SharingTransport {
                 && current.publisherGenerations[peer.id] == envelope.publisherGeneration && !server.isRevoked(envelope)
                 && envelope.hasPermittedGoalDate(in: current)
         }
-        return (current, snapshots)
+        return SharingSnapshotRead(connection: current, revoked: server.scopeFetchFailures[connection.id] ?? [],
+                                   snapshots: snapshots,
+                                   unverified: server.uncertainScopes[connection.id] ?? [])
     }
 
     /// Removes expired snapshots while the supplied lease and revision remain current.

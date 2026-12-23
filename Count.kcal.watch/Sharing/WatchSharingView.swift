@@ -740,7 +740,7 @@ extension WatchSharingSnapshot.Person {
 
     fileprivate var status: LocalizedStringResource {
         if scopes.isEmpty { return "Sharing paused" }
-        if !isReady { return "Connecting" }
+        if !isReady { return "Setting up sharing…" }
         if scopes.contains(.today) || scopes == [.goals] { return "No update today" }
         return "No recent cards"
     }

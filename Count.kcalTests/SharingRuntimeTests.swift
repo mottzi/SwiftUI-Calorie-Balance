@@ -12,6 +12,168 @@ import UIKit
 struct SharingRuntimeTests {
 
     @Test
+    func manualInvitationChecksRespectServerThrottlingButCanRetryLocalFailures() {
+        let now = Date.now
+        var freshness = SharingFreshness()
+        freshness.failed(at: now)
+        #expect(!freshness.shouldRefresh(at: now))
+        #expect(freshness.canCheckInvitations(at: now))
+        freshness.failed(at: now, serverDelay: 120)
+        #expect(!freshness.canCheckInvitations(at: now.addingTimeInterval(119)))
+        #expect(freshness.canCheckInvitations(at: now.addingTimeInterval(120)))
+    }
+
+    @Test
+    func missingIncomingSetupClearsOnlyItsOwnWaitAfterSuccessfulDiscovery() {
+        let removed = SharingPendingInvitation(id: UUID(), stage: .awaitingInviter)
+        let waiting = SharingPendingInvitation(id: UUID(), stage: .awaitingInviter)
+        let link = savedLink()
+        let selected = savedLink(selected: true)
+        var rows = [removed, waiting, link, selected]
+        rows.removeMissingWaits(discovered: [waiting.id])
+        #expect(rows == [waiting, link, selected])
+    }
+
+    @Test
+    func duplicateRequiresADifferentLiveConnectionForTheExactSameAccountPair() async throws {
+        let session = try RuntimeSession()
+        defer { session.cleanUp() }
+        await session.alice.verifyAccount()
+        let alice = SharingFixtures.alice.id
+        let bob = SharingFixtures.bob.id
+        let id = try await session.alice.propose(to: SharingFixtures.bob)
+        var connection = try #require(session.alice.connections.first)
+        let other = UUID()
+        let now = Date.now
+        #expect(!connection.blocksInvitation(id: id, owner: alice, peer: bob, now: now))
+        #expect(!connection.blocksInvitation(id: other, owner: alice, peer: "another-account", now: now))
+        #expect(!connection.blocksInvitation(id: other, owner: "another-owner", peer: bob, now: now))
+        #expect(connection.blocksInvitation(id: other, owner: alice, peer: bob, now: now))
+        connection.proposal?.expiresAt = now
+        #expect(!connection.blocksInvitation(id: other, owner: alice, peer: bob, now: now))
+        connection.proposal = nil
+        connection.firstAcceptedAt = now
+        #expect(connection.blocksInvitation(id: other, owner: alice, peer: bob, now: now))
+        connection.removed = true
+        #expect(!connection.blocksInvitation(id: other, owner: alice, peer: bob, now: now))
+    }
+
+    @Test
+    func closingUnusedProviderRejectsLatePreparation() async throws {
+        var saves = 0
+        let provider = SharingCloudInvitation(
+            id: UUID(), container: CKContainer(identifier: CloudKitSharingTransport.containerIdentifier)
+        ) {
+            saves += 1
+            return CKShare(rootRecord: CKRecord(recordType: "Setup"))
+        }
+        provider.close()
+        await #expect(throws: SharingError.invalidConnection) { try await provider.prepareShare() }
+        #expect(!provider.started)
+        #expect(saves == 0)
+    }
+
+    @Test
+    func closingProviderDoesNotDiscardAnInFlightSave() async throws {
+        let gate = SharingFakeGate()
+        let share = CKShare(rootRecord: CKRecord(recordType: "Setup"))
+        let provider = SharingCloudInvitation(
+            id: UUID(), container: CKContainer(identifier: CloudKitSharingTransport.containerIdentifier)
+        ) {
+            await gate.suspend()
+            return share
+        }
+        let preparing = Task { try await provider.prepareShare() }
+        await gate.waitUntilSuspended()
+        provider.close()
+        #expect(provider.started && provider.share == nil)
+        gate.resume()
+        await provider.waitForPreparation()
+        #expect(try await preparing.value === share)
+        #expect(provider.share === share)
+    }
+
+    private func savedLink(id: UUID = UUID(), selected: Bool = false, expiry: Date = .distantFuture)
+        -> SharingPendingInvitation {
+        SharingPendingInvitation(id: id, stage: .outgoing(
+            name: nil, scopes: [.history], createdAt: .now, expiresAt: expiry, hasRecipient: selected
+        ))
+    }
+
+    @Test
+    func selectedRecipientSurvivesEmptyReadAndOtherLinksRemainIndependent() async throws {
+        let session = try RuntimeSession()
+        defer { session.cleanUp() }
+        let first = savedLink()
+        let second = savedLink()
+        let confirmed = savedLink(id: first.id, selected: true)
+        session.aliceTransport.pendingInvitations = [first, second, savedLink(expiry: .distantPast)]
+        await session.alice.refresh()
+        #expect(session.alice.outgoingInvitations?.drafts == [first.id, second.id])
+        #expect(session.runtime.setupWaits.isEmpty)
+        session.aliceTransport.pendingInvitations.record(confirmed)
+        session.aliceTransport.pendingInvitations.record(first)
+        await session.alice.refresh()
+        #expect(session.alice.outgoingInvitations?.drafts == [first.id, second.id])
+        #expect(!session.runtime.hasIncomingInvitation)
+        session.server.failFetch = true
+        await session.alice.refresh()
+        #expect(session.runtime.pendingInvitations == [confirmed, second])
+        let restored = SharingCoordinator(store: try SharingStore(path: session.database.path),
+            transport: session.server.transport(for: SharingFixtures.alice))
+        await restored.refresh()
+        #expect(restored.state.pendingInvitations == [confirmed, second])
+    }
+
+    @Test
+    func offlineWithdrawalSurvivesRelaunchAndRetriesOnlyForItsOwner() async throws {
+        let session = try RuntimeSession()
+        defer { session.cleanUp() }
+        let link = savedLink()
+        session.aliceTransport.pendingInvitations = [link]
+        await session.alice.refresh()
+        session.aliceTransport.status = .uncertain
+        await session.alice.verifyAccount()
+        try session.alice.enqueueInvitationCancellations(#require(session.alice.outgoingInvitations))
+        await session.alice.refresh()
+        #expect(session.aliceTransport.withdrawnIDs.isEmpty)
+        let store = try SharingStore(path: session.database.path)
+        let transport = session.server.transport(for: SharingFixtures.alice)
+        let restored = SharingCoordinator(store: store, transport: transport)
+        transport.failWithdrawal = true
+        await restored.refresh()
+        #expect(restored.state.invitationWithdrawals == [link.id])
+        #expect(restored.state.pendingInvitations == [link])
+        transport.status = .signedOut
+        await restored.verifyAccount()
+        #expect(restored.state.pendingInvitations.isEmpty)
+        #expect(try store.load(accountID: SharingFixtures.alice.id).invitationWithdrawals == [link.id])
+        transport.status = .available(SharingFixtures.alice)
+        transport.failWithdrawal = false
+        await restored.refresh()
+        #expect(transport.withdrawnIDs == [link.id])
+        #expect(restored.state.pendingInvitations.isEmpty)
+        #expect(restored.state.invitationWithdrawals.isEmpty)
+    }
+
+    @Test
+    func proposalSupersedesMetadataAndPausedSharingIsNeverWithdrawnAsAnInvitation() async throws {
+        let session = try RuntimeSession()
+        defer { session.cleanUp() }
+        await session.alice.verifyAccount()
+        let id = try await session.alice.propose(to: SharingFixtures.bob)
+        session.aliceTransport.pendingInvitations = [savedLink(id: id, selected: true)]
+        await session.alice.refresh()
+        let batch = try #require(session.alice.outgoingInvitations)
+        #expect(batch.drafts.isEmpty)
+        var connection = try #require(session.alice.connections.first)
+        #expect(batch.proposals[id] == connection.proposal?.id)
+        #expect(connection.withdrawableInvitation(for: SharingFixtures.bob.id) == nil)
+        connection.firstAcceptedAt = .now
+        #expect(connection.withdrawableInvitation(for: SharingFixtures.alice.id) == nil)
+    }
+
+    @Test
     func uncertainAccountRetainsOfflineNameAndConsentButBlocksProfileWrites() async throws {
         var uploads: [String] = []
         let session = try RuntimeSession(profileNameUpdate: { uploads.append($0) })
@@ -554,6 +716,187 @@ struct SharingRuntimeTests {
     }
 
     @Test
+    func setupPollingIsBoundedAndHonorsRecentReadsAndServerBackoff() {
+        let now = Date.now
+        var policy = SharingFreshness()
+        #expect(SharingFreshness.setupDelays.reduce(0, +) <= 90)
+        policy.succeeded(at: now)
+        #expect(!policy.shouldCheckSetup(at: now.addingTimeInterval(1)))
+        #expect(policy.shouldCheckSetup(at: now.addingTimeInterval(4)))
+        policy.failed(at: now, serverDelay: 120)
+        #expect(!policy.shouldCheckSetup(at: now.addingTimeInterval(89)))
+        #expect(policy.shouldCheckSetup(at: now.addingTimeInterval(120)))
+    }
+
+    @Test
+    func regrantChecksForConsentUntilThePeerResponds() async throws {
+        let session = try RuntimeSession()
+        defer { session.cleanUp() }
+        let id = try await session.connect(scopes: [.today, .history])
+        try await session.alice.changeScopes(connectionID: id, to: [.today])
+        await session.bob.refresh()
+        try await session.alice.changeScopes(connectionID: id, to: [.today, .history])
+        await session.bob.refresh()
+        let request = try #require(session.bob.connections.first?.proposal)
+        #expect(session.runtime.setupWaits.contains(.consent(request.id)))
+        try await session.bob.accept(connectionID: id, proposalID: request.id)
+        await session.alice.refresh()
+        #expect(!session.runtime.setupWaits.contains(.consent(request.id)))
+    }
+
+    @Test
+    func setupWaitEndsWhenPeerCardArrives() async throws {
+        let session = try RuntimeSession()
+        defer { session.cleanUp() }
+        let id = try await session.connect(scopes: [.today])
+        #expect(session.runtime.setupWaits == [.firstCards(id)])
+        try await session.bob.takeOverPublisher()
+        try await session.bob.publish(snapshot: SharingFixtures.snapshot(day: .now, capturedAt: .now, timeZone: .current))
+        await session.alice.refresh()
+        #expect(session.runtime.setupWaits.isEmpty)
+    }
+
+    @Test
+    func importedInvitationWaitsInsteadOfShowingAnEarlierRateLimitError() async throws {
+        let session = try RuntimeSession()
+        defer { session.cleanUp() }
+        await session.bob.verifyAccount()
+        let id = try await session.bob.propose(to: SharingFixtures.alice)
+        session.aliceTransport.connectionFetchError = CKError(.requestRateLimited, userInfo: [CKErrorRetryAfterKey: 1.0])
+        await session.runtime.refresh()
+        #expect(session.alice.refreshFailure != nil)
+        let before = session.server.connectionFetchCount
+        session.aliceTransport.connectionFetchError = nil
+        let url = try #require(URL(string: "https://www.icloud.com/share/test"))
+        await session.runtime.receiveInvitation(url: url) { id }
+        #expect(session.server.connectionFetchCount == before)
+        #expect(session.runtime.receivedInvitationState == .pending)
+        // A redraw between the end of the server delay and the first scheduled retry
+        // must leave the observer alive, even though local backoff lasts five seconds.
+        try await Task.sleep(for: .milliseconds(1_050))
+        #expect(session.runtime.receivedInvitationState == .pending)
+        let observer = Task { await session.runtime.observeSharingScreen() }
+        defer { observer.cancel() }
+        for _ in 0..<100 {
+            if session.runtime.receivedInvitationState == .request(id) { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(session.runtime.receivedInvitationState == .request(id))
+    }
+
+    @Test
+    func importedInvitationReachesReviewAfterLocalRefreshFailure() async throws {
+        let session = try RuntimeSession()
+        defer { session.cleanUp() }
+        await session.bob.verifyAccount()
+        let id = try await session.bob.propose(to: SharingFixtures.alice)
+        session.server.failFetch = true
+        await session.runtime.refresh()
+        #expect(session.alice.refreshFailure != nil)
+        #expect(session.alice.connections.isEmpty)
+        session.server.failFetch = false
+        let url = try #require(URL(string: "https://www.icloud.com/share/test"))
+        await session.runtime.receiveInvitation(url: url) { id }
+        #expect(session.runtime.receivedInvitationState == .request(id))
+        #expect(session.alice.refreshFailure == nil)
+    }
+
+    @Test
+    func pendingSetupWithoutIdentityRequiresTheExactParticipantLink() throws {
+        let token = try #require(URL(string: "https://www.icloud.com/share/example?claim=one"))
+        let alias = try #require(URL(string: "https://icloud.com/share/example?claim=one"))
+        let ordinary = try #require(URL(string: "https://icloud.com/share/example"))
+        let other = try #require(URL(string: "https://icloud.com/share/example?claim=two"))
+        func allowed(_ url: URL, token: URL?) -> Bool {
+            SharingSetupLink.canImport(status: .pending, identity: nil, accountID: "alice",
+                                       url: url, oneTimeURL: token)
+        }
+        #expect(allowed(alias, token: token))
+        #expect(!allowed(ordinary, token: token))
+        #expect(!allowed(other, token: token))
+        #expect(!allowed(token, token: nil))
+    }
+
+    @Test
+    func acceptedSetupRequiresTheCurrentAccountEvenWithAOneTimeLink() throws {
+        let url = try #require(URL(string: "https://icloud.com/share/example"))
+        func allowed(_ status: CKShare.ParticipantAcceptanceStatus, _ identity: String?) -> Bool {
+            SharingSetupLink.canImport(status: status, identity: identity, accountID: "alice",
+                                       url: url, oneTimeURL: url)
+        }
+        #expect(!allowed(.pending, "bob"))
+        #expect(!allowed(.accepted, nil))
+        #expect(!allowed(.accepted, "bob"))
+        #expect(!allowed(.removed, "alice"))
+        #expect(!allowed(.unknown, "alice"))
+        #expect(allowed(.pending, "alice"))
+        #expect(allowed(.accepted, "alice"))
+        #expect(allowed(.accepted, CKCurrentUserDefaultName))
+        #expect(!SharingSetupLink.matchesAccount(nil, accountID: "alice"))
+        #expect(!SharingSetupLink.matchesAccount("bob", accountID: "alice"))
+    }
+
+    @Test
+    func setupLinkOnlyNormalizesTheICloudHost() throws {
+        let canonical = try #require(URL(string: "https://icloud.com/share/AbC?token=XYZ"))
+        let alias = try #require(URL(string: "https://WWW.iCloud.com/share/AbC?token=XYZ"))
+        #expect(SharingSetupLink.isSupported(alias))
+        #expect(SharingSetupLink.normalized(alias) == canonical)
+        for invalid in ["http://icloud.com/share", "https://icloud.com.example.org/share",
+                        "https://name@icloud.com/share", "https://icloud.com:123/share"] {
+            let url = try #require(URL(string: invalid))
+            #expect(!SharingSetupLink.isSupported(url))
+        }
+    }
+
+    @Test
+    func invitationOpensImmediatelyAndDismissalIgnoresLateCallbacks() async throws {
+        let session = try RuntimeSession()
+        defer { session.cleanUp() }
+        let runtime = session.runtime
+        let url = try #require(URL(string: "https://www.icloud.com/share/test"))
+        let gate = SharingFakeGate()
+        let first = Task {
+            await runtime.receiveInvitation(url: url) {
+                await gate.suspend()
+                throw SharingError.wrongAccount
+            }
+        }
+        await gate.waitUntilSuspended()
+        #expect(runtime.presentsInvitation)
+        #expect(runtime.receivedInvitationState == .opening)
+        let alias = try #require(URL(string: "https://icloud.com/share/test"))
+        await runtime.receiveInvitation(url: alias) {
+            Issue.record("Duplicate callback started a second import")
+            return UUID()
+        }
+        runtime.dismissReceivedInvitation()
+        gate.resume()
+        await first.value
+        #expect(!runtime.presentsInvitation)
+        await runtime.receiveInvitation(url: url) { throw SharingError.wrongAccount }
+        #expect(runtime.receivedInvitationState == .failed(SharingError.message(for: SharingError.wrongAccount)))
+        runtime.dismissReceivedInvitation()
+        #expect(!runtime.presentsInvitation)
+    }
+
+    @Test
+    func pendingTodayKeepsMissingCardLabelAndAddsSetupCaption() async throws {
+        let session = try RuntimeSession()
+        defer { session.cleanUp() }
+        let id = try await session.connect(scopes: [.today])
+        var connection = try #require(session.alice.connections.first { $0.id == id })
+        #expect(connection.sharingStatus == LocalizedStringResource("No update yet today"))
+        #expect(connection.setupCaption == nil)
+        connection.grants[0].readyAccountIDs.removeAll()
+        #expect(connection.sharingStatus == LocalizedStringResource("No update yet today"))
+        #expect(connection.setupCaption == LocalizedStringResource("Setting up sharing…"))
+        connection.grants.removeAll()
+        #expect(connection.sharingStatus == LocalizedStringResource("Sharing paused"))
+        #expect(connection.setupCaption == nil)
+    }
+
+    @Test
     /// Checks that reopening an invitation selects the screen for the current connection state.
     func reopenedInvitationRoutesAcceptedPausedAndRemovedConnections() async throws {
         let session = try RuntimeSession()
@@ -951,6 +1294,64 @@ struct SharingRuntimeTests {
     }
 
     @Test
+    func timedEnergyFollowsTheLastPublicationAndServerBackoff() {
+        let start = Date.now
+        var policy = SharingFreshness()
+        #expect(policy.nextTimedEnergyDelay(at: start, activeSince: start) == 900)
+        policy.succeeded(at: start.addingTimeInterval(600))
+        #expect(policy.nextTimedEnergyDelay(at: start.addingTimeInterval(900), activeSince: start) == 600)
+        #expect(policy.nextTimedEnergyDelay(at: start.addingTimeInterval(1500), activeSince: start) == 0)
+        policy.failed(at: start.addingTimeInterval(1500), serverDelay: 120)
+        #expect(policy.nextTimedEnergyDelay(at: start.addingTimeInterval(1500), activeSince: start) == 120)
+    }
+
+    @Test
+    func dashboardPullsDoNotQueueDuplicateUploadsAndTimedEnergyRequiresToday() async throws {
+        let session = try RuntimeSession()
+        defer { session.cleanUp() }
+        let id = try await session.connect(scopes: [.today, .history])
+        #expect(!session.runtime.sharesTimedEnergy)
+        try await session.alice.takeOverPublisher()
+        #expect(session.runtime.sharesTimedEnergy)
+        await Settings.shared.updateShow(repository: session.repository)
+        session.server.pauseNextPublication = true
+        let publication = Task { await session.runtime.publishCurrentWindow(settings: .shared) }
+        await session.server.publicationGate.waitUntilSuspended()
+        for _ in 0..<3 { session.runtime.dashboardDidRefresh(settings: .shared) }
+        session.server.publicationGate.resume()
+        await publication.value
+        session.runtime.dashboardDidRefresh(settings: .shared)
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(session.server.cleanupAttempts.count == 1)
+        try await session.alice.changeScopes(connectionID: id, to: [.history])
+        #expect(!session.runtime.sharesTimedEnergy)
+    }
+
+    @Test
+    func rejectedBatchReconcilesRevokedGoalPermissionBeforeRetry() async throws {
+        let session = try RuntimeSession()
+        defer { session.cleanUp() }
+        let id = try await session.connect(scopes: [.today, .goals])
+        try await session.alice.takeOverPublisher()
+        await Settings.shared.updateShow(repository: session.repository)
+        session.server.pauseNextPublication = true
+        let publication = Task { await session.runtime.publishCurrentWindow(settings: .shared) }
+        await session.server.publicationGate.waitUntilSuspended()
+        try await session.bob.changeScopes(connectionID: id, to: [.today])
+        session.runtime.schedulePublication(settings: .shared)
+        session.server.publicationGate.resume()
+        await publication.value
+        #expect(session.server.cleanupAttempts.count == 1)
+        #expect(session.server.publishedBatches.isEmpty)
+        let deadline = ContinuousClock.now.advanced(by: .seconds(8))
+        while session.server.publishedBatches.isEmpty, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(session.server.publishedBatches.count == 1)
+        #expect(session.server.publishedBatches.first?.map(\.scope) == [.today])
+    }
+
+    @Test
     /// Foreground refresh publishes once on iPhone and never on iPad, including after the debounce.
     func foregroundRefreshPublishesOnceWithoutADelayedDuplicate() async throws {
 
@@ -1241,6 +1642,42 @@ private actor PolicyChangingHealthSource: HealthDataSource {
 @Suite @MainActor
 /// Cloud record persistence, checkpoint recovery, and refresh timing tests.
 struct SharingCloudPersistenceTests {
+    @Test
+    func retiredDownloadsStayGoneAcrossLateDeltasAndColdLaunch() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("cache.json")
+        let id = UUID(), old = UUID(), replacement = UUID()
+        func record(_ generation: UUID, peer: String = "bob", scope: String = "history",
+                    connection: UUID? = nil, root: Bool = false) -> CKRecord {
+            let zone = CKRecordZone.ID(zoneName: "CalorieSharing", ownerName: peer)
+            let suffix = "\(connection ?? id)-\(scope)-\(generation)"
+            let name = root ? "scope-" + suffix : "card-" + suffix + "-2026-12-22"
+            let record = CKRecord(recordType: root ? "CountSharingScope" : "CountSharingCard",
+                                  recordID: CKRecord.ID(recordName: name, zoneID: zone))
+            record.encryptedValues["payload"] = "test"
+            return record
+        }
+        let stale = record(old)
+        let retained = [record(replacement), record(old, peer: "charlie"), record(old, scope: "today"),
+                        record(old, connection: UUID()), record(replacement, root: true)]
+        let expected = Set(retained.map(\.recordID))
+        let cache = try SharingCloudCache(file: file, accountID: "alice")
+        let token = Data([1, 2, 3])
+        cache.apply(saving: retained + [stale])
+        try cache.persist(checkpoint: token)
+        let upgraded = try SharingCloudCache(file: file, accountID: "alice")
+        #expect(upgraded.records[stale.recordID] != nil)
+        let key = SharingGrantKey(id, SharingGrant(scope: .history, generation: old))
+        try upgraded.retireDownloads([SharingRetiredDownload(peerID: "bob", grant: key)])
+        #expect(Set(upgraded.records.keys) == expected)
+        let restored = try SharingCloudCache(file: file, accountID: "alice")
+        #expect(restored.checkpoint == token)
+        #expect(Set(restored.records.keys) == expected)
+        restored.apply(saving: [stale, record(old, root: true)])
+        #expect(Set(restored.records.keys) == expected)
+    }
+
     @Test
     func coldCacheCleanupKeepsOnlyCurrentFilesAndExcludesBackups() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

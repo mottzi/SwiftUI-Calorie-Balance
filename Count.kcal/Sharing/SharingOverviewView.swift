@@ -5,7 +5,7 @@ extension EnvironmentValues {
     @Entry fileprivate var sharingShowsBarGraphs = false
 }
 
-/// Your card, shared people, and incoming requests.
+/// Incoming requests, your card and the people you share with.
 struct SharingOverviewView: View {
 
     @Environment(\.scenePhase) private var scenePhase
@@ -29,16 +29,11 @@ struct SharingOverviewView: View {
                 }
                 if let coordinator = runtime.coordinator {
                     SharingAccountStatusSection(runtime: runtime, coordinator: coordinator)
-                    if !coordinator.pendingRevocations.isEmpty {
-                        Section {
-                            SharingPendingRemovalView(runtime: runtime, coordinator: coordinator)
-                        }
-                    }
+                    SharingRequestsSection(selectedRequest: $selectedRequest, runtime: runtime, coordinator: coordinator)
                 }
                 SharingMeSection(runtime: runtime, mode: mode)
-                if let coordinator = runtime.coordinator {
+                if runtime.coordinator != nil {
                     SharingPeopleSection(runtime: runtime, mode: mode, entryPass: scenePhase == .active ? entryPass : nil)
-                    SharingRequestsSection(selectedRequest: $selectedRequest, runtime: runtime, coordinator: coordinator)
                     Section {
                         Button("Invite", systemImage: "plus.circle.fill") { showsInvite = true }
                             .modifier(SharingActionAppearance())
@@ -149,8 +144,7 @@ private struct SharingAccountStatusSection: View {
     var body: some View {
         if !runtime.hasLoaded {
             if coordinator.connections.isEmpty,
-               coordinator.pendingRevocations.isEmpty,
-               runtime.pendingInvitations.isEmpty {
+               !runtime.hasIncomingInvitation {
                 Section { ProgressView("Loading sharing…") }
             }
         } else {
@@ -178,31 +172,34 @@ private struct SharingPeopleSection: View {
 
     var body: some View {
         let people = runtime.people
-        Section {
-            if people.isEmpty, runtime.hasLoaded {
-                ContentUnavailableView {
-                    Label("Share calorie cards", systemImage: "person.2")
-                } description: {
-                    Text("See each other's calorie cards. Choose Today, Previous 6 Days, or both.")
-                }
-            } else {
-                ForEach(people) { person in
-                    let connection = person.connection
-                    let coordinator = person.coordinator
-                    NavigationLink {
-                        SharingPersonDetail(runtime: runtime, coordinator: coordinator, connectionID: connection.id)
-                    } label: {
-                        SharingPersonRow(
-                            connection: connection,
-                            coordinator: coordinator,
-                            mode: mode,
-                            entryPass: coordinator === runtime.coordinator ? entryPass : nil
-                        )
+        let showPlaceholder = runtime.hasLoaded && !runtime.hasIncomingInvitation
+        if !people.isEmpty || showPlaceholder {
+            Section {
+                if people.isEmpty {
+                    ContentUnavailableView {
+                        Label("Share calorie cards", systemImage: "person.2")
+                    } description: {
+                        Text("See each other's calorie cards. Choose Today, Previous 6 Days, or both.")
                     }
-                    .listRowInsets(SharingSummaryRowMetrics.insets)
+                } else {
+                    ForEach(people) { person in
+                        let connection = person.connection
+                        let coordinator = person.coordinator
+                        NavigationLink {
+                            SharingPersonDetail(runtime: runtime, coordinator: coordinator, connectionID: connection.id)
+                        } label: {
+                            SharingPersonRow(
+                                connection: connection,
+                                coordinator: coordinator,
+                                mode: mode,
+                                entryPass: coordinator === runtime.coordinator ? entryPass : nil
+                            )
+                        }
+                        .listRowInsets(SharingSummaryRowMetrics.insets)
+                    }
                 }
-            }
-        } header: { Text("People").textCase(nil) }
+            } header: { Text("People").textCase(nil) }
+        }
     }
 
 }
@@ -230,19 +227,6 @@ private struct SharingRequestsSection: View {
         }
         if !requests.isEmpty || !preparing.isEmpty {
             Section {
-                ForEach(preparing) { _ in
-                    SharingSummaryColumns {
-                        ProgressView()
-                            .frame(width: progressDiameter, height: progressDiameter)
-                            .background(.primary.opacity(0.08), in: .circle)
-                            .accessibilityHidden(true)
-                    } content: {
-                        Text("Finishing invitation…")
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .listRowInsets(SharingSummaryRowMetrics.insets)
-                }
                 ForEach(requests) { connection in
                     Button { selectedRequest = connection } label: {
                         SharingIncomingRequestRow(
@@ -257,6 +241,9 @@ private struct SharingRequestsSection: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityHint("Review the requested change before accepting or declining")
                 }
+                ForEach(preparing) { _ in
+                    progressRow("Waiting for the other iPhone…")
+                }
             } header: { Text("Invitations") }
         }
     }
@@ -264,6 +251,20 @@ private struct SharingRequestsSection: View {
 }
 
 extension SharingRequestsSection {
+
+    private func progressRow(_ title: LocalizedStringResource) -> some View {
+        SharingSummaryColumns {
+            ProgressView()
+                .frame(width: progressDiameter, height: progressDiameter)
+                .background(.primary.opacity(0.08), in: .circle)
+                .accessibilityHidden(true)
+        } content: {
+            Text(title)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .listRowInsets(SharingSummaryRowMetrics.insets)
+    }
 
     private func nameColor(for connection: SharingConnection) -> Color? {
         let scope: SharingScope = connection.scopes.contains(.today) ? .today : .history
@@ -307,7 +308,7 @@ private struct SharingIncomingRequestRow: View {
                     Text(title)
                         .font(.body)
                     if let scopeSummary {
-                        Text(scopeSummary)
+                        SharingInvitationScopeSummary(scopes: scopeSummary)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -331,15 +332,36 @@ extension SharingIncomingRequestRow {
         return connection.scopes.isEmpty ? "Resume sharing?" : connection.requestTitle
     }
 
-    private var scopeSummary: LocalizedStringResource? {
+    private var scopeSummary: Set<SharingScope>? {
         guard let proposed = connection.proposal?.scopes else { return nil }
         if connection.scopes.isEmpty {
-            return connection.isInitialRequest && proposed == [.goals] ? nil : proposed.sharingDescription
+            return connection.isInitialRequest && proposed == [.goals] ? nil : proposed
         }
         let additions = proposed.subtracting(connection.scopes)
-        return additions.count > 1 ? additions.sharingDescription : nil
+        return additions.count > 1 ? additions : nil
     }
 
+}
+
+/// Keep the date range and goal label intact when the combined caption needs two lines.
+struct SharingInvitationScopeSummary: View {
+    let scopes: Set<SharingScope>
+
+    var body: some View {
+        if scopes.contains(.goals), scopes.count > 1 {
+            ViewThatFits(in: .horizontal) {
+                Text(scopes.sharingDescription).fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(scopes.subtracting([.goals]).sharingDescription)
+                    Text("Goal status & streak")
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(scopes.sharingDescription))
+        } else {
+            Text(scopes.sharingDescription)
+        }
+    }
 }
 
 /// Your own local calorie card, using the same summary as shared people.
@@ -543,6 +565,7 @@ private struct SharingMeDetail: View {
         .task(id: scenePhase == .active) {
             guard scenePhase == .active else { return }
             await runtime.refreshNotificationSettings()
+            await runtime.refreshInvitationLinks()
         }
         .onAppear { runtime.clearError() }
         .modifier(StreakAnimationScope())
@@ -590,6 +613,10 @@ private struct SharingOwnSettingsCard: View {
                 Button("How sharing works", systemImage: "info.circle") { showsDisclosure = true }
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .padding(.horizontal, 16)
+
+                if let coordinator = runtime.coordinator {
+                    SharingCancelInvitationsButton(runtime: runtime, coordinator: coordinator)
+                }
             }
             .buttonStyle(.borderless)
         }
@@ -784,7 +811,8 @@ struct SharingPersonRow: View {
             snapshot: snapshot,
             updatedAt: coordinator.summaryUpdatedAt(connectionID: connection.id),
             mode: connection.scopes.contains(.today) ? mode : .now,
-            status: isMissingToday ? "No update yet today" : connection.sharingStatus,
+            status: connection.sharingStatus,
+            setupCaption: connection.setupCaption,
             streak: coordinator.streak(connectionID: connection.id),
             isMissingToday: isMissingToday,
             isCheckingToday: checkingPass != nil && visiblePass === checkingPass,
@@ -815,6 +843,7 @@ private struct SharingCardSummary: View {
     let updatedAt: Date?
     var mode = GraphMode.now
     let status: LocalizedStringResource
+    var setupCaption: LocalizedStringResource? = nil
     var streak: CalorieCardSnapshot.StreakSummary? = nil
     var isMissingToday = false
     var isCheckingToday = false
@@ -844,7 +873,7 @@ private struct SharingCardSummary: View {
                             Text("Card unavailable").font(.body).foregroundStyle(.secondary)
                         }
                     } else {
-                        checkingLabel(isCheckingToday && updatedAt == nil) {
+                        checkingLabel(isCheckingToday && updatedAt == nil && setupCaption == nil) {
                             Text(status)
                                 .font(.body)
                                 .foregroundStyle(.secondary)
@@ -856,6 +885,10 @@ private struct SharingCardSummary: View {
                                 .font(.caption.weight(.regular))
                                 .foregroundStyle(isMissingToday ? Color.red : Color.secondary)
                         }
+                    } else if snapshot == nil, let setupCaption {
+                        Text(setupCaption)
+                            .font(.caption.weight(.regular))
+                            .foregroundStyle(.secondary)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -931,13 +964,13 @@ extension SharingCardSummary {
 }
 
 /// Shared row insets and numeric typography for the sharing overview.
-private enum SharingSummaryRowMetrics {
+enum SharingSummaryRowMetrics {
     static let insets = EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16)
     static let valueFont = Font.body.weight(.semibold).monospacedDigit()
 }
 
 /// Summary content with the graphic hidden at accessibility text sizes.
-private struct SharingSummaryColumns<Graphic: View, Content: View>: View {
+struct SharingSummaryColumns<Graphic: View, Content: View>: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicType
     @Environment(\.layoutDirection) private var layoutDirection
@@ -1077,10 +1110,16 @@ extension SharingConnection {
         }
     }
 
+    /// Shown in place of the update time only while the first card is being set up.
+    var setupCaption: LocalizedStringResource? {
+        guard !scopes.isDisjoint(with: [.today, .history]),
+              grants.contains(where: { !isReady($0.scope) }) else { return nil }
+        return "Setting up sharing…"
+    }
+
     /// Returns the visible state without implying that a refresh wakes the sender.
     var sharingStatus: LocalizedStringResource {
         if scopes.isEmpty { return "Sharing paused" }
-        if grants.contains(where: { !isReady($0.scope) }) { return "Connecting" }
         if scopes.isDisjoint(with: [.today, .history]) { return "No calorie cards shared" }
         return scopes.contains(.today) ? "No update yet today" : "No shared days yet"
     }
@@ -1249,7 +1288,7 @@ extension SharingRowStatesGallery {
             let configurations: [(String, Int, Set<SharingScope>)] = [
                 ("Available", 0, [.today]), ("Paused", 0, []),
                 ("Goal sharing without calorie days", 0, [.goals]), ("Empty history", 0, [.history]),
-                ("Available", 1, [.today]), ("Connecting", 1, [.history]),
+                ("Available", 1, [.today]), ("Setup", 1, [.history]),
                 ("Today's update missing", 1, [.today]), ("First update pending", 1, [.today]),
                 ("Goal reached now", 3, [.today, .goals]), ("Goal not reached now", 3, [.today, .goals]),
                 ("Goal status hidden by sender", 3, [.today]), ("Today's update missing", 3, [.today])
@@ -1266,7 +1305,7 @@ extension SharingRowStatesGallery {
                         SharingGrant(
                             scope: $0,
                             generation: UUID(),
-                            readyAccountIDs: title == "Connecting" ? [] : [SharingFixtures.alice.id, peer.id]
+                            readyAccountIDs: title == "Setup" ? [] : [SharingFixtures.alice.id, peer.id]
                         )
                     },
                     firstAcceptedAt: now.addingTimeInterval(-7 * 86400),

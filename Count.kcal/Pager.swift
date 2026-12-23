@@ -181,7 +181,7 @@ extension Pager {
                 repository.invalidateMeasurements()
                 await refreshSelectedDay()
                 await refreshSummary()
-                SharingRuntime.shared.schedulePublication(settings: AppSettings)
+                SharingRuntime.shared.dashboardDidRefresh(settings: AppSettings)
             }
             .softTopScrollEdge()
             .scrollDisabled(AppSettings.calorieDataState == .incomplete)

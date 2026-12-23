@@ -1,3 +1,4 @@
+import CloudKit
 import Foundation
 import SQLite3
 import Testing
@@ -6,6 +7,19 @@ import Testing
 @Suite(.serialized) @MainActor
 /// Coordinator and fake transport protocol tests.
 struct SharingProtocolTests {
+
+    @Test
+    func remoteChangesBypassLocalFailuresButRespectServerDeadlines() {
+        let now = Date.now
+        var policy = SharingFreshness()
+        for _ in 0..<7 { policy.failed(at: now) }
+        #expect(!policy.shouldRefresh(at: now))
+        #expect(policy.shouldRefresh(at: now, changed: true))
+        policy.failed(at: now, serverDelay: 90)
+        #expect(!policy.shouldRefresh(at: now.addingTimeInterval(89), changed: true))
+        #expect(policy.shouldRefresh(at: now.addingTimeInterval(90), changed: true))
+        #expect(!policy.shouldRefresh(at: now.addingTimeInterval(90)))
+    }
 
     @Test(arguments: ["accept", "decline", "cancel", "expand", "expandAsInviter"])
     func restoredDecisionsDiscoverDirectoriesBeforeCommitting(_ action: String) async throws {
@@ -1803,6 +1817,54 @@ struct SharingProtocolTests {
     }
 
     @Test
+    func weeklyPublicationSendsTodayFirstAndOnlyRewritesChangedHistoricalPairs() async throws {
+        let pair = try SharingTestPair()
+        let id = try await pair.connect(scopes: [.today, .history, .goals])
+        try await pair.alice.takeOverPublisher()
+        func week(changed: Int? = nil) -> [CalorieCardSnapshot] {
+            (0...6).reversed().map { offset in
+                SharingFixtures.snapshot(day: pair.time.now.addingTimeInterval(-86400 * Double(offset)),
+                                         capturedAt: pair.time.now, includeProjection: offset == 0,
+                                         goalReached: offset == changed)
+            }
+        }
+        try await pair.alice.publish(snapshots: week())
+        #expect(pair.server.publishedBatches.map(\.count) == [2, 12])
+        #expect(Set(pair.server.publishedBatches.first?.map(\.scope) ?? []) == [.today, .goals])
+        pair.time.now = pair.time.now.addingTimeInterval(60)
+        try await pair.alice.publish(snapshots: week())
+        #expect(pair.server.publishedBatches.map(\.count) == [2, 12, 2])
+        pair.time.now = pair.time.now.addingTimeInterval(60)
+        let edited = week(changed: 1)
+        try await pair.alice.publish(snapshots: edited + [edited[5]])
+        #expect(pair.server.publishedBatches.map(\.count) == [2, 12, 2, 2, 2])
+        #expect(pair.server.publishedBatches.last?.allSatisfy { $0.snapshot.id == edited[5].id } == true)
+        await pair.bob.refresh()
+        let history = pair.bob.snapshots(connectionID: id, scope: .history)
+        #expect(history.count == 6)
+        #expect(history.first(where: { $0.snapshot.id == edited[5].id })?.snapshot.now.visibleGoalReached == true)
+    }
+
+    @Test
+    func historyRepairsMissingGoalHalfAndDoesNotRollBackANewerCapture() async throws {
+        let pair = try SharingTestPair()
+        _ = try await pair.connect(scopes: [.history, .goals])
+        try await pair.alice.takeOverPublisher()
+        let day = pair.time.now.addingTimeInterval(-86400)
+        let older = SharingFixtures.snapshot(day: day, capturedAt: pair.time.now, includeProjection: false)
+        try await pair.alice.publish(snapshot: older)
+        let goal = try #require(pair.server.snapshots.values.first { $0.scope == .goals })
+        pair.server.snapshots[goal.id] = nil
+        pair.time.now = pair.time.now.addingTimeInterval(60)
+        let newer = SharingFixtures.snapshot(day: day, capturedAt: pair.time.now, includeProjection: false)
+        try await pair.alice.publish(snapshot: newer)
+        try await pair.alice.publish(snapshot: older)
+        #expect(pair.server.publishedBatches.map(\.count) == [2, 2])
+        #expect(pair.server.snapshots.count == 2)
+        #expect(pair.server.snapshots.values.allSatisfy { $0.snapshot.id == newer.id })
+    }
+
+    @Test
     /// A failed History date does not block a newer Today publication in the same batch.
     func failedHistoricalDateDoesNotSuppressTodayInPublicationBatch() async throws {
 
@@ -2093,6 +2155,267 @@ struct SharingProtocolTests {
         #expect(pair.alice.snapshots(connectionID: bobID, scope: .today).first?.snapshot.id == previous.id)
         #expect(pair.alice.snapshots(connectionID: charlieID, scope: .today).first?.snapshot.id == newer.id)
         #expect(pair.alice.pendingRevocations.isEmpty)
+    }
+
+    @Test
+    func removalRequiresAuthenticatedCurrentParticipantAndExactHierarchy() {
+        let zone = CKRecordZone.ID(zoneName: "test", ownerName: "alice")
+        let expected = CKRecord.ID(recordName: "history-old", zoneID: zone)
+        func confirms(_ status: CKShare.ParticipantAcceptanceStatus, _ participant: String?,
+                      _ record: CKRecord.ID?) -> Bool {
+            SharingAccess.confirmsRemoval(status: status, currentParticipant: participant, accountID: "bob",
+                                          root: record, expectedRoot: expected)
+        }
+        #expect(confirms(.removed, "bob", expected))
+        #expect(confirms(.removed, CKCurrentUserDefaultName, expected))
+        #expect(!confirms(.removed, "alice", expected))
+        #expect(!confirms(.removed, nil, expected))
+        #expect(!confirms(.removed, "bob", nil))
+        #expect(!confirms(.removed, "bob", CKRecord.ID(recordName: "history-new", zoneID: zone)))
+        #expect(!confirms(.pending, "bob", expected))
+        #expect(SharingAccess.isAbsent(CKError(.unknownItem)))
+        #expect(!SharingAccess.isAbsent(CKError(.permissionFailure)))
+        #expect(!SharingAccess.isAbsent(CKError(.networkFailure)))
+    }
+
+    @Test
+    func confirmedRemovalSurvivesUncertainSiblingRead() async throws {
+        let pair = try SharingTestPair()
+        let id = try await pair.connect(scopes: [.today, .history])
+        pair.server.uncertainScopes[id] = [.today]
+        pair.server.scopeFetchFailures[id] = [.history]
+        await pair.alice.refresh()
+        #expect(pair.alice.connections.first?.scopes == [.today])
+        #expect(pair.alice.state.unverifiedGrants.map(\.scope) == [.today])
+        #expect(pair.server.revocationAttempts.map(\.scope) == [.history, .history])
+        pair.server.uncertainScopes = [:]
+        await pair.alice.refresh()
+        #expect(pair.alice.state.unverifiedGrants.isEmpty)
+        #expect(pair.alice.connections.first?.scopes == [.today])
+    }
+
+    @Test
+    func unresolvedDirectorySuppressesOnlyAffectedPeerUntilVerified() async throws {
+        let pair = try SharingTestPair()
+        let id = try await pair.connect(scopes: [.today])
+        let (_, otherID) = try await pair.connectAdditionalPeer()
+        pair.server.uncertainConnections = [id]
+        pair.server.failSnapshotConnections = [id]
+        await pair.alice.refresh()
+        #expect(pair.alice.state.unverifiedGrants.map(\.connectionID) == [id])
+        #expect(pair.alice.connections.contains { $0.id == otherID && $0.isReady(.today) })
+        #expect(pair.server.revocationAttempts.isEmpty)
+        pair.server.uncertainConnections = []
+        pair.server.failSnapshotConnections = []
+        await pair.alice.refresh()
+        #expect(pair.alice.state.unverifiedGrants.isEmpty)
+    }
+
+    @Test
+    func remoteRemovalCleansAllOwnedScopesEvenAfterEarlierDiscovery() async throws {
+        let pair = try SharingTestPair()
+        let id = try await pair.connect(scopes: [.today, .history, .goals])
+        let original = try #require(pair.alice.connections.first)
+        try await pair.bob.remove(connectionID: id)
+        pair.server.retiredGrants = Set(original.grants.map { SharingGrantKey(id, $0) })
+        _ = try await pair.aliceTransport.fetchConnections(for: SharingFixtures.alice)
+        await pair.alice.refresh()
+        #expect(pair.alice.connections.isEmpty)
+        let owner = pair.server.revocationAttempts.filter { $0.accountID == SharingFixtures.alice.id }
+        #expect(owner.count == 3)
+        #expect(owner.allSatisfy { $0.direction == .outgoing })
+        #expect(Set(owner.map(\.scope)) == original.scopes)
+        #expect(pair.alice.state.pendingMutations.isEmpty)
+    }
+
+    @Test(arguments: [CKError.Code.unknownItem, .zoneNotFound, .userDeletedZone, .permissionFailure])
+    func failedAccessLookupPausesWithoutChangingConsent(_ code: CKError.Code) async throws {
+        let pair = try SharingTestPair()
+        let id = try await pair.connect(scopes: [.today])
+        try await pair.alice.takeOverPublisher()
+        try await pair.alice.publish(snapshot: pair.snapshot())
+        await pair.bob.refresh()
+        let connection = try #require(pair.bob.connections.first)
+        #expect(pair.bob.cachedSnapshots.count == 1)
+        pair.bobTransport.connectionFetchError = CKError(code)
+        await pair.bob.refresh()
+        #expect(pair.bob.cachedSnapshots.isEmpty)
+        #expect(pair.bob.connections == [connection])
+        #expect(pair.bob.state.pendingMutations.isEmpty)
+        #expect(pair.server.revocationAttempts.isEmpty)
+        pair.bobTransport.connectionFetchError = nil
+        await pair.bob.refresh()
+        #expect(pair.bob.connections == [connection])
+        #expect(pair.bob.snapshots(connectionID: id, scope: .today).count == 1)
+        #expect(pair.bob.state.unverifiedGrants.isEmpty)
+    }
+
+    @Test
+    func uncertainHistorySuppressesDependentGoalsAndPublicationAcrossRestart() async throws {
+        let pair = try SharingTestPair()
+        let id = try await pair.connect(scopes: [.today, .history, .goals])
+        try await pair.alice.takeOverPublisher()
+        try await pair.bob.takeOverPublisher()
+        let yesterday = SharingFixtures.snapshot(day: pair.time.now.addingTimeInterval(-86400),
+                                                 capturedAt: pair.time.now, includeProjection: false, goalReached: true)
+        try await pair.alice.publish(snapshots: [pair.snapshot(), yesterday])
+        await pair.bob.refresh()
+        let original = try #require(pair.bob.connections.first)
+        #expect(pair.bob.snapshots(connectionID: id, scope: .history).count == 1)
+        pair.server.uncertainScopes[id] = [.history]
+        await pair.bob.refresh()
+        #expect(pair.bob.connections == [original])
+        #expect(pair.bob.snapshots(connectionID: id, scope: .today).count == 1)
+        #expect(!pair.bob.cachedSnapshots.contains { $0.snapshot.senderLocalDate == yesterday.senderLocalDate })
+        #expect(pair.bob.state.pendingMutations.isEmpty)
+        #expect(pair.server.revocationAttempts.isEmpty)
+        let restarted = SharingCoordinator(store: pair.bobStore, transport: pair.bobTransport,
+                                           deviceID: pair.bob.deviceID, clock: { pair.time.now })
+        await restarted.verifyAccount()
+        #expect(restarted.state.unverifiedGrants.count == 1)
+        pair.server.publicationAttempts.removeAll()
+        try await restarted.publish(snapshots: [pair.snapshot(), yesterday])
+        #expect(pair.server.publicationAttempts.contains { $0.scope == .today })
+        #expect(!pair.server.publicationAttempts.contains { $0.snapshot.senderLocalDate == yesterday.senderLocalDate })
+        pair.server.uncertainScopes = [:]
+        await restarted.refresh()
+        #expect(restarted.state.unverifiedGrants.isEmpty)
+        #expect(restarted.snapshots(connectionID: id, scope: .history).count == 1)
+        #expect(restarted.connections == [original])
+        #expect(pair.server.revocationAttempts.isEmpty)
+    }
+
+    @Test(arguments: [true, false])
+    func accountSwitchRetainsOnlyServerBackedInitialCancellation(offline: Bool) async throws {
+        let pair = try SharingTestPair()
+        await pair.alice.verifyAccount()
+        pair.server.failCommits = offline
+        let id = try await pair.alice.propose(to: SharingFixtures.bob)
+        try pair.alice.enqueueInvitationCancellations(#require(pair.alice.outgoingInvitations))
+        for _ in 0..<2 { try pair.aliceStore.clearOtherAccounts(keeping: nil) }
+        let stored = try pair.aliceStore.load(accountID: SharingFixtures.alice.id)
+        #expect(stored.pendingMutations.count == (offline ? 0 : 1))
+        pair.server.failCommits = false
+        let restored = SharingCoordinator(store: pair.aliceStore, transport: pair.aliceTransport,
+                                          deviceID: pair.alice.deviceID, clock: { pair.time.now })
+        await restored.refresh()
+        #expect(restored.state.pendingMutations.isEmpty)
+        #expect(pair.server.connections[id]?.proposal == nil)
+    }
+
+    @Test
+    func failedDownloadCleanupKeepsAccountVerifiedAndRetries() async throws {
+        let pair = try SharingTestPair()
+        let id = try await pair.connect(scopes: [.today, .history])
+        try await pair.alice.changeScopes(connectionID: id, to: [.today])
+        let transport = pair.server.transport(for: SharingFixtures.alice)
+        transport.failDownloadCleanup = true
+        let restored = SharingCoordinator(store: pair.aliceStore, transport: transport,
+                                          deviceID: pair.alice.deviceID, clock: { pair.time.now })
+        await restored.verifyAccount()
+        #expect(restored.verifiedAccount == SharingFixtures.alice)
+        #expect(transport.retiredDownloads.isEmpty)
+        transport.failDownloadCleanup = false
+        await restored.verifyAccount()
+        #expect(transport.retiredDownloads.count == 1)
+    }
+
+    @Test
+    func cancelBatchCoversOnlyOutgoingInitialInvitationsAtConfirmation() async throws {
+        let pair = try SharingTestPair()
+        await pair.alice.verifyAccount()
+        let id = try await pair.alice.propose(to: SharingFixtures.bob)
+        let carol = SharingIdentity(id: "carol", displayName: "Carol")
+        let peer = SharingCoordinator(store: try SharingStore(), transport: pair.server.transport(for: carol),
+                                      clock: { pair.time.now })
+        await peer.verifyAccount()
+        let incoming = try await peer.propose(to: SharingFixtures.alice)
+        let drafts = [true, false].map { selected in
+            SharingPendingInvitation(id: UUID(), stage: .outgoing(
+                name: nil, scopes: [.today], createdAt: pair.time.now,
+                expiresAt: pair.time.now.addingTimeInterval(3600), hasRecipient: selected
+            ))
+        }
+        pair.aliceTransport.pendingInvitations = drafts
+        await pair.alice.refresh()
+        let batch = try #require(pair.alice.outgoingInvitations)
+        #expect(batch.proposals.count == 1 && batch.proposals[id] != nil)
+        let later = SharingPendingInvitation(id: UUID(), stage: drafts[0].stage)
+        pair.aliceTransport.pendingInvitations.append(later)
+        pair.alice.cacheInvitations()
+        try pair.alice.enqueueInvitationCancellations(batch)
+        try pair.alice.enqueueInvitationCancellations(batch)
+        let saved = try pair.aliceStore.load(accountID: SharingFixtures.alice.id)
+        #expect(saved.invitationWithdrawals == Set(drafts.map(\.id)))
+        #expect(saved.pendingMutations.count == 1)
+        #expect(saved.pendingMutations.first?.connection.id == id)
+        #expect(pair.alice.outgoingInvitations?.drafts == [later.id])
+        await pair.alice.refresh()
+        #expect(pair.server.connections[incoming]?.proposal != nil)
+        #expect(pair.server.connections[id]?.proposal == nil)
+        #expect(Set(pair.aliceTransport.withdrawnIDs) == Set(drafts.map(\.id)))
+    }
+
+    @Test
+    func bulkCancellationDoesNotAffectAcceptedOrExpandedSharing() async throws {
+        let pair = try SharingTestPair()
+        await pair.alice.verifyAccount()
+        let id = try await pair.alice.propose(to: SharingFixtures.bob)
+        let batch = try #require(pair.alice.outgoingInvitations)
+        await pair.bob.refresh()
+        let proposal = try #require(pair.bob.connections.first?.proposal)
+        try await pair.bob.accept(connectionID: id, proposalID: proposal.id)
+        await pair.alice.refresh()
+        try await pair.alice.changeScopes(connectionID: id, to: [.today, .history])
+        #expect(pair.alice.outgoingInvitations == nil)
+        try pair.alice.enqueueInvitationCancellations(batch)
+        #expect(pair.alice.connections.first?.scopes == [.today])
+        #expect(pair.alice.connections.first?.proposal?.scopes == [.today, .history])
+        #expect(pair.alice.state.pendingMutations.isEmpty)
+    }
+
+    @Test
+    func ownerCleanupRetriesOldHistoryAfterRegrantWithoutReducingCurrentConsent() async throws {
+        let pair = try SharingTestPair()
+        let id = try await pair.connect(scopes: [.today, .history])
+        let history = try #require(pair.alice.connections.first?.grants.first { $0.scope == .history })
+        try await pair.bob.changeScopes(connectionID: id, to: [.today])
+        await pair.alice.refresh()
+        try await pair.alice.changeScopes(connectionID: id, to: [.today, .history])
+        await pair.bob.refresh()
+        let proposal = try #require(pair.bob.connections.first?.proposal)
+        try await pair.bob.accept(connectionID: id, proposalID: proposal.id)
+        await pair.alice.refresh()
+        let current = try #require(pair.alice.connections.first)
+        #expect(current.revision == 5)
+        #expect(current.isReady(.history))
+        // Simulate upgrading from an older client only after the replacement is active.
+        pair.server.retiredGrants = [SharingGrantKey(id, history)]
+        pair.server.retiredGrants.formUnion(current.grants.map { SharingGrantKey(id, $0) })
+        pair.server.failRevocationDirections = [.outgoing]
+        await pair.alice.refresh()
+        #expect(pair.alice.pendingRevocations.count == 1)
+        #expect(pair.alice.pendingRevocations.first?.generation == history.generation)
+        #expect(pair.alice.pendingRevocations.first?.scope == .history)
+        #expect(pair.alice.pendingRevocations.first?.direction == .outgoing)
+        let restarted = SharingCoordinator(store: pair.aliceStore, transport: pair.aliceTransport,
+                                           deviceID: pair.alice.deviceID, clock: { pair.time.now })
+        pair.server.failRevocationDirections = []
+        await restarted.refresh()
+        #expect(restarted.pendingRevocations.isEmpty)
+        #expect(restarted.connections == [current])
+        #expect(restarted.state.pendingMutations.isEmpty)
+        let old = SharingGrantKey(id, history)
+        #expect(pair.aliceTransport.retiredDownloads == [SharingRetiredDownload(peerID: SharingFixtures.bob.id, grant: old)])
+        let restoredTransport = pair.server.transport(for: SharingFixtures.bob)
+        let restoredBob = SharingCoordinator(store: pair.bobStore, transport: restoredTransport,
+                                             deviceID: pair.bob.deviceID, clock: { pair.time.now })
+        await restoredBob.verifyAccount()
+        #expect(restoredTransport.retiredDownloads == [SharingRetiredDownload(peerID: SharingFixtures.alice.id, grant: old)])
+        let attempts = pair.server.revocationAttempts.count
+        await restarted.refresh()
+        #expect(pair.server.revocationAttempts.count == attempts)
+        #expect(pair.server.revocationAttempts.last?.generation == history.generation)
     }
 
     @Test

@@ -148,13 +148,25 @@ extension SharingStore {
 
         let mutations = state.pendingMutations.filter { mutation in
             guard mutation.actorID == accountID else { return false }
-            switch mutation.action { case .reduce, .remove: return true; default: return false }
+            switch mutation.action {
+            case .reduce, .remove: return true
+            case .cancel(let proposalID):
+                // A purely local proposal will be discarded along with its cancellation.
+                return mutation.connection.inviter.id == accountID && !mutation.connection.hasAcceptedSharing
+                    && !state.pendingMutations.contains {
+                        guard $0.connection.id == mutation.connection.id, case .propose(let proposal) = $0.action
+                        else { return false }
+                        return proposal.id == proposalID
+                    }
+            default: return false
+            }
         }
         let revocations = state.pendingRevocations.filter { $0.accountID == accountID }
-        guard !mutations.isEmpty || !revocations.isEmpty else { return nil }
+        guard !mutations.isEmpty || !revocations.isEmpty || !state.invitationWithdrawals.isEmpty else { return nil }
         let connectionIDs = Set(mutations.map { $0.connection.id }).union(revocations.map(\.connectionID))
         var restrictive = SharingLocalState()
         restrictive.pendingRevocations = revocations
+        restrictive.invitationWithdrawals = state.invitationWithdrawals
         restrictive.confirmedRevocations = state.confirmedRevocations.filter {
             $0.accountID == accountID && connectionIDs.contains($0.connectionID)
         }

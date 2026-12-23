@@ -45,13 +45,6 @@ extension SharingInvitationView {
     private var invitation: some View {
         NavigationStack {
             SharingCompactSheetBody {
-                if let coordinator = runtime.coordinator {
-                    SharingSentInvitationsView(
-                        runtime: runtime,
-                        coordinator: coordinator,
-                        nativeInvitation: $nativeInvitation
-                    )
-                }
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Share with each other")
                         .font(.subheadline)
@@ -73,7 +66,7 @@ extension SharingInvitationView {
                     }
                     .padding(.vertical, 4)
                     .background(.background.secondary, in: .rect(cornerRadius: 24))
-                    .disabled(actionsAreBusy || runtime.invitationCreated)
+                    .disabled(actionsAreBusy || runtime.invitationCreated || runtime.invitation?.share != nil)
                     Group {
                         if scopes.isEmpty {
                             Text("Choose at least one option to continue.")
@@ -130,10 +123,13 @@ extension SharingInvitationView {
             .sheet(
                 item: $nativeInvitation,
                 onDismiss: {
-                    if handoffCompleted, handoffError == nil { dismiss() }
-                    Task {
-                        await runtime.finishInvitation(error: handoffError)
-                        invitationErrorMessage = runtime.actionError
+                    guard let provider = runtime.invitation else { return }
+                    runtime.finishInvitation(provider, showProgress: handoffError == nil)
+                    runtime.clearInvitation()
+                    if let handoffError {
+                        invitationErrorMessage = SharingError.message(for: handoffError)
+                    } else if handoffCompleted || provider.started {
+                        dismiss()
                     }
                 }
             ) { invitation in
@@ -558,9 +554,6 @@ extension SharingRequestConsentView {
 /// Content and actions share one scroll container, including while the keyboard is visible.
 private struct SharingCompactSheetBody<Content: View, Actions: View>: View {
 
-    @State private var contentHeight: CGFloat = 180
-    @State private var navigationHeight: CGFloat = 0
-
     let content: Content
     let actions: Actions
 
@@ -570,23 +563,48 @@ private struct SharingCompactSheetBody<Content: View, Actions: View>: View {
     }
 
     var body: some View {
-        ScrollView {
+        SharingSheetScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 content
                 VStack(spacing: 8) { actions }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
-            .onGeometryChange(for: CGFloat.self) { geometry in
-                ceil(geometry.size.height)
-            } action: { contentHeight = $0 }
+        }
+    }
+
+}
+
+/// Let the system present the initial detent. Animating the measurement itself
+/// adds a second height transition while the sheet is still moving on screen.
+struct SharingSheetScrollView<Content: View>: View {
+
+    @State private var contentHeight: CGFloat?
+    @State private var navigationHeight: CGFloat = 0
+
+    var resizeAnimation: Animation? = nil
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ScrollView {
+            content
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+                .onGeometryChange(for: CGFloat.self) { geometry in
+                    ceil(geometry.size.height)
+                } action: { height in
+                    guard height > 0 else { return }
+                    if contentHeight != nil, let resizeAnimation {
+                        withAnimation(resizeAnimation) { contentHeight = height }
+                    } else {
+                        contentHeight = height
+                    }
+                }
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
         .onGeometryChange(for: CGFloat.self) { geometry in
             geometry.safeAreaInsets.top
         } action: { navigationHeight = $0 }
-        .presentationDetents([.height(contentHeight + navigationHeight)])
+        .presentationDetents([.height((contentHeight ?? 180) + navigationHeight)])
         .presentationDragIndicator(.visible)
     }
 

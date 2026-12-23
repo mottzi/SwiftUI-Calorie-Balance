@@ -1373,41 +1373,6 @@
         }
       }
     },
-    "Access removal pending" : {
-      "comment" : "Calorie card sharing interface and consent.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zugriffsentzug ausstehend"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Access removal pending"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Retirada de acceso pendiente"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Retrait de l'accès en attente"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在等待移除访问权限"
-          }
-        }
-      }
-    },
     "Active Calories" : {
       "localizations" : {
         "de" : {
@@ -2975,6 +2940,41 @@
         }
       }
     },
+    "Cancel all pending invitations?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle ausstehenden Einladungen zurückziehen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel all pending invitations?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Cancelar todas las invitaciones pendientes?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annuler toutes les invitations en attente ?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消所有待处理的邀请？"
+          }
+        }
+      }
+    },
     "Cancel invitation" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3006,6 +3006,111 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "取消邀请"
+          }
+        }
+      }
+    },
+    "Cancel invitations" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einladungen zurückziehen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel invitations"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelar invitaciones"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annuler les invitations"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消邀请"
+          }
+        }
+      }
+    },
+    "Cancel pending invitations" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausstehende Einladungen zurückziehen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel pending invitations"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelar invitaciones pendientes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annuler les invitations en attente"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消待处理的邀请"
+          }
+        }
+      }
+    },
+    "Cancel this invitation?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einladung zurückziehen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel this invitation?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Cancelar la invitación?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annuler l’invitation ?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撤回邀请？"
           }
         }
       }
@@ -3209,34 +3314,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "卡片不可用"
-          }
-        }
-      }
-    },
-    "Cards appear when both iPhones finish setting up sharing." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Karten erscheinen, sobald das Teilen auf beiden iPhones eingerichtet ist."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Las tarjetas aparecerán cuando ambos iPhone terminen de configurar el uso compartido."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les cartes apparaissent une fois le partage configuré sur les deux iPhone."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "两部 iPhone 都完成共享设置后，卡片就会显示。"
           }
         }
       }
@@ -3627,6 +3704,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在检查更新"
+          }
+        }
+      }
+    },
+    "Checking invitation…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einladung wird geprüft …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking invitation…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprobando invitación…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérification de l’invitation…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在检查邀请…"
           }
         }
       }
@@ -4049,41 +4161,6 @@
         }
       }
     },
-    "Connecting" : {
-      "comment" : "Calorie card sharing.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verbindung wird hergestellt"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connecting"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conectando"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connexion en cours"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在连接"
-          }
-        }
-      }
-    },
     "Connection removed" : {
       "comment" : "Calorie card sharing.",
       "extractionState" : "stale",
@@ -4207,41 +4284,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "继续"
-          }
-        }
-      }
-    },
-    "Continue invitation" : {
-      "comment" : "Private calorie-sharing invitation delivery.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Einladung fortsetzen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Continue invitation"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Continuar invitación"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Continuer l’invitation"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "继续邀请"
           }
         }
       }
@@ -4377,6 +4419,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法完成 iCloud 访问权限移除。请在联网后重试。"
+          }
+        }
+      }
+    },
+    "Couldn’t open invitation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einladung konnte nicht geöffnet werden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t open invitation"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo abrir la invitación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d’ouvrir l’invitation"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法打开邀请"
           }
         }
       }
@@ -4549,41 +4625,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "当前共享%@"
-          }
-        }
-      }
-    },
-    "Currently sharing %@ on this iPhone." : {
-      "comment" : "Calorie card sharing interface and consent.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Auf diesem iPhone derzeit geteilt: %@."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Currently sharing %@ on this iPhone."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En este iPhone se comparte actualmente %@."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Partage actuel sur cet iPhone : %@."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此 iPhone 当前共享%@。"
           }
         }
       }
@@ -5912,34 +5953,6 @@
         }
       }
     },
-    "Finishing invitation…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Einladung wird abgeschlossen …"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Finalizando invitación…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Finalisation de l’invitation…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在完成邀请…"
-          }
-        }
-      }
-    },
     "For" : {
       "localizations" : {
         "de" : {
@@ -6764,41 +6777,6 @@
         }
       }
     },
-    "iCloud access removal is still pending. The other person may still be able to access earlier cloud copies." : {
-      "comment" : "Calorie card sharing interface and consent.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Zugriffsentzug in iCloud steht noch aus. Die andere Person kann möglicherweise noch auf ältere Cloud-Kopien zugreifen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud access removal is still pending. The other person may still be able to access earlier cloud copies."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aún no se ha retirado el acceso de iCloud. La otra persona podría seguir accediendo a copias anteriores en la nube."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le retrait de l'accès iCloud est encore en attente. L'autre personne peut encore accéder aux anciennes copies dans le cloud."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "仍在等待移除 iCloud 访问权限。对方可能仍能访问较早的云端副本。"
-          }
-        }
-      }
-    },
     "iCloud access removal may take longer. Saved copies cannot be erased." : {
       "comment" : "Calorie card sharing interface and consent.",
       "extractionState" : "stale",
@@ -7072,6 +7050,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "邀请"
+          }
+        }
+      }
+    },
+    "Invitation Links" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einladungslinks"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invitation Links"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enlaces de invitación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liens d’invitation"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "邀请链接"
           }
         }
       }
@@ -7489,6 +7502,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "是…"
+          }
+        }
+      }
+    },
+    "Keep invitation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einladung behalten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep invitation"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantener invitación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conserver l’invitation"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保留邀请"
+          }
+        }
+      }
+    },
+    "Keep invitations" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einladungen behalten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep invitations"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantener invitaciones"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conserver les invitations"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保留邀请"
           }
         }
       }
@@ -8715,6 +8798,41 @@
         }
       }
     },
+    "No invitation links" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Einladungslinks"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No invitation links"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay enlaces de invitación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun lien d’invitation"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有邀请链接"
+          }
+        }
+      }
+    },
     "No recent cards" : {
       "comment" : "Apple Watch sharing. Keep wording concise for the watch display.",
       "localizations" : {
@@ -8750,6 +8868,7 @@
         }
       }
     },
+
     "No shared days yet" : {
       "comment" : "Calorie card sharing.",
       "localizations" : {
@@ -9586,6 +9705,40 @@
         }
       }
     },
+    "Opening invitation…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einladung wird geöffnet …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opening invitation…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abriendo invitación…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouverture de l’invitation…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在打开邀请…"
+          }
+        }
+      }
+    },
     "Other" : {
       "localizations" : {
         "de" : {
@@ -9642,6 +9795,7 @@
         }
       }
     },
+
     "P" : {
       "localizations" : {
         "de" : {
@@ -9947,6 +10101,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "共享对象"
+          }
+        }
+      }
+    },
+    "People you already share with won’t be affected." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personen, mit denen du bereits teilst, sind davon nicht betroffen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "People you already share with won’t be affected."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esto no afectará a las personas con las que ya compartes datos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le partage avec les personnes déjà connectées restera inchangé."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这不会影响已与你共享数据的人。"
           }
         }
       }
@@ -12404,6 +12593,41 @@
         }
       }
     },
+    "Setting up sharing…" : {
+      "comment" : "Calorie card sharing.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freigabe wird eingerichtet …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setting up sharing…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configurando el uso compartido…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configuration du partage…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在设置共享…"
+          }
+        }
+      }
+    },
     "Settings" : {
       "localizations" : {
         "de" : {
@@ -12467,6 +12691,7 @@
         }
       }
     },
+
     "Share calorie cards" : {
       "comment" : "Calorie card sharing interface and consent.",
       "localizations" : {
@@ -13665,41 +13890,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你接受之前，共享保持暂停。"
-          }
-        }
-      }
-    },
-    "Sharing was reduced or stopped on this iPhone." : {
-      "comment" : "Calorie card sharing interface and consent.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Freigabe wurde auf diesem iPhone reduziert oder beendet."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sharing was reduced or stopped on this iPhone."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El uso compartido se ha reducido o detenido en este iPhone."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le partage a été réduit ou arrêté sur cet iPhone."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已在此 iPhone 上缩小范围或停止共享。"
           }
         }
       }
@@ -15824,37 +16014,36 @@
         }
       }
     },
-    "This sharing request has changed. Refresh to see the current permissions." : {
-      "comment" : "Calorie card sharing.",
+    "This sharing request has changed. Check the current permissions." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diese Anfrage zum Teilen wurde geändert. Aktualisiere, um die aktuellen Berechtigungen zu sehen."
+            "value" : "Diese Anfrage hat sich geändert. Prüfe die aktuellen Freigaben."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This sharing request has changed. Refresh to see the current permissions."
+            "value" : "This sharing request has changed. Check the current permissions."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esta solicitud de uso compartido ha cambiado. Actualiza para ver los permisos actuales."
+            "value" : "Esta solicitud ha cambiado. Comprueba los permisos actuales."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cette demande de partage a changé. Actualisez pour voir les autorisations actuelles."
+            "value" : "Cette demande a changé. Vérifiez les autorisations actuelles."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此共享请求已更改。请刷新以查看当前权限。"
+            "value" : "共享请求已更改。请检查当前权限。"
           }
         }
       }
@@ -17112,6 +17301,40 @@
         }
       }
     },
+    "Waiting for the other iPhone…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warten auf das andere iPhone …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the other iPhone…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esperando al otro iPhone…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente de l’autre iPhone…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在等待另一台 iPhone…"
+          }
+        }
+      }
+    },
     "Waiting for today's update" : {
       "comment" : "Calorie card sharing.",
       "extractionState" : "stale",
@@ -17594,6 +17817,41 @@
         }
       }
     },
+    "When iCloud confirms a recipient, the invitation appears in Sharing. Links expire after seven days." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sobald iCloud einen Empfänger bestätigt, erscheint die Einladung in der Teilen-Übersicht. Links laufen nach sieben Tagen ab."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When iCloud confirms a recipient, the invitation appears in Sharing. Links expire after seven days."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuando iCloud confirme un destinatario, la invitación aparecerá en Compartir. Los enlaces caducan a los siete días."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dès qu’iCloud confirme un destinataire, l’invitation apparaît dans Partage. Les liens expirent au bout de sept jours."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud 确认收件人后，邀请将显示在“共享”中。链接将在七天后过期。"
+          }
+        }
+      }
+    },
     "When you save, both of you stop sharing %@. %@ stays shared." : {
       "comment" : "Shared person cards and sharing controls.",
       "extractionState" : "stale",
@@ -17654,6 +17912,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不支持的小组件大小"
+          }
+        }
+      }
+    },
+    "Withdrawal pending" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Widerruf ausstehend"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Withdrawal pending"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelación pendiente"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annulation en attente"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待撤回"
           }
         }
       }

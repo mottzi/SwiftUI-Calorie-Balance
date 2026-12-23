@@ -6,13 +6,40 @@ import UIKit
 @MainActor
 /// CloudKit-backed transport that uses CloudKit account identity and owner-controlled writes.
 /// Setup records carry discovery URLs; each owner's read-only control hierarchy supplies consent.
-final class CloudKitSharingTransport: SharingTransport {
+final class CloudKitSharingTransport: SharingTransport, SharingInvitationTransport, SharingDownloadCache {
 
     /// Name used in the local account identity and owner-controlled records.
     private let displayName: (String) -> String
 
     /// Invitations still waiting for recipient acceptance or inviter setup.
     private(set) var pendingInvitations: [SharingPendingInvitation] = []
+
+    var invitationAccountID: String? { currentIdentity?.id }
+    private var withdrawals: Set<UUID> = []
+    private var restoredInvitations = false
+    private var lastLinkCheck: [UUID: Date] = [:]
+    private var bindingPeers: [String: UUID] = [:]
+    private var establishedIDs: Set<UUID> = []
+
+    func restoreInvitations(from state: SharingLocalState, accountID: String) {
+        guard accountID == currentIdentity?.id else { return }
+        withdrawals = state.invitationWithdrawals
+        establishedIDs.formUnion(state.connections.filter(\.hasAcceptedSharing).map(\.id))
+        guard !restoredInvitations else { return }
+        restoredInvitations = true
+        for invitation in state.pendingInvitations { remember(invitation) }
+    }
+
+    func recheckLinks() { lastLinkCheck.removeAll() }
+
+    private func remember(_ invitation: SharingPendingInvitation) {
+        pendingInvitations.record(invitation)
+    }
+
+    private func forget(_ id: UUID) {
+        pendingInvitations.removeAll { $0.id == id }
+        lastLinkCheck[id] = nil
+    }
 
     /// Optional CloudKit container supplied by a caller.
     private let injectedContainer: CKContainer?
@@ -54,6 +81,8 @@ final class CloudKitSharingTransport: SharingTransport {
 
     /// Resolved connection state cached by connection ID.
     private var connections: [UUID: SharingConnection] = [:]
+    // Snapshot or publication work can observe a removal before coordinator discovery.
+    private var terminalRetirements: [UUID: Set<SharingGrantKey>] = [:]
 
     /// Clock used for proposal and CloudKit record timestamps.
     private var clock: () -> Date
@@ -77,7 +106,13 @@ final class CloudKitSharingTransport: SharingTransport {
         currentIdentity = nil
         directories = [:]
         connections = [:]
+        terminalRetirements = [:]
         pendingInvitations = []
+        restoredInvitations = false
+        withdrawals = []
+        lastLinkCheck = [:]
+        bindingPeers = [:]
+        establishedIDs = []
         purgeCache(keeping: id)
     }
 
@@ -111,19 +146,20 @@ final class CloudKitSharingTransport: SharingTransport {
     }
 
     /// Defers private metadata creation until the system prepares invitation delivery.
-    func invitation(id: UUID, scopes: Set<SharingScope>) -> SharingCloudInvitation {
+    func invitation(id: UUID, scopes: Set<SharingScope>, accountID: String) -> SharingCloudInvitation {
         SharingCloudInvitation(id: id, container: container) {
-            try await self.prepareInvitation(id: id, scopes: scopes)
+            try await self.prepareInvitation(id: id, scopes: scopes, accountID: accountID)
         }
     }
 
     /// Saves metadata for one private recipient selected in Apple's invitation sheet.
-    func prepareInvitation(id: UUID, scopes: Set<SharingScope>) async throws -> CKShare {
+    func prepareInvitation(id: UUID, scopes: Set<SharingScope>, accountID: String? = nil) async throws -> CKShare {
 
         let account = try await authenticated()
+        guard accountID == nil || accountID == account.id else { throw SharingError.wrongAccount }
         guard !scopes.isEmpty else { throw SharingError.invalidProposal }
         try await ensureZone()
-        try await configureSubscriptions(accountID: account.id)
+        try configureSubscriptions(accountID: account.id)
         let directoryID = CKRecord.ID(recordName: "directory-\(id)", zoneID: zoneID)
         if let existing = try await optionalRecord(directoryID, database: container.privateCloudDatabase) {
             let directory: Directory = try decode(existing, key: "payload")
@@ -158,10 +194,9 @@ final class CloudKitSharingTransport: SharingTransport {
         let saved = try await save([root, share, stored], database: container.privateCloudDatabase)
         try await require(account.id)
         guard let result = saved.first(where: { $0.recordID == share.recordID }) as? CKShare,
-              let url = result.url else { throw SharingError.unavailable }
+              result.url != nil else { throw SharingError.unavailable }
         directories[id] = directory
-        pendingInvitations.removeAll { $0.id == id }
-        pendingInvitations.append(draft.presentation(id: id, url: url))
+        remember(draft.presentation(id: id, hasRecipient: false))
         return result
     }
 
@@ -177,79 +212,80 @@ final class CloudKitSharingTransport: SharingTransport {
         guard let url = (saved as? CKShare)?.url else { throw SharingError.unavailable }
         return url
     }
+
+    func cancelPendingInvitation(id: UUID) async throws {
+        try await withdrawInvitation(id: id, account: authenticated())
+    }
     #endif
 
-    /// Cancels a pending invitation and removes any connection state created from its acceptance.
-    func cancelPendingInvitation(id: UUID) async throws {
+    /// A withdrawal can race the first control write on another iPhone. Never turn it into Remove.
+    func withdrawInvitation(id: UUID, account: SharingIdentity) async throws {
+        try await require(account.id)
+        try await retireInvitation(id: id, account: account, explicit: true)
+        withdrawals.remove(id)
+    }
 
-        let account = try await authenticated()
+    /// Expiry and invalid recipient selection may only retire setup metadata.
+    private func retireInvitation(id: UUID, account: SharingIdentity, explicit: Bool) async throws {
+        let db = container.privateCloudDatabase
         let directoryID = CKRecord.ID(recordName: "directory-\(id)", zoneID: zoneID)
-        let stored = try await optionalRecord(directoryID, database: container.privateCloudDatabase)
-        guard let stored else { pendingInvitations.removeAll { $0.id == id }; directories[id] = nil; return }
-        var directory: Directory = try decode(stored, key: "payload")
-        guard directory.ownerID == account.id, let draft = directory.invitation else { throw SharingError.wrongAccount }
-        directories[id] = directory
-        let setup = try await optionalRecord(directory.setupID, database: container.privateCloudDatabase)
-        if setup == nil {
-            guard try await optionalRecord(CKRecord.ID(recordName: "control-\(id)", zoneID: zoneID),
-                database: container.privateCloudDatabase) == nil else { throw SharingError.invalidConnection }
-            try await delete([directoryID], database: container.privateCloudDatabase)
+        guard let stored = try await optionalRecord(directoryID, database: db) else {
+            guard currentIdentity?.id == account.id else { throw SharingError.wrongAccount }
+            forget(id)
             directories[id] = nil
-            pendingInvitations.removeAll { $0.id == id }
             return
         }
-        if let connection = try await resolve(directory, account: account) {
-            guard let peer = connection.peer(of: account.id) else { throw SharingError.wrongAccount }
-            var grants = connection.grants
-            for scope in draft.scopes where !grants.contains(where: {
-                $0.scope == scope && $0.generation == draft.proposalID
-            }) {
-                grants.append(SharingGrant(scope: scope, generation: draft.proposalID))
-            }
-            // a bootstrap can outlive a completed control write; remove its
-            // initial scope permissions before forgetting grants in a tombstone
-            for grant in grants {
-                for direction in SharingDirection.allCases {
-                    try await revoke(
-                        SharingRevocation(
-                            id: UUID(),
-                            connectionID: id,
-                            accountID: account.id,
-                            peerID: peer.id,
-                            scope: grant.scope,
-                            generation: grant.generation,
-                            direction: direction
-                        )
-                    )
-                }
-            }
-            if !connection.removed {
-                let mutation = SharingConsentMutation(
-                    id: UUID(),
-                    connection: connection,
-                    actorID: account.id,
-                    expectedRevision: connection.revision,
-                    action: .remove,
-                    createdAt: clock()
-                )
-                _ = try await commit(mutation, as: account)
-            }
-            directory.invitation = nil
-            try await saveDirectory(directory, accountID: account.id)
-            directories[id] = directory
-        } else {
-            let db = container.privateCloudDatabase
-            if let setup = try await optionalRecord(directory.setupID, database: db) {
-                if let shareID = setup.share?.recordID {
-                    do { try await delete([shareID], database: db) }
-                    catch let error as CKError where [.unknownItem, .zoneNotFound, .userDeletedZone].contains(error.code) { }
-                }
-                try await delete([setup.recordID], database: db)
-            }
-            try await delete([CKRecord.ID(recordName: "directory-\(id)", zoneID: zoneID)], database: db)
+        var directory: Directory = try decode(stored, key: "payload")
+        guard directory.ownerID == account.id, directory.connectionID == id,
+              directory.setupID == CKRecord.ID(recordName: "setup-\(id)", zoneID: zoneID)
+            else { throw SharingError.wrongAccount }
+        if directory.retired {
+            try await require(account.id)
+            try await delete([directoryID], database: db)
+            guard currentIdentity?.id == account.id else { throw SharingError.wrongAccount }
             directories[id] = nil
+            forget(id)
+            return
         }
-        pendingInvitations.removeAll { $0.id == id }
+        let controlID = CKRecord.ID(recordName: "control-\(id)", zoneID: zoneID)
+        if try await optionalRecord(controlID, database: db) != nil {
+            guard let connection = try await resolve(directory, account: account) else {
+                throw SharingError.unavailable
+            }
+            if explicit, let proposal = connection.withdrawableInvitation(for: account.id) {
+                _ = try await commit(SharingConsentMutation(
+                    id: UUID(), connection: connection, actorID: account.id,
+                    expectedRevision: connection.revision, action: .cancel(proposalID: proposal.id),
+                    createdAt: clock()
+                ), as: account)
+            }
+            if directory.invitation != nil {
+                directory.invitation = nil
+                try encode(directory, into: stored, key: "payload")
+                try await require(account.id)
+                try await save([stored], database: db)
+            }
+            directories[id] = directory
+        } else if directory.invitation != nil {
+            let setup = try await optionalRecord(directory.setupID, database: db)
+            guard currentIdentity?.id == account.id, !establishedIDs.contains(id),
+                  connections[id] == nil, setup?["inviterControl"] == nil
+            else { throw SharingError.staleRevision }
+            var deletions: [CKRecord.ID] = []
+            if let shareID = setup?.share?.recordID { deletions.append(shareID) }
+            if let setup { deletions.append(setup.recordID) }
+            // The first control writer compares this same directory version in its atomic save.
+            directory.retired = true
+            directory.invitation = nil
+            try encode(directory, into: stored, key: "payload")
+            try await require(account.id)
+            try await save([stored], deleting: deletions, database: db)
+            try await require(account.id)
+            directories[id] = nil
+            try await delete([directoryID], database: db)
+        }
+        guard currentIdentity?.id == account.id else { throw SharingError.wrongAccount }
+        forget(id)
     }
 
     /// Writes the current display name to this account's owner-controlled records.
@@ -296,55 +332,143 @@ final class CloudKitSharingTransport: SharingTransport {
     /// Opening the system invitation imports metadata only. In-app acceptance is a
     /// separate action, so no calorie scope becomes active here.
     @discardableResult
-    func importInvitation(_ metadata: CKShare.Metadata) async throws -> UUID {
-
-        guard let url = metadata.share.url else { throw SharingError.invalidConnection }
+    func importInvitation(url: URL, matching native: CKShare.Metadata? = nil) async throws -> UUID {
+        guard SharingSetupLink.isSupported(url) else { throw SharingError.invalidConnection }
         let metadata = try await metadataWithRoot(for: url)
-        guard metadata.rootRecord?.recordType == RecordType.setup,
-              metadata.containerIdentifier == Self.containerIdentifier,
-              metadata.share.publicPermission == .none,
-              [.readOnly, .readWrite].contains(metadata.participantPermission),
-              let owner = metadata.ownerIdentity.userRecordID?.recordName else { throw SharingError.invalidConnection }
+        if let native {
+            guard native.containerIdentifier == metadata.containerIdentifier,
+                  native.share.recordID == metadata.share.recordID,
+                  native.hierarchicalRootRecordID == metadata.hierarchicalRootRecordID,
+                  native.share.currentUserParticipant?.participantID == metadata.share.currentUserParticipant?.participantID
+            else {
+                SharingDiagnostics.log.error("Invitation handoff metadata mismatch")
+                throw SharingError.invalidConnection
+            }
+        }
+        guard let root = metadata.rootRecord else {
+            SharingDiagnostics.log.error("Invitation metadata missing root")
+            throw SharingError.invalidConnection
+        }
+        guard root.recordType == RecordType.setup else {
+            SharingDiagnostics.log.error("Invitation metadata has unexpected root type")
+            throw SharingError.invalidConnection
+        }
+        guard metadata.containerIdentifier == Self.containerIdentifier else {
+            SharingDiagnostics.log.error("Invitation container mismatch")
+            throw SharingError.invalidConnection
+        }
+        guard metadata.share.publicPermission == .none else {
+            SharingDiagnostics.log.error("Invitation setup is not private")
+            throw SharingError.invalidConnection
+        }
+        guard [.readOnly, .readWrite].contains(metadata.participantPermission) else {
+            SharingDiagnostics.log.error("Invitation setup permission invalid")
+            throw SharingError.invalidConnection
+        }
+        guard let owner = metadata.ownerIdentity.userRecordID?.recordName else {
+            SharingDiagnostics.log.error("Invitation owner missing")
+            throw SharingError.invalidConnection
+        }
+        SharingDiagnostics.log.notice("Invitation setup metadata validated")
         let account = try await authenticated()
-        guard owner != account.id,
-              isCurrentParticipant(metadata, account: account, permission: metadata.participantPermission)
-        else { throw SharingError.wrongAccount }
-        if metadata.participantStatus != .accepted { _ = try await container.accept(metadata) }
-        guard let rootID = metadata.hierarchicalRootRecordID else { throw SharingError.invalidConnection }
+        guard owner != account.id else {
+            SharingDiagnostics.log.error("Invitation opened by owner")
+            throw SharingError.wrongAccount
+        }
+        guard let participant = metadata.share.currentUserParticipant,
+              metadata.participantRole == .privateUser,
+              participant.role == .privateUser, participant.permission == metadata.participantPermission,
+              participant.acceptanceStatus == metadata.participantStatus,
+              SharingSetupLink.canImport(status: metadata.participantStatus,
+                                         identity: participant.userIdentity.userRecordID?.recordName,
+                                         accountID: account.id, url: url,
+                                         oneTimeURL: SharingSetupLink.oneTimeURL(for: metadata)) else {
+            SharingDiagnostics.log.error("Invitation participant validation failed")
+            throw SharingError.wrongAccount
+        }
+        guard let rootID = metadata.hierarchicalRootRecordID, root.recordID == rootID,
+              let previewID = root["connectionID"] as? String, let id = UUID(uuidString: previewID),
+              rootID.recordName == "setup-\(id)" else {
+            SharingDiagnostics.log.error("Invitation missing root reference")
+            throw SharingError.invalidConnection
+        }
+        SharingDiagnostics.log.notice("Invitation participant validated")
+        if metadata.participantStatus == .pending {
+            let participantID = participant.participantID
+            var accepted = try await container.accept(metadata)
+            try await require(account.id)
+            if accepted.currentUserParticipant?.userIdentity.userRecordID == nil
+                || accepted.currentUserParticipant?.acceptanceStatus != .accepted {
+                SharingDiagnostics.log.notice("Invitation rechecking accepted participant")
+                guard let live = try await container.sharedCloudDatabase.record(for: metadata.share.recordID) as? CKShare
+                else { throw SharingError.invalidConnection }
+                accepted = live
+            }
+            guard accepted.recordID == metadata.share.recordID, accepted.publicPermission == .none,
+                  let bound = accepted.currentUserParticipant, bound.role == .privateUser,
+                  bound.participantID == participantID, bound.acceptanceStatus == .accepted,
+                  [.readOnly, .readWrite].contains(bound.permission),
+                  SharingSetupLink.matchesAccount(bound.userIdentity.userRecordID?.recordName, accountID: account.id)
+            else {
+                SharingDiagnostics.log.error("Invitation accepted participant mismatch")
+                throw SharingError.wrongAccount
+            }
+        }
+        SharingDiagnostics.log.notice("Invitation setup accepted")
         let setup = try await container.sharedCloudDatabase.record(for: rootID)
-        guard setup.recordType == RecordType.setup, setup.share?.recordID == metadata.share.recordID,
-              let idString = setup["connectionID"] as? String, let id = UUID(uuidString: idString)
-        else { throw SharingError.invalidConnection }
+        guard setup.recordType == RecordType.setup, setup.share?.recordID == metadata.share.recordID else {
+            SharingDiagnostics.log.error("Invitation setup record mismatch")
+            throw SharingError.invalidConnection
+        }
+        guard setup["connectionID"] as? String == previewID else {
+            SharingDiagnostics.log.error("Invitation setup identifier invalid")
+            throw SharingError.invalidConnection
+        }
+        SharingDiagnostics.log.notice("Invitation setup validated")
         let directory = Directory(connectionID: id, setupID: setup.recordID, ownerID: owner)
-        directories[id] = directory
         try await saveDirectory(directory, accountID: account.id)
+        directories[id] = directory
         return id
     }
 
-    /// Resolves an iCloud share URL and imports its setup metadata.
-    @discardableResult
-    func importInvitation(url: URL) async throws -> UUID {
-        guard url.scheme == "https",
-              url.host == "www.icloud.com" || url.host == "icloud.com"
-        else { throw SharingError.invalidConnection }
-        let metadata = try await container.shareMetadata(for: url)
-        return try await importInvitation(metadata)
-    }
-
     /// Loads owner directories and resolves each connection from verified control records.
-    func fetchConnections(for account: SharingIdentity) async throws -> [SharingConnection] {
+    func discover(for account: SharingIdentity) async throws -> SharingDiscovery {
 
         try await require(account.id)
-        try await ensureZone()
-        try await configureSubscriptions(accountID: account.id)
+        // Creation belongs to the first write. Reading an account with no
+        // private zone yet can still discover an accepted shared invitation.
+        try configureSubscriptions(accountID: account.id)
         // Readers own discovery checkpoints, including shared-zone additions/deletions.
         try await privateReader?.fetch()
         try await sharedReader?.fetch()
         let own = try await allRecords(in: zoneID, database: container.privateCloudDatabase)
+        guard currentIdentity?.id == account.id else { throw SharingError.wrongAccount }
+        let cached = Dictionary(uniqueKeysWithValues: own.map { ($0.recordID, $0) })
         for record in own where record.recordType == RecordType.directory {
-            let directory: Directory = try decode(record, key: "payload")
+            guard let directory: Directory = try? decode(record, key: "payload"),
+                  record.recordID.recordName == "directory-\(directory.connectionID)" else { continue }
             directories[directory.connectionID] = directory
         }
+        // A second owner device can withdraw the link. Verify a missing directory live
+        // before retiring even a cached row and keep it on a transient read failure.
+        for pending in pendingInvitations {
+            guard case .outgoing = pending.stage else { continue }
+            let id = CKRecord.ID(recordName: "directory-\(pending.id)", zoneID: zoneID)
+            guard cached[id] == nil else { continue }
+            do {
+                let fresh = try await optionalRecord(id, database: container.privateCloudDatabase)
+                guard currentIdentity?.id == account.id else { throw SharingError.wrongAccount }
+                if let fresh {
+                    let directory: Directory = try decode(fresh, key: "payload")
+                    guard directory.connectionID == pending.id, directory.ownerID == account.id else { continue }
+                    directories[pending.id] = directory
+                } else {
+                    forget(pending.id)
+                    directories[pending.id] = nil
+                }
+            } catch { continue }
+        }
+        guard currentIdentity?.id == account.id else { throw SharingError.wrongAccount }
         // accepted metadata survives reinstall in the shared database; discover it
         // independently of the local cache, then verify its owner-controlled control
         for setup in sharedReader?.records ?? [] where setup.recordType == RecordType.setup {
@@ -352,39 +476,65 @@ final class CloudKitSharingTransport: SharingTransport {
                   let owner = setup.creatorUserRecordID?.recordName else { continue }
             directories[id] = Directory(connectionID: id, setupID: setup.recordID, ownerID: owner)
         }
-        var result: [SharingConnection] = []
-        pendingInvitations = []
+        // Only after both incremental reads completed can a restored wait be absent from
+        // both private directories and accepted shared setups (e.g. withdrawal after reinstall).
+        pendingInvitations.removeMissingWaits(discovered: Set(directories.keys))
+        var result = SharingDiscovery()
         let ordered = directories.values.sorted {
             if ($0.invitation == nil) != ($1.invitation == nil) { return $0.invitation == nil }
             return $0.connectionID.uuidString < $1.connectionID.uuidString
         }
         for original in ordered {
-            // a verified removal is terminal; the same connection ID cannot be accepted again
-            if let removed = connections[original.connectionID], removed.removed {
-                result.append(removed)
+            guard currentIdentity?.id == account.id else { throw SharingError.wrongAccount }
+            let id = original.connectionID
+            if original.retired, original.ownerID == account.id {
+                try? await retireInvitation(id: id, account: account, explicit: false)
                 continue
             }
-            do {
-                var directory = original
-                if directory.invitation != nil, directory.ownerID == account.id {
-                    guard let prepared = try await bindAcceptedInvitation(directory, account: account) else { continue }
+            // a verified removal is terminal; the same connection ID cannot be accepted again
+            if let removed = connections[original.connectionID], removed.removed {
+                forget(id)
+                result.connections.append(removed)
+                result.retired.formUnion(terminalRetirements[id] ?? [])
+                continue
+            }
+            var directory = original
+            if let draft = original.invitation, original.ownerID == account.id {
+                guard !withdrawals.contains(id) else { continue }
+                remember(draft.presentation(id: id, hasRecipient: draft.participantID != nil))
+                let cachedShare = cached[original.setupID]?.share.flatMap { cached[$0.recordID] as? CKShare }
+                let selected = cachedShare?.participants.contains { $0.role != .owner } == true
+                if !selected, draft.participantID == nil, draft.expiresAt > clock(),
+                   clock().timeIntervalSince(draft.createdAt) > 90,
+                   let checked = lastLinkCheck[id], clock().timeIntervalSince(checked) < 900 { continue }
+                do {
+                    let controlID = CKRecord.ID(recordName: "control-\(id)", zoneID: zoneID)
+                    guard let prepared = try await bindAcceptedInvitation(
+                        original, account: account, cachedControl: cached[controlID] != nil
+                    ) else { continue }
                     directory = prepared
+                } catch {
+                    guard currentIdentity?.id == account.id else { throw SharingError.wrongAccount }
+                    // One malformed or temporarily unreachable invitation cannot suppress other people.
+                    SharingDiagnostics.log.error("Invitation reconciliation deferred")
+                    continue
                 }
-                if let connection = try await resolve(directory, account: account) {
+            }
+            do {
+                if let resolution = try await resolveWithRetirements(directory, account: account) {
+                    let connection = resolution.connection
+                    guard currentIdentity?.id == account.id else { throw SharingError.wrongAccount }
+                    forget(id)
                     connections[connection.id] = connection
-                    result.append(connection)
+                    result.connections.append(connection)
+                    result.retired.formUnion(resolution.retired)
                 } else if directory.ownerID != account.id {
-                    pendingInvitations.append(SharingPendingInvitation(id: directory.connectionID, stage: .awaitingInviter))
+                    guard currentIdentity?.id == account.id else { throw SharingError.wrongAccount }
+                    remember(SharingPendingInvitation(id: directory.connectionID, stage: .awaitingInviter))
                 }
-            } catch let error as CKError where [
-                .unknownItem, .zoneNotFound, .userDeletedZone, .permissionFailure
-            ].contains(error.code) {
-                // the owner removed this metadata hierarchy; mark a learned loss
-                // rather than keeping a cached active relationship
-                if var prior = connections[original.connectionID] {
-                    prior.removed = true; prior.grants = []; prior.proposal = nil
-                    connections[prior.id] = prior; result.append(prior)
-                }
+            } catch where SharingAccess.isUncertain(error) {
+                guard currentIdentity?.id == account.id else { throw SharingError.wrongAccount }
+                if original.invitation == nil { result.unverified.insert(id) }
             }
         }
         return result
@@ -392,11 +542,19 @@ final class CloudKitSharingTransport: SharingTransport {
 
     /// Stores one consent mutation in this account's control record and advertises its URL.
     func commit(_ mutation: SharingConsentMutation, as account: SharingIdentity) async throws -> SharingConnection {
+        try await commit(mutation, as: account, expectedDraftID: nil)
+    }
 
+    private func commit(_ mutation: SharingConsentMutation, as account: SharingIdentity,
+                        expectedDraftID: UUID?) async throws -> SharingConnection {
         try await require(account.id)
         guard mutation.actorID == account.id else { throw SharingError.wrongAccount }
         try await ensureZone()
         var directory = directories[mutation.connection.id]
+        if let expectedDraftID {
+            guard directory?.invitation?.proposalID == expectedDraftID,
+                  !withdrawals.contains(mutation.connection.id) else { throw SharingError.staleRevision }
+        }
         if directory == nil {
             // A missing directory never authorizes creating a replacement for an expansion.
             guard mutation.expectedRevision == 0 else { throw SharingError.unavailable }
@@ -516,6 +674,11 @@ final class CloudKitSharingTransport: SharingTransport {
                 generation: operation.generation
             )
             guard let root = try await optionalRecord(rootID, database: db) else { return }
+            guard root.recordType == RecordType.scope,
+                  root["connectionID"] as? String == operation.connectionID.uuidString,
+                  root["scope"] as? String == operation.scope.rawValue,
+                  root["generation"] as? String == operation.generation.uuidString,
+                  root["senderID"] as? String == account.id else { throw SharingError.invalidConnection }
             shareID = root.share?.recordID
         case .incoming:
             db = container.sharedCloudDatabase
@@ -547,6 +710,7 @@ final class CloudKitSharingTransport: SharingTransport {
             catch let error as CKError where [.unknownItem, .zoneNotFound, .userDeletedZone].contains(error.code) { }
         }
         if operation.direction == .outgoing {
+            try await privateReader?.fetch()
             let records = try await allRecords(in: zoneID, database: db)
             let rootID = scopeRootID(
                 connectionID: operation.connectionID,
@@ -557,7 +721,8 @@ final class CloudKitSharingTransport: SharingTransport {
             // cloudkit validates parent links during deletion; remove children
             // before their root, including retries after the CKShare is gone
             if !children.isEmpty { try await delete(children, database: db) }
-            if records.contains(where: { $0.recordID == rootID }) { try await delete([rootID], database: db) }
+            do { try await delete([rootID], database: db) }
+            catch where SharingAccess.isAbsent(error) { /* another owner device finished first */ }
         }
     }
 
@@ -601,10 +766,10 @@ final class CloudKitSharingTransport: SharingTransport {
         // retrying the same physical publisher also repairs interrupted metadata propagation
         for directory in directories.values {
             if connections[directory.connectionID]?.removed == true { continue }
-            let connection: SharingConnection
+            let resolved: (connection: SharingConnection, controls: [VerifiedControl], retired: Set<SharingGrantKey>)
             do {
-                guard let resolved = try await resolve(directory, account: account) else { continue }
-                connection = resolved
+                guard let current = try await resolveControls(directory, account: account) else { continue }
+                resolved = current
             } catch let error as CKError where [
                 .unknownItem, .zoneNotFound, .userDeletedZone, .permissionFailure
             ].contains(error.code) {
@@ -614,8 +779,8 @@ final class CloudKitSharingTransport: SharingTransport {
             }
             let publisher = try await verifiedPublisher(account: account, lease: lease)
             _ = try await repairPublisherControl(
-                connection: connection,
-                directory: directory,
+                connection: resolved.connection,
+                controls: resolved.controls,
                 account: account,
                 lease: lease,
                 publisher: publisher
@@ -624,118 +789,112 @@ final class CloudKitSharingTransport: SharingTransport {
         return lease
     }
 
-    /// Stores a supported snapshot for a ready scope under the current publisher lease.
-    func publish(_ envelope: SharedSnapshotEnvelope) async throws {
-
+    /// Resolve consent once for the peer, then fetch all permission roots and cards
+    /// in one request. Every write includes the current lease and root change tags.
+    func publish(_ batch: [SharedSnapshotEnvelope]) async throws {
+        guard let first = batch.first else { return }
         let account = try await authenticated()
-        // publication can start before foreground discovery has filled this process's directory cache
-        if directories[envelope.connectionID] == nil { _ = try await fetchConnections(for: account) }
-        guard account.id == envelope.senderID,
-              let directory = directories[envelope.connectionID],
-              let connection = try await resolve(directory, account: account),
-              connection.isReady(envelope.scope),
-              envelope.hasValidPublicationPayload,
-              envelope.hasPermittedGoalDate(in: connection),
-              connection.grants.contains(where: {
-                  $0.scope == envelope.scope && $0.generation == envelope.consentGeneration
-              }),
-              SharingDateWindow.permits(
-                  envelope.snapshot,
-                  scope: envelope.scope,
-                  now: clock(),
-                  latestSenderTimeZone: .current
-              ),
-              envelope.snapshot.isSupported
+        if directories[first.connectionID] == nil { _ = try await fetchConnections(for: account) }
+        guard let directory = directories[first.connectionID],
+              let resolved = try await resolveControls(directory, account: account)
         else { throw SharingError.staleGeneration }
+        let connection = resolved.connection
+        let now = clock()
+        var roots = Set<CKRecord.ID>()
+        var cardIDs: [String: CKRecord.ID] = [:]
+        for card in batch {
+            guard card.connectionID == first.connectionID, card.senderID == account.id,
+                  card.publisherGeneration == first.publisherGeneration, cardIDs[card.id] == nil,
+                  card.hasCurrentGrant(in: connection),
+                  SharingDateWindow.permits(card.snapshot, scope: card.scope, now: now, latestSenderTimeZone: .current)
+            else { throw SharingError.staleGeneration }
+            roots.insert(scopeRootID(connectionID: card.connectionID, scope: card.scope,
+                                     generation: card.consentGeneration))
+            if let result = card.snapshot.goalResult {
+                roots.insert(scopeRootID(connectionID: card.connectionID, scope: result.calorieScope,
+                                         generation: result.calorieGeneration))
+            }
+            cardIDs[card.id] = CKRecord.ID(
+                recordName: "card-\(card.connectionID)-\(card.scope.rawValue)-"
+                    + "\(card.consentGeneration)-\(card.snapshot.senderLocalDate)", zoneID: zoneID
+            )
+        }
+        let database = container.privateCloudDatabase
         let publisherID = CKRecord.ID(recordName: "publisher", zoneID: zoneID)
-        var publisher = try await container.privateCloudDatabase.record(for: publisherID)
+        let fetched = try await database.records(for: [publisherID] + Array(roots) + Array(cardIDs.values))
+        func required(_ id: CKRecord.ID) throws -> CKRecord {
+            guard let result = fetched[id] else { throw SharingError.unavailable }
+            return try result.get()
+        }
+        var publisher = try required(publisherID)
         let lease: SharingPublisherLease = try decode(publisher, key: "payload")
-        guard lease.accountID == account.id,
-              lease.generation == envelope.publisherGeneration
+        guard lease.accountID == account.id, lease.generation == first.publisherGeneration
         else { throw SharingError.publisherNotOwned }
+        let permissionRoots = try roots.map { id in
+            let root: CKRecord
+            do { root = try required(id) }
+            catch let error as CKError where error.code == .unknownItem { throw SharingError.staleGeneration }
+            guard root.share != nil else { throw SharingError.staleGeneration }
+            return root
+        }
+        var records: [String: CKRecord] = [:]
+        var existing: [String: SharedSnapshotEnvelope] = [:]
+        for card in batch {
+            guard let id = cardIDs[card.id] else { throw SharingError.unavailable }
+            do {
+                let record = try required(id)
+                records[card.id] = record
+                if record.parent?.recordID == scopeRootID(connectionID: card.connectionID, scope: card.scope,
+                                                         generation: card.consentGeneration) {
+                    existing[card.id] = try? decode(record, key: "payload")
+                }
+            } catch let error as CKError where error.code == .unknownItem {
+                records[card.id] = CKRecord(recordType: RecordType.card, recordID: id)
+            }
+        }
         publisher = try await repairPublisherControl(
-            connection: connection,
-            directory: directory,
-            account: account,
-            lease: lease,
-            publisher: publisher
+            connection: connection, controls: resolved.controls, account: account, lease: lease, publisher: publisher
         )
-        let rootID = scopeRootID(
-            connectionID: envelope.connectionID,
-            scope: envelope.scope,
-            generation: envelope.consentGeneration
-        )
-        let root = try await container.privateCloudDatabase.record(for: rootID)
-        guard root.share != nil else { throw SharingError.staleGeneration }
-        var permissionRoots = [root]
-        if envelope.scope == .goals, let result = envelope.snapshot.goalResult {
-            let calorieRoot = try await container.privateCloudDatabase.record(for: scopeRootID(
-                connectionID: envelope.connectionID, scope: result.calorieScope,
-                generation: result.calorieGeneration
-            ))
-            guard calorieRoot.share != nil else { throw SharingError.staleGeneration }
-            permissionRoots.append(calorieRoot)
+        let changes = SharedSnapshotEnvelope.changes(in: batch, existing: existing)
+        guard !changes.isEmpty else { return }
+        let writes = try changes.map { card in
+            guard let record = records[card.id] else { throw SharingError.unavailable }
+            let root = scopeRootID(connectionID: card.connectionID, scope: card.scope, generation: card.consentGeneration)
+            record.parent = CKRecord.Reference(recordID: root, action: .none)
+            try encode(card, into: record, key: "payload")
+            return record
         }
-        let id = CKRecord.ID(
-            recordName: "card-\(envelope.connectionID)-\(envelope.scope.rawValue)-"
-                + "\(envelope.consentGeneration)-\(envelope.snapshot.senderLocalDate)",
-            zoneID: zoneID
-        )
-        let record = try await optionalRecord(
-            id,
-            database: container.privateCloudDatabase
-        ) ?? CKRecord(
-            recordType: RecordType.card,
-            recordID: id
-        )
-        if let prior: SharedSnapshotEnvelope = try? decode(record, key: "payload"),
-           prior.snapshot.capturedAt > envelope.snapshot.capturedAt {
-            return
-        }
-        record.parent = CKRecord.Reference(recordID: rootID, action: .none)
-        try encode(envelope, into: record, key: "payload")
-        // the publisher authority joins the same-zone atomic save
-        // an old change tag cannot win after publisher takeover
+        try await require(account.id)
         publisher["lastPublication"] = clock()
         publisher["senderTimeZone"] = TimeZone.current.identifier
-        // A daily goal upload also depends on the calorie grant's root. Revoking
-        // that scope during this upload must fail the same atomic save.
-        try await save([publisher, record] + permissionRoots, database: container.privateCloudDatabase)
+        try await save([publisher] + writes + permissionRoots, database: database)
+        SharingDiagnostics.log.notice("Card batch saved")
     }
 
     /// Fetches peer cards for matching ready grants and filters them by the sender's date window.
     func fetchSnapshots(
         connection: SharingConnection,
         as account: SharingIdentity
-    ) async throws -> (connection: SharingConnection?, snapshots: [SharedSnapshotEnvelope]) {
+    ) async throws -> SharingSnapshotRead {
 
         try await require(account.id)
-        guard let directory = directories[connection.id] else { return (nil, []) }
-        let verified: SharingConnection
-        do {
-            guard let resolved = try await resolve(directory, account: account) else { return (nil, []) }
-            verified = resolved
-        } catch let error as CKError where [
-            .unknownItem, .zoneNotFound, .userDeletedZone, .permissionFailure
-        ].contains(error.code) {
-            // After relaunch, discovery may have no in-memory copy to mark removed.
-            // The persisted connection supplies that copy once its setup loss is verified.
-            var removed = connection
-            removed.removed = true
-            removed.grants = []
-            removed.proposal = nil
-            connections[removed.id] = removed
-            return (removed, [])
-        }
-        guard let peer = verified.peer(of: account.id) else { return (nil, []) }
-        guard !verified.removed else { return (verified, []) }
+        guard let directory = directories[connection.id],
+              let verified = try await resolve(directory, account: account),
+              let peer = verified.peer(of: account.id), verified.revision >= connection.revision
+        else { throw SharingError.invalidConnection }
+        guard !verified.removed else { return SharingSnapshotRead(connection: verified) }
         let setup = try await database(for: directory).record(for: directory.setupID)
+        var unverified = Set<SharingScope>()
+        var revoked = Set<SharingScope>()
         var result: [SharedSnapshotEnvelope] = []
         var recordsByZone: [CKRecordZone.ID: [CKRecord]] = [:]
         for grant in verified.grants where SharingScope.allCases.contains(grant.scope) && verified.isReady(grant.scope)
             && connection.grants.contains(where: { $0.scope == grant.scope && $0.generation == grant.generation }) {
             let key = scopeField(accountID: peer.id, connection: verified, scope: grant.scope)
-            guard let raw = setup[key] as? String, let url = URL(string: raw) else { continue }
+            guard let raw = setup[key] as? String, let url = URL(string: raw) else {
+                unverified.insert(grant.scope)
+                continue
+            }
             let root: CKRecord
             do {
                 root = try await verifiedRoot(
@@ -745,29 +904,34 @@ final class CloudKitSharingTransport: SharingTransport {
                     connectionID: connection.id,
                     expectedRoot: .scope(grant.scope, generation: grant.generation)
                 )
-            } catch let error as CKError where [
-                .unknownItem, .zoneNotFound, .userDeletedZone, .permissionFailure
-            ].contains(error.code) {
-                throw SharingError.scopeRevoked(connectionID: connection.id, scope: grant.scope)
-            }
-            guard root["connectionID"] as? String == connection.id.uuidString,
-                  root["scope"] as? String == grant.scope.rawValue,
-                  root["generation"] as? String == grant.generation.uuidString else { throw SharingError.staleGeneration }
-            if recordsByZone[root.recordID.zoneID] == nil {
-                recordsByZone[root.recordID.zoneID] = try await allRecords(
-                    in: root.recordID.zoneID, database: container.sharedCloudDatabase
-                )
-            }
-            for record in recordsByZone[root.recordID.zoneID] ?? []
-            where record.recordType == RecordType.card && record.parent?.recordID == root.recordID {
-                let envelope: SharedSnapshotEnvelope = try decode(record, key: "payload")
-                guard envelope.connectionID == verified.id, envelope.senderID == peer.id,
-                      envelope.scope == grant.scope, envelope.consentGeneration == grant.generation,
-                      envelope.publisherGeneration == verified.publisherGenerations[peer.id],
-                      envelope.hasPermittedGoalDate(in: verified) else { continue }
-                guard envelope.snapshot.isSupported else { throw SharingError.unsupportedSchema }
-                guard envelope.snapshot.capturedAt <= clock() else { continue }
-                result.append(envelope)
+                guard root["connectionID"] as? String == connection.id.uuidString,
+                      root["scope"] as? String == grant.scope.rawValue,
+                      root["generation"] as? String == grant.generation.uuidString,
+                      root["senderID"] as? String == peer.id else { throw SharingError.staleGeneration }
+                if recordsByZone[root.recordID.zoneID] == nil {
+                    recordsByZone[root.recordID.zoneID] = try await allRecords(
+                        in: root.recordID.zoneID, database: container.sharedCloudDatabase
+                    )
+                }
+                for record in recordsByZone[root.recordID.zoneID] ?? []
+                where record.recordType == RecordType.card && record.parent?.recordID == root.recordID {
+                    let envelope: SharedSnapshotEnvelope = try decode(record, key: "payload")
+                    guard envelope.connectionID == verified.id, envelope.senderID == peer.id,
+                          envelope.scope == grant.scope, envelope.consentGeneration == grant.generation,
+                          envelope.publisherGeneration == verified.publisherGenerations[peer.id],
+                          envelope.hasPermittedGoalDate(in: verified) else { continue }
+                    guard envelope.snapshot.isSupported else { throw SharingError.unsupportedSchema }
+                    guard envelope.snapshot.capturedAt <= clock() else { continue }
+                    result.append(envelope)
+                }
+            } catch SharingError.scopeRevoked(let id, let scope) where id == connection.id && scope == grant.scope {
+                revoked.insert(scope)
+            } catch where SharingAccess.isUncertain(error) {
+                unverified.insert(grant.scope)
+            } catch {
+                // Preserve any stronger evidence already collected for a sibling scope.
+                guard !unverified.isEmpty || !revoked.isEmpty else { throw error }
+                unverified.insert(grant.scope)
             }
         }
         let latestZone = result.max(by: { $0.snapshot.capturedAt < $1.snapshot.capturedAt })
@@ -780,7 +944,7 @@ final class CloudKitSharingTransport: SharingTransport {
                 latestSenderTimeZone: latestZone
             )
         }
-        return (verified, snapshots)
+        return SharingSnapshotRead(connection: verified, revoked: revoked, snapshots: snapshots, unverified: unverified)
     }
 
     /// Deletes expired card records in batches fenced by the current publisher record.
@@ -853,70 +1017,88 @@ extension CloudKitSharingTransport {
     }
 
     /// Binds one accepted private participant to the original calorie-sharing proposal.
-    private func bindAcceptedInvitation(_ original: Directory, account: SharingIdentity) async throws -> Directory? {
+    private func bindAcceptedInvitation(
+        _ original: Directory, account: SharingIdentity, cachedControl: Bool
+    ) async throws -> Directory? {
 
         guard original.ownerID == account.id, var draft = original.invitation else { throw SharingError.wrongAccount }
-        if draft.expiresAt <= clock() {
-            if let current = try await resolve(original, account: account), !current.grants.isEmpty {
-                var completed = original
-                completed.invitation = nil
-                try await saveDirectory(completed, accountID: account.id)
-                directories[completed.connectionID] = completed
-                return completed
-            }
-            try await cancelPendingInvitation(id: original.connectionID)
-            return nil
+        let id = original.connectionID
+        if draft.expiresAt <= clock() || draft.duplicateOf != nil {
+            try await retireInvitation(id: id, account: account, explicit: false)
+            return directories[id]
         }
-        guard let root = try await optionalRecord(original.setupID, database: container.privateCloudDatabase),
-              let shareID = root.share?.recordID,
+        guard let root = try await optionalRecord(original.setupID, database: container.privateCloudDatabase)
+            else { return nil }
+        // A crash can leave a valid owner control beside its draft. Verify the original
+        // mutation and repair its discovery URL before dropping the bootstrap metadata.
+        if cachedControl || root["inviterControl"] != nil || connections[id] != nil,
+           let resolved = try await resolveControls(original, account: account),
+           let own = resolved.controls.first(where: { $0.ownerID == account.id }),
+           own.document.events.contains(where: { $0.id == draft.mutationID }) {
+            if root["inviterControl"] == nil {
+                try await writeControl(own.document, existing: own.record, directory: original, account: account)
+            }
+            var completed = original
+            completed.invitation = nil
+            try await updateInvitation(completed, draft: draft)
+            return completed
+        }
+        guard let shareID = root.share?.recordID,
               let share = try await optionalRecord(shareID, database: container.privateCloudDatabase) as? CKShare else {
-            // a previous cancellation may have removed the share and stopped
-            // before deleting the remaining metadata; finish that work
-            try await cancelPendingInvitation(id: original.connectionID)
+            // A missing share on a partial read is not proof of non-delivery.
             return nil
         }
         guard root.recordType == RecordType.setup, root["connectionID"] as? String == original.connectionID.uuidString
             else { throw SharingError.invalidConnection }
-        guard let url = share.url else { throw SharingError.unavailable }
-        let recipient: CKShare.Participant?
+        guard currentIdentity?.id == account.id, !withdrawals.contains(id) else { return nil }
+        if share.publicPermission != .none {
+            try await retireInvitation(id: id, account: account, explicit: false)
+            return nil
+        }
+        guard share.url != nil else { throw SharingError.unavailable }
+        let selected: CKShare.Participant?
         do {
-            let prepared = try await prepareInvitationShare(share, expectedID: draft.participantID)
-            recipient = try SharingCloudInvitation.recipient(
-                in: prepared.participants,
-                publicPermission: prepared.publicPermission,
-                expectedID: draft.participantID
+            selected = try SharingCloudInvitation.recipient(
+                in: share.participants, publicPermission: share.publicPermission, expectedID: draft.participantID
             )
-        }
-        catch let error as SharingError where [.invalidConnection, .multipleRecipients, .wrongAccount].contains(error) {
-            // remove invalid metadata before any calorie-sharing proposal can be created
-            try await cancelPendingInvitation(id: original.connectionID)
-            throw error
-        }
-        guard let participant = recipient else {
-            pendingInvitations.append(draft.presentation(id: original.connectionID, url: url))
+        } catch SharingError.multipleRecipients {
+            try await retireInvitation(id: id, account: account, explicit: false)
             return nil
         }
+        guard let selected else {
+            lastLinkCheck[id] = clock()
+            return nil
+        }
+        remember(draft.presentation(id: id, hasRecipient: true))
+        var pinned = original
         if draft.participantID == nil {
-            // bind the recipient from the owner's server record, never from a display name or mailbox
-            draft.participantID = participant.participantID
-            var selected = original
-            selected.invitation = draft
-            try await saveDirectory(selected, accountID: account.id)
-            directories[selected.connectionID] = selected
+            draft.participantID = selected.participantID
+            pinned.invitation = draft
+            try await updateInvitation(pinned, draft: draft)
         }
-        guard participant.acceptanceStatus == .accepted,
-              let peerID = participant.userIdentity.userRecordID?.recordName else {
-            pendingInvitations.append(draft.presentation(id: original.connectionID, url: url))
+        let prepared = try await prepareInvitationShare(share, expectedID: draft.participantID)
+        guard let participant = try SharingCloudInvitation.recipient(
+            in: prepared.participants, publicPermission: prepared.publicPermission, expectedID: draft.participantID
+        ), participant.acceptanceStatus == .accepted,
+           let peerID = participant.userIdentity.userRecordID?.recordName else { return nil }
+        guard peerID != account.id, peerID != CKCurrentUserDefaultName else { throw SharingError.wrongAccount }
+        guard currentIdentity?.id == account.id, !withdrawals.contains(id), bindingPeers[peerID] == nil
+            else { return nil }
+        // Profile sync and a foreground refresh may have reached the same recipient concurrently.
+        bindingPeers[peerID] = id
+        defer { if bindingPeers[peerID] == id { bindingPeers[peerID] = nil } }
+        for other in connections.values where other.blocksInvitation(id: id, owner: account.id, peer: peerID, now: clock()) {
+            guard let existing = directories[other.id],
+                  let verified = try await resolve(existing, account: account) else { return nil }
+            guard verified.blocksInvitation(id: id, owner: account.id, peer: peerID, now: clock()) else { continue }
+            // Persist the decision first so failed cleanup cannot later reactivate a duplicate.
+            draft.duplicateOf = verified.id
+            pinned.invitation = draft
+            try await updateInvitation(pinned, draft: draft)
+            try await retireInvitation(id: id, account: account, explicit: false)
             return nil
         }
-        guard peerID != account.id, peerID != CKCurrentUserDefaultName else { throw SharingError.wrongAccount }
-        guard !connections.values.contains(where: {
-            $0.id != original.connectionID && $0.blocksNewInvitation && $0.peer(of: account.id)?.id == peerID
-        }) else {
-            pendingInvitations.append(draft.presentation(id: original.connectionID, url: url))
-            throw SharingError.invalidConnection
-        }
-        let peer = SharingIdentity(id: peerID, displayName: draft.name ?? String(localized: "Invited person"))
+        let peer = SharingIdentity(id: peerID, displayName: draft.name ?? "")
         let connection = SharingConnection(
             id: original.connectionID,
             containerIdentifier: Self.containerIdentifier,
@@ -941,12 +1123,11 @@ extension CloudKitSharingTransport {
                 action: .propose(proposal),
                 createdAt: draft.createdAt
             ),
-            as: account
+            as: account, expectedDraftID: draft.proposalID
         )
         var completed = original
         completed.invitation = nil
-        try await saveDirectory(completed, accountID: account.id)
-        directories[completed.connectionID] = completed
+        try await updateInvitation(completed, draft: draft)
         return completed
     }
     /// Returns the publisher record only if it still matches this account's lease.
@@ -962,10 +1143,9 @@ extension CloudKitSharingTransport {
     }
 
     /// Repairs this account's control document after a publisher lease change.
-    private func repairPublisherControl(connection: SharingConnection, directory: Directory, account: SharingIdentity,
+    private func repairPublisherControl(connection: SharingConnection, controls: [VerifiedControl], account: SharingIdentity,
                                         lease: SharingPublisherLease, publisher: CKRecord) async throws -> CKRecord {
 
-        let controls = try await controlRecords(directory: directory, connection: connection, account: account)
         guard let own = controls.first(where: { $0.ownerID == account.id }) else {
             // an imported invitation has no recipient control until explicit acceptance
             guard connection.scopes.isEmpty else { throw SharingError.invalidConnection }
@@ -998,8 +1178,14 @@ extension CloudKitSharingTransport {
         guard try await authenticated().id == id else { throw SharingError.wrongAccount }
     }
 
+    func retireDownloads(_ retired: Set<SharingRetiredDownload>, accountID: String) throws {
+        try configureSubscriptions(accountID: accountID)
+        guard let sharedReader else { throw SharingError.unavailable }
+        try sharedReader.retireDownloads(retired)
+    }
+
     /// Reuses the existing subscriptions with one incremental reader per database.
-    private func configureSubscriptions(accountID: String) async throws {
+    private func configureSubscriptions(accountID: String) throws {
         guard currentIdentity?.id == accountID else { throw SharingError.wrongAccount }
         if readerAccountID == accountID, privateReader?.isActive == true, sharedReader?.isActive == true { return }
         resetReaders()
@@ -1025,6 +1211,29 @@ extension CloudKitSharingTransport {
     /// Selects the private database for an owned directory and the shared database for a peer.
     private func database(for directory: Directory) -> CKDatabase {
         directory.ownerID == currentIdentity?.id ? container.privateCloudDatabase : container.sharedCloudDatabase
+    }
+
+    /// Never re-create a withdrawn directory or overwrite a different participant pin.
+    private func invitationRecord(_ directory: Directory, draft: InvitationDraft) async throws -> CKRecord {
+        let id = CKRecord.ID(recordName: "directory-\(directory.connectionID)", zoneID: zoneID)
+        let record = try await container.privateCloudDatabase.record(for: id)
+        let current: Directory = try decode(record, key: "payload")
+        guard current.connectionID == directory.connectionID, current.ownerID == directory.ownerID,
+              current.setupID == directory.setupID, let saved = current.invitation,
+              saved.proposalID == draft.proposalID,
+              saved.duplicateOf == nil || saved.duplicateOf == draft.duplicateOf,
+              saved.participantID == nil || saved.participantID == draft.participantID
+        else { throw SharingError.staleRevision }
+        return record
+    }
+
+    private func updateInvitation(_ directory: Directory, draft: InvitationDraft) async throws {
+        let record = try await invitationRecord(directory, draft: draft)
+        try encode(directory, into: record, key: "payload")
+        try await require(directory.ownerID)
+        try await save([record], database: container.privateCloudDatabase)
+        guard currentIdentity?.id == directory.ownerID else { throw SharingError.wrongAccount }
+        directories[directory.connectionID] = directory
     }
 
     /// Persists a directory payload in the private database.
@@ -1065,7 +1274,7 @@ extension CloudKitSharingTransport {
     /// Saves a private share with the selected permission and optional publisher authority record.
     private func createShare(root: CKRecord, accountID: String, peerID: String,
                              permission: CKShare.ParticipantPermission, title: String,
-                             authority: CKRecord? = nil) async throws -> CKShare {
+                             authorities: [CKRecord] = []) async throws -> CKShare {
 
         let share = CKShare(rootRecord: root)
         share.publicPermission = .none
@@ -1074,7 +1283,7 @@ extension CloudKitSharingTransport {
         participant.permission = permission
         share.addParticipant(participant)
         try await require(accountID)
-        let saved = try await save([root, share] + (authority.map { [$0] } ?? []), database: container.privateCloudDatabase)
+        let saved = try await save([root, share] + authorities, database: container.privateCloudDatabase)
         guard let result = saved.first(where: { $0.recordID == share.recordID }) as? CKShare,
               result.url != nil
         else { throw SharingError.unavailable }
@@ -1123,13 +1332,22 @@ extension CloudKitSharingTransport {
         var url: URL?
         if existing == nil {
             guard let peer = document.connection.peer(of: account.id) else { throw SharingError.wrongAccount }
+            var authorities = publisherAuthority.map { [$0] } ?? []
+            if directory.ownerID == account.id, let draft = directory.invitation {
+                let guardRecord = try await invitationRecord(directory, draft: draft)
+                guard !withdrawals.contains(directory.connectionID), draft.expiresAt > clock() else {
+                    throw SharingError.proposalExpired
+                }
+                try encode(directory, into: guardRecord, key: "payload")
+                authorities.append(guardRecord)
+            }
             url = try await createShare(
                 root: record,
                 accountID: account.id,
                 peerID: peer.id,
                 permission: .readOnly,
                 title: String(localized: "Sharing permissions"),
-                authority: publisherAuthority
+                authorities: authorities
             ).url
         } else {
             try await require(account.id)
@@ -1156,8 +1374,18 @@ extension CloudKitSharingTransport {
         let metadata = try await metadataWithRoot(for: url)
         guard metadata.containerIdentifier == Self.containerIdentifier,
               metadata.ownerIdentity.userRecordID?.recordName == expectedOwner,
-              metadata.share.publicPermission == .none,
-              isCurrentParticipant(metadata, account: account, permission: .readOnly)
+              metadata.share.publicPermission == .none else { throw SharingError.wrongAccount }
+        if case .scope(let scope, let generation) = expectedRoot {
+            let rootName = scopeRootID(connectionID: connectionID, scope: scope, generation: generation).recordName
+            let zone = CKRecordZone.ID(zoneName: zoneID.zoneName, ownerName: expectedOwner)
+            if SharingAccess.confirmsRemoval(
+                status: metadata.participantStatus,
+                currentParticipant: metadata.share.currentUserParticipant?.userIdentity.userRecordID?.recordName,
+                accountID: account.id, root: metadata.hierarchicalRootRecordID,
+                expectedRoot: CKRecord.ID(recordName: rootName, zoneID: zone)
+            ) { throw SharingError.scopeRevoked(connectionID: connectionID, scope: scope) }
+        }
+        guard isCurrentParticipant(metadata, account: account, permission: .readOnly)
         else { throw SharingError.wrongAccount }
         guard let preview = metadata.rootRecord,
               preview["connectionID"] as? String == connectionID.uuidString else { throw SharingError.invalidConnection }
@@ -1174,7 +1402,7 @@ extension CloudKitSharingTransport {
         let newlyAccepted = metadata.participantStatus != .accepted
         if newlyAccepted { _ = try await container.accept(metadata) }
         guard let rootID = metadata.hierarchicalRootRecordID else { throw SharingError.invalidConnection }
-        try await configureSubscriptions(accountID: account.id)
+        try configureSubscriptions(accountID: account.id)
         if newlyAccepted || !(sharedReader?.records.contains(where: { $0.recordID == rootID }) ?? false) {
             try await sharedReader?.fetch()
         }
@@ -1260,6 +1488,32 @@ extension CloudKitSharingTransport {
     /// Reconstructs connection state from owner-attested controls and the current publisher lease.
     private func resolve(_ directory: Directory, account: SharingIdentity) async throws -> SharingConnection? {
 
+        try await resolveWithRetirements(directory, account: account)?.connection
+    }
+
+    private func resolveWithRetirements(
+        _ directory: Directory, account: SharingIdentity
+    ) async throws -> (connection: SharingConnection, retired: Set<SharingGrantKey>)? {
+        guard let resolution = try await resolveControls(directory, account: account) else { return nil }
+        var connection = resolution.connection
+        // a new lease is authoritative before its control update completes
+        if let publisher = try await optionalRecord(
+            CKRecord.ID(recordName: "publisher", zoneID: zoneID),
+            database: container.privateCloudDatabase
+        ),
+           let lease: SharingPublisherLease = try? decode(publisher, key: "payload"), lease.accountID == account.id {
+            connection.publisherGenerations[account.id] = lease.generation
+        }
+        guard currentIdentity?.id == account.id else { throw SharingError.wrongAccount }
+        if connection.removed { terminalRetirements[connection.id] = resolution.retired }
+        connections[connection.id] = connection
+        return (connection, resolution.retired)
+    }
+
+    /// Publication can use the same attested controls for validation and lease repair.
+    private func resolveControls(
+        _ directory: Directory, account: SharingIdentity
+    ) async throws -> (connection: SharingConnection, controls: [VerifiedControl], retired: Set<SharingGrantKey>)? {
         // recover the initial identity tuple from the inviter's owned control
         let setup = try await database(for: directory).record(for: directory.setupID)
         let seed: CKRecord
@@ -1290,24 +1544,16 @@ extension CloudKitSharingTransport {
             setup: setup,
             inviterControl: seed
         )
-        guard var connection = try SharingControlLedger.resolve(
+        guard let resolution = try SharingControlLedger.replay(
             connectionID: directory.connectionID,
             containerIdentifier: Self.containerIdentifier,
             inviterID: directory.ownerID,
             accountID: account.id,
             controls: controls.map { SharingAttestedControl(ownerID: $0.ownerID, document: $0.document) }
         ) else { return nil }
-        // a new lease is authoritative before its control update completes
-        if let publisher = try await optionalRecord(
-            CKRecord.ID(recordName: "publisher", zoneID: zoneID),
-            database: container.privateCloudDatabase
-        ),
-           let lease: SharingPublisherLease = try? decode(publisher, key: "payload"), lease.accountID == account.id {
-            connection.publisherGenerations[account.id] = lease.generation
-        }
-        connections[connection.id] = connection
-        return connection
+        return (resolution.connection, controls, resolution.retired)
     }
+
     /// Returns nil for a missing item or zone and propagates other CloudKit errors.
     private func optionalRecord(_ id: CKRecord.ID, database: CKDatabase) async throws -> CKRecord? {
         do { return try await database.record(for: id) }
@@ -1316,12 +1562,12 @@ extension CloudKitSharingTransport {
 
     @discardableResult
     /// Saves records atomically only if their server versions have not changed.
-    private func save(_ records: [CKRecord], database: CKDatabase) async throws -> [CKRecord] {
+    private func save(_ records: [CKRecord], deleting: [CKRecord.ID] = [], database: CKDatabase) async throws -> [CKRecord] {
 
         let targetReader = reader(for: database)
         let result = try await database.modifyRecords(
             saving: records,
-            deleting: [],
+            deleting: deleting,
             savePolicy: .ifServerRecordUnchanged,
             atomically: true
         )
@@ -1329,7 +1575,11 @@ extension CloudKitSharingTransport {
             guard let result = result.saveResults[record.recordID] else { throw SharingError.unavailable }
             return try result.get()
         }
-        try targetReader?.apply(saving: saved)
+        for id in deleting {
+            guard let deletion = result.deleteResults[id] else { throw SharingError.unavailable }
+            try deletion.get()
+        }
+        try targetReader?.apply(saving: saved, deleting: deleting)
         return saved
     }
     /// Deletes record IDs in batches of 200 and propagates CloudKit errors.
@@ -1343,14 +1593,17 @@ extension CloudKitSharingTransport {
                 deleting: batch,
                 atomically: true
             )
-            for result in result.deleteResults.values { try result.get() }
+            for id in batch {
+                guard let deletion = result.deleteResults[id] else { throw SharingError.unavailable }
+                try deletion.get()
+            }
             try targetReader?.apply(deleting: batch)
         }
     }
     /// Reads the incremental raw cache. Callers still verify live authority and consent.
     private func allRecords(in zone: CKRecordZone.ID, database: CKDatabase) async throws -> [CKRecord] {
         guard let account = currentIdentity else { throw SharingError.accountUnavailable }
-        try await configureSubscriptions(accountID: account.id)
+        try configureSubscriptions(accountID: account.id)
         guard let reader = reader(for: database) else { throw SharingError.unavailable }
         if !reader.hasFetched { try await reader.fetch() }
         return try reader.records(in: zone)
@@ -1406,6 +1659,7 @@ extension CloudKitSharingTransport {
 
         /// Original email invitation choices while binding is pending.
         var invitation: InvitationDraft?
+        var retired = false
 
         /// Field names used by the private directory payload.
         private enum CodingKeys: String, CodingKey {
@@ -1426,7 +1680,7 @@ extension CloudKitSharingTransport {
             case ownerID
 
             /// Original invitation draft field.
-            case invitation
+            case invitation, retired
 
         }
 
@@ -1440,6 +1694,7 @@ extension CloudKitSharingTransport {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             connectionID = try c.decode(UUID.self, forKey: .connectionID)
             ownerID = try c.decode(String.self, forKey: .ownerID)
+            retired = try c.decodeIfPresent(Bool.self, forKey: .retired) ?? false
             invitation = try c.decodeIfPresent(InvitationDraft.self, forKey: .invitation)
             setupID = CKRecord.ID(
                 recordName: try c.decode(String.self, forKey: .recordName),
@@ -1459,6 +1714,7 @@ extension CloudKitSharingTransport {
             try c.encode(setupID.recordName, forKey: .recordName)
             try c.encode(setupID.zoneID.zoneName, forKey: .zoneName)
             try c.encode(setupID.zoneID.ownerName, forKey: .zoneOwnerName)
+            if retired { try c.encode(true, forKey: .retired) }
             try c.encodeIfPresent(invitation, forKey: .invitation)
         }
 
@@ -1476,6 +1732,9 @@ extension CloudKitSharingTransport {
         /// Recipient identifier verified from the owner's saved private share.
         var participantID: String? = nil
 
+        /// Set only when a separate, live control verifies the same peer.
+        var duplicateOf: UUID? = nil
+
         /// Proposal ID used after the participant accepts the setup share.
         var proposalID: UUID
 
@@ -1488,15 +1747,16 @@ extension CloudKitSharingTransport {
         /// Time after which the inviter can no longer bind this draft.
         var expiresAt: Date
 
-        /// Builds the recipient-facing pending invitation value.
-        func presentation(id: UUID, url: URL) -> SharingPendingInvitation {
+        /// Native delivery cannot prove that the recipient opened the message.
+        func presentation(id: UUID, hasRecipient: Bool) -> SharingPendingInvitation {
             SharingPendingInvitation(
                 id: id,
-                stage: .awaitingRecipient(
-                    name: name ?? String(localized: "Invitation"),
+                stage: .outgoing(
+                    name: name,
                     scopes: scopes,
+                    createdAt: createdAt,
                     expiresAt: expiresAt,
-                    url: url
+                    hasRecipient: hasRecipient
                 )
             )
         }
@@ -1542,6 +1802,54 @@ extension CloudKitSharingTransport {
 
 }
 
+/// Pending first-joiner shares have a participant-specific URL and no account ID yet.
+/// This exception applies only to empty setup shares, never to controls or calorie records.
+enum SharingSetupLink {
+    static func isSupported(_ url: URL) -> Bool {
+        url.scheme == "https" && normalized(url).host == "icloud.com"
+            && url.user == nil && url.password == nil && url.port == nil
+    }
+
+    static func normalized(_ url: URL) -> URL {
+        var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        if let host = components?.host?.lowercased(), host == "www.icloud.com" || host == "icloud.com" {
+            components?.host = "icloud.com"
+        }
+        return components?.url ?? url
+    }
+
+    static func oneTimeURL(for metadata: CKShare.Metadata) -> URL? {
+        guard metadata.participantStatus == .pending,
+              let participant = metadata.share.currentUserParticipant else { return nil }
+        if #available(iOS 26, *) {
+            return metadata.share.oneTimeURL(for: participant.participantID)
+        }
+        if #available(iOS 18, *) {
+            // The public Objective-C API predates the Swift overlay.
+            return metadata.share.__oneTimeURL(forParticipantID: participant.participantID)
+        }
+        return nil
+    }
+
+    static func url(for metadata: CKShare.Metadata) -> URL? {
+        guard metadata.containerIdentifier == CloudKitSharingTransport.containerIdentifier,
+              metadata.share.publicPermission == .none else { return nil }
+        return oneTimeURL(for: metadata) ?? metadata.share.url
+    }
+
+    static func matchesAccount(_ identity: String?, accountID: String) -> Bool {
+        identity == accountID || identity == CKCurrentUserDefaultName
+    }
+
+    static func canImport(status: CKShare.ParticipantAcceptanceStatus, identity: String?,
+                          accountID: String, url: URL, oneTimeURL: URL?) -> Bool {
+        guard status == .pending || status == .accepted else { return false }
+        if let identity { return matchesAccount(identity, accountID: accountID) }
+        guard status == .pending, let oneTimeURL else { return false }
+        return normalized(oneTimeURL) == normalized(url)
+    }
+}
+
 @MainActor
 /// One invitation whose metadata is created once, on demand, for native delivery.
 final class SharingCloudInvitation: Identifiable {
@@ -1568,6 +1876,17 @@ final class SharingCloudInvitation: Identifiable {
 
     private let preparation: (() async throws -> CKShare)?
     private var preparationTask: Task<CKShare, Error>?
+    private var closed = false
+    private(set) var started = false
+
+    /// Close the provider synchronously. A previously started save can still finish.
+    func close() { closed = true }
+
+    @discardableResult
+    func waitForPreparation() async -> Bool {
+        if let preparationTask { return (try? await preparationTask.value) != nil }
+        return share != nil
+    }
 
     init(id: UUID, share: CKShare, container: CKContainer) {
         self.id = id
@@ -1587,12 +1906,15 @@ final class SharingCloudInvitation: Identifiable {
 
         if let share { return share }
         if let preparationTask { return try await preparationTask.value }
-        guard let preparation else { throw SharingError.invalidConnection }
+        guard !closed, let preparation else { throw SharingError.invalidConnection }
+        started = true
+        SharingDiagnostics.log.notice("Invitation preparation started")
         let task = Task { try await preparation() }
         preparationTask = task
         defer { preparationTask = nil }
         let share = try await task.value
         self.share = share
+        SharingDiagnostics.log.notice("Invitation metadata saved")
         return share
     }
 

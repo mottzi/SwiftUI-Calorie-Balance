@@ -25,6 +25,14 @@ struct SharingLifecycleModifier: ViewModifier {
                 await runtime.refreshIfUsed(settings: settings)
                 await runtime.expireWhileActive()
             }
+            .task(id: scenePhase == .active ? runtime.setupWaits : []) {
+                guard scenePhase == .active else { return }
+                await runtime.followSetup()
+            }
+            .task(id: scenePhase == .active && hasUsedSharing && settings.usesCustomEnergy && runtime.sharesTimedEnergy) {
+                guard scenePhase == .active, hasUsedSharing else { return }
+                await runtime.publishTimedEnergyWhileActive(settings: settings)
+            }
             .onChange(of: HealthRepository.shared.revision) { runtime.schedulePublication(settings: settings) }
             .onChange(of: publicationSettings) { runtime.schedulePublication(settings: settings) }
             .onReceive(
@@ -39,8 +47,8 @@ struct SharingLifecycleModifier: ViewModifier {
             .onOpenURL { url in Task { await runtime.importInvitation(url: url) } }
             .sheet(
                 isPresented: Binding(
-                    get: { runtime.receivedInvitationID != nil },
-                    set: { if !$0 { runtime.receivedInvitationID = nil } }
+                    get: { runtime.presentsInvitation },
+                    set: { if !$0 { runtime.dismissReceivedInvitation() } }
                 )
             ) {
                 SharingReceivedInvitationView(runtime: runtime)
@@ -75,6 +83,7 @@ extension SharingLifecycleModifier {
 /// Shows imported invitation progress and opens consent after the proposal arrives.
 struct SharingReceivedInvitationView: View {
 
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
 
     @State private var requestConnectionID: UUID?
@@ -89,7 +98,8 @@ struct SharingReceivedInvitationView: View {
     var body: some View {
         Group {
             if let coordinator = runtime.coordinator,
-               let requestConnectionID = requestConnectionID ?? incomingConnectionID {
+               let requestConnectionID = incomingConnectionID ?? requestConnectionID,
+               requestConnectionID == runtime.receivedInvitationID {
                 SharingRequestConsentView(runtime: runtime, coordinator: coordinator, connectionID: requestConnectionID)
             } else if let coordinator = runtime.coordinator, case .connected(let id) = runtime.receivedInvitationState {
                 NavigationStack {
@@ -103,9 +113,18 @@ struct SharingReceivedInvitationView: View {
             } else {
                 NavigationStack {
                     Group {
-                        if runtime.receivedInvitationState == .pending {
-                            ProgressView("Finishing invitation…")
-                        } else {
+                        switch runtime.receivedInvitationState {
+                        case .opening:
+                            ProgressView("Opening invitation…")
+                        case .pending:
+                            ProgressView("Waiting for the other iPhone…")
+                        case .failed(let message):
+                            ContentUnavailableView {
+                                Label("Couldn’t open invitation", systemImage: "envelope.badge")
+                            } description: {
+                                Text(message)
+                            }
+                        default:
                             ContentUnavailableView(
                                 "This request is no longer available",
                                 systemImage: "person.crop.circle.badge.clock"
@@ -122,8 +141,12 @@ struct SharingReceivedInvitationView: View {
                 }
             }
         }
+        .task(id: scenePhase == .active && runtime.receivedInvitationState == .pending) {
+            guard scenePhase == .active, runtime.receivedInvitationState == .pending else { return }
+            await runtime.observeSharingScreen()
+        }
         .onChange(of: incomingConnectionID, initial: true) {
-            if requestConnectionID == nil { requestConnectionID = incomingConnectionID }
+            if let incomingConnectionID { requestConnectionID = incomingConnectionID }
         }
     }
 

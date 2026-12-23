@@ -5,6 +5,45 @@ import Testing
 /// Owner-attested consent ledger tests.
 struct SharingControlLedgerTests {
 
+    @Test
+    func onlyAppliedReductionsRetirePreviouslyAcceptedHierarchies() throws {
+        let scenario = try LedgerScenario(scopes: [.today, .history])
+        var controls = scenario.controls
+        func retired(_ documents: [SharingAttestedControl]) throws -> Set<SharingGrantKey> {
+            try SharingControlLedger.replay(connectionID: scenario.seed.id,
+                containerIdentifier: scenario.seed.containerIdentifier, inviterID: scenario.alice.id,
+                accountID: scenario.alice.id, controls: documents)?.retired ?? []
+        }
+        let reduction = scenario.event(actor: scenario.bob, connection: scenario.accepted, action: .reduce(to: [.today]))
+        controls[1].document.events.append(reduction)
+        #expect(try retired([controls[0]]).isEmpty)
+        #expect(try retired([controls[1]]).isEmpty)
+        var missingAcceptance = controls
+        missingAcceptance[1].document.events.removeFirst()
+        #expect(try retired(missingAcceptance).isEmpty)
+        var forged = controls
+        forged[1].document.events[1].actorID = scenario.alice.id
+        #expect(throws: SharingError.invalidConnection) { try retired(forged) }
+        let history = try #require(scenario.accepted.grants.first { $0.scope == .history })
+        let old = SharingGrantKey(scenario.seed.id, history)
+        #expect(try retired(controls) == [old])
+        let reduced = try #require(try scenario.resolve(controls))
+        var proposal = scenario.proposal
+        proposal.id = UUID()
+        proposal.baseRevision = reduced.revision
+        controls[0].document.events.append(scenario.event(actor: scenario.alice, connection: reduced,
+                                                          action: .propose(proposal)))
+        let pending = try #require(try scenario.resolve(controls))
+        controls[1].document.events.append(scenario.event(actor: scenario.bob, connection: pending,
+                                                          action: .accept(proposalID: proposal.id)))
+        let current = try #require(try scenario.resolve(controls))
+        #expect(current.revision == 5)
+        #expect(current.grants.first { $0.scope == .history }?.generation == proposal.id)
+        #expect(try retired(controls) == [old])
+        controls[0].document.events.append(scenario.event(actor: scenario.alice, connection: current, action: .remove))
+        #expect(try retired(controls) == Set(current.grants.map { SharingGrantKey(current.id, $0) } + [old]))
+    }
+
 
     @Test
     /// Reconstructs the start from accepted legacy events without trusting embedded metadata.

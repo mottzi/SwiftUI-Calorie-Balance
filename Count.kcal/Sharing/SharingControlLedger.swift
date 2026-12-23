@@ -39,6 +39,20 @@ enum SharingControlLedger {
         controls: [SharingAttestedControl]
     ) throws -> SharingConnection? {
 
+        try replay(connectionID: connectionID, containerIdentifier: containerIdentifier, inviterID: inviterID,
+                   accountID: accountID, controls: controls)?.connection
+    }
+
+    /// Only an applied reduction of a previously accepted grant authorizes owner cleanup.
+    /// Missing records, stale events and writable setup metadata cannot retire a hierarchy.
+    static func replay(
+        connectionID: UUID,
+        containerIdentifier: String,
+        inviterID: String,
+        accountID: String,
+        controls: [SharingAttestedControl]
+    ) throws -> (connection: SharingConnection, retired: Set<SharingGrantKey>)? {
+        var retired = Set<SharingGrantKey>()
         guard !inviterID.isEmpty,
               !accountID.isEmpty,
               !containerIdentifier.isEmpty else { throw SharingError.invalidConnection }
@@ -92,6 +106,9 @@ enum SharingControlLedger {
                 reduced.grants.removeAll { !retained.contains($0.scope) }
                 if reduced.grants.isEmpty { reduced.sharingStartedAt = nil }
                 reduced.removed = reductions.contains(where: \.removed)
+                for grant in state?.grants ?? [] where !retained.contains(grant.scope) {
+                    retired.insert(SharingGrantKey(connectionID, grant))
+                }
                 state = reduced
                 continue
             }
@@ -130,7 +147,8 @@ enum SharingControlLedger {
                 connection.publisherGenerations[control.ownerID] = generation
             }
         }
-        return connection
+        retired.subtract(connection.grants.map { SharingGrantKey(connectionID, $0) })
+        return (connection, controls.count == 2 ? retired : [])
     }
 
 }
