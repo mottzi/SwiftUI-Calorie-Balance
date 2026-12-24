@@ -13,7 +13,7 @@ struct NutritionWidget: Widget {
         ) { entry in
             NutritionWidgetNow(entry: entry)
                 .containerRelativeFrame([.horizontal, .vertical])
-                .sampleHealthDataIndicator(entry)
+                .accessibilityHint(entry.isSampleData && !HealthDataMode.isMarketingDataEnabled ? Text("Sample Data") : Text(""))
                 .healthSnapshotAvailability(isUnavailable: entry.data.isUnavailable)
                 .containerBackground(Color("BackGroundColorBlack"), for: .widget)
                 .environmentObject(AppSettings)

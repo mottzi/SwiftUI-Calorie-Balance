@@ -93,7 +93,6 @@
 		9A3B60152C1E77E0006000B4 /* EnergyBalance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A3B60142C1E77E0006000B4 /* EnergyBalance.swift */; };
 		9A3B87832C30C8DD002D02D1 /* BalanceCircleGauge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A3B87822C30C8DD002D02D1 /* BalanceCircleGauge.swift */; };
 		9A3F8EAA2B348C1F00B0DC74 /* CaloriesMidnightCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A3F8EA92B348C1F00B0DC74 /* CaloriesMidnightCard.swift */; };
-		9A480F6A2B19315600D79FAE /* ToggleViewModeIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A480F692B19315600D79FAE /* ToggleViewModeIntent.swift */; };
 		9A4B47D92C17C10000F9168E /* WatchConnectivity.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9A4B47D82C17C10000F9168E /* WatchConnectivity.framework */; };
 		9A4B47DB2C17C13300F9168E /* WatchConnectivity.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9A4B47D82C17C10000F9168E /* WatchConnectivity.framework */; };
 		9A4B728D2C13B639004853F0 /* HealthData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AF39CBB2B3E2E7A0037628F /* HealthData.swift */; };
@@ -161,7 +160,7 @@
 		9ABFA7BA2C0A411300024D2F /* Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A59C1EB2B0A2E180058A502 /* Settings.swift */; };
 		9ABFA7BB2C0A412D00024D2F /* Extensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A919DC22B233E380003C035 /* Extensions.swift */; };
 		9ABFA7BC2C0A413400024D2F /* HealthRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AEA55C92A5B0081000AB057 /* HealthRepository.swift */; };
-		9ABFA7BD2C0A413A00024D2F /* ToggleViewModeIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A480F692B19315600D79FAE /* ToggleViewModeIntent.swift */; };
+		9ABFA7BD2C0A413A00024D2F /* BalanceWidgetConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A480F692B19315600D79FAE /* BalanceWidgetConfiguration.swift */; };
 		9ABFA7BE2C0A415400024D2F /* WeightHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A368CA22A6E64F900280BF9 /* WeightHistory.swift */; };
 		9ABFA7C02C0A450500024D2F /* BalanceDataLabels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AB4BA092B00D7DD00176682 /* BalanceDataLabels.swift */; };
 		9ABFA7C42C0A453B00024D2F /* CircleBalanceGraph.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9ABFA7A12C0A3A6200024D2F /* CircleBalanceGraph.swift */; };
@@ -199,7 +198,6 @@
 		9AF4DC922BF2C4B5000EF0A5 /* MacroSlider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AF4DC912BF2C4B5000EF0A5 /* MacroSlider.swift */; };
 		9AFAAA6F2B5FF9DC00034CA9 /* HealthDataTimelineProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AFAAA6E2B5FF9DC00034CA9 /* HealthDataTimelineProvider.swift */; };
 		9AFDBA992AF822FE003E8B9C /* HealthInterface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AD25EBD2A656A5E00C6E6E1 /* HealthInterface.swift */; };
-		A089523BC0B84BA4B3C4BC21 /* WidgetSampleDataBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 409447FEBDE9467D941AC39E /* WidgetSampleDataBadge.swift */; };
 		A14CC1000000000000000002 /* DashboardToolbar.swift in Sources */ = {isa = PBXBuildFile; fileRef = A14CC1000000000000000001 /* DashboardToolbar.swift */; };
 		A14CC1000000000000000004 /* StreakToolbarButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = A14CC1000000000000000003 /* StreakToolbarButton.swift */; };
 		A14CC2000000000000000002 /* TodayToolbarButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = A14CC2000000000000000001 /* TodayToolbarButton.swift */; };
@@ -426,7 +424,6 @@
 		2C2285FAD8E9417A8D8E0724 /* HealthLoadingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthLoadingTests.swift; sourceTree = "<group>"; };
 		3346C0941FC64BF88F47815C /* GoalTimelineProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalTimelineProvider.swift; sourceTree = "<group>"; };
 		3D237BB051524252BD4A38C1 /* CalorieBarConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalorieBarConfiguration.swift; sourceTree = "<group>"; };
-		409447FEBDE9467D941AC39E /* WidgetSampleDataBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSampleDataBadge.swift; sourceTree = "<group>"; };
 		48543904A61A44158900D848 /* CalorieBarRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalorieBarRow.swift; sourceTree = "<group>"; };
 		4A66DF8DC163478A88AA8FAF /* EnergyContourTimelineProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnergyContourTimelineProvider.swift; sourceTree = "<group>"; };
 		5291882B33A042CAAEB3F2AF /* CalorieBarGraph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalorieBarGraph.swift; sourceTree = "<group>"; };
@@ -468,7 +465,7 @@
 		9A3B60142C1E77E0006000B4 /* EnergyBalance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnergyBalance.swift; sourceTree = "<group>"; };
 		9A3B87822C30C8DD002D02D1 /* BalanceCircleGauge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BalanceCircleGauge.swift; sourceTree = "<group>"; };
 		9A3F8EA92B348C1F00B0DC74 /* CaloriesMidnightCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CaloriesMidnightCard.swift; path = Count.kcal/Dashboard/CaloriesMidnightCard.swift; sourceTree = SOURCE_ROOT; };
-		9A480F692B19315600D79FAE /* ToggleViewModeIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToggleViewModeIntent.swift; sourceTree = "<group>"; };
+		9A480F692B19315600D79FAE /* BalanceWidgetConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BalanceWidgetConfiguration.swift; sourceTree = "<group>"; };
 		9A4B47D82C17C10000F9168E /* WatchConnectivity.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WatchConnectivity.framework; path = System/Library/Frameworks/WatchConnectivity.framework; sourceTree = SDKROOT; };
 		9A4B72952C13BFF2004853F0 /* Count.kcal.watch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Count.kcal.watch.entitlements; sourceTree = "<group>"; };
 		9A5460342B27C0D3009BF0A4 /* Pager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pager.swift; sourceTree = "<group>"; };
@@ -1072,7 +1069,6 @@
 				9A58E8E62C012F8A002C16D6 /* Streak.swift */,
 				9A0D04FD2C165E6B00AF7247 /* Connectivity.swift */,
 				7776C788E6D148AC81BC26BD /* WatchSettingsSnapshot.swift */,
-				9A480F692B19315600D79FAE /* ToggleViewModeIntent.swift */,
 			);
 			path = System;
 			sourceTree = "<group>";
@@ -1134,8 +1130,8 @@
 		9AFAAA702B5FFA6600034CA9 /* Widgets */ = {
 			isa = PBXGroup;
 			children = (
+				9A480F692B19315600D79FAE /* BalanceWidgetConfiguration.swift */,
 				9A0F2DCA2AF6778D00780155 /* BalanceWidgetCircle.swift */,
-				409447FEBDE9467D941AC39E /* WidgetSampleDataBadge.swift */,
 				9ADC38122AF6FD0C005CCFEF /* BalanceWidgetBar.swift */,
 				9AA72DAD2B04CAAD00E32650 /* NutritionWidget.swift */,
 				B14A00012CF0000100000004 /* WeightWidget.swift */,
@@ -1504,7 +1500,6 @@
 				A14CC2000000000000000006 /* CalendarToolbarButton.swift in Sources */,
 				A14CC2000000000000000004 /* SelectedDateToolbarLabel.swift in Sources */,
 				A14CC2000000000000000002 /* TodayToolbarButton.swift in Sources */,
-				9A480F6A2B19315600D79FAE /* ToggleViewModeIntent.swift in Sources */,
 				9A8BA4092B4055B70011D412 /* ColorsCard.swift in Sources */,
 				9ABFA7A22C0A3A6300024D2F /* CircleBalanceGraph.swift in Sources */,
 				ACC22EEF16E24E28A2A130A9 /* CalorieDataState.swift in Sources */,
@@ -1607,9 +1602,8 @@
 				9ABFA7B02C0A3C5A00024D2F /* BarBalanceGraph.swift in Sources */,
 				9ABFA7C02C0A450500024D2F /* BalanceDataLabels.swift in Sources */,
 				9A0F2DCB2AF6778D00780155 /* BalanceWidgetCircle.swift in Sources */,
-				A089523BC0B84BA4B3C4BC21 /* WidgetSampleDataBadge.swift in Sources */,
 				9ADC38112AF6FCBC005CCFEF /* CountWidgetBundle.swift in Sources */,
-				9ABFA7BD2C0A413A00024D2F /* ToggleViewModeIntent.swift in Sources */,
+				9ABFA7BD2C0A413A00024D2F /* BalanceWidgetConfiguration.swift in Sources */,
 				B14A00012CF0000100000001 /* WeightWidget.swift in Sources */,
 				B14A00012CF0000100000002 /* WeeklyChart.swift in Sources */,
 				B14A00012CF0000100000003 /* MonthlyChart.swift in Sources */,

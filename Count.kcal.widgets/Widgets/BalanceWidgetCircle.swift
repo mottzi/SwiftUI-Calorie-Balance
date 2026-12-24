@@ -8,17 +8,19 @@ struct BalanceWidgetCircle: Widget {
 
     /// Selects now or midnight balance for each timeline entry.
     var body: some WidgetConfiguration {
-        StaticConfiguration(
+        AppIntentConfiguration(
             kind: "CircleBalanceGraphWidget",
-            provider: HealthDataTimelineProvider()
+            intent: BalanceWidgetConfiguration.self,
+            provider: BalanceWidgetProvider()
         ) { entry in
             BalanceWidgetCircleContent(
                 entry: entry,
                 mode: entry.mode
             )
             .environmentObject(AppSettings)
-            .sampleHealthDataIndicator(entry)
-                .healthSnapshotAvailability(isUnavailable: entry.data.isUnavailable)
+            .overlay(alignment: .topTrailing) { BalanceModeIndicator(mode: entry.mode) }
+            .accessibilityHint(entry.isSampleData && !HealthDataMode.isMarketingDataEnabled ? Text("Sample Data") : Text(""))
+            .healthSnapshotAvailability(isUnavailable: entry.data.isUnavailable)
             .containerBackground(Color("BackGroundColorBlack"), for: .widget)
         }
         .contentMarginsDisabled()
@@ -29,7 +31,7 @@ struct BalanceWidgetCircle: Widget {
 
 }
 
-/// Calorie balance circle with a button for now and midnight modes.
+/// Calorie balance circle for the configured time.
 private struct BalanceWidgetCircleContent: View {
 
     @Environment(\.colorScheme) private var scheme
@@ -45,13 +47,6 @@ private struct BalanceWidgetCircleContent: View {
         switch family {
             case .systemSmall:
                 ZStack(alignment: .center) {
-                    HStack(spacing: 0) {
-                        Spacer()
-                    
-                        modeLabel
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                
                     topGraphBalanceColumn
                         .padding(.top, 5)
                 
@@ -99,15 +94,7 @@ private struct BalanceWidgetCircleContent: View {
                 }
                 
             case .systemMedium:
-                ZStack(alignment: .top) {
-                    HStack(alignment: .top, spacing: 0) {
-                        Spacer()
-                    
-                        modeLabel
-                    }
-                
-                    topGraph
-                }
+                topGraph
 
             case .systemLarge:
                 largeDashboard
@@ -139,9 +126,6 @@ extension BalanceWidgetCircleContent {
         .padding(.top, summaryTopInset)
         .padding(.horizontal, 30)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .overlay(alignment: .topTrailing) {
-            modeLabel
-        }
         .dynamicTypeSize(...DynamicTypeSize.large)
     }
 
@@ -165,40 +149,6 @@ extension BalanceWidgetCircleContent {
         .fontDesign(.rounded)
     }
 
-    var modeLabel: some View {
-        Button(
-            intent: ToggleViewModeIntent(),
-            label: {
-                ZStack(alignment: .topTrailing) {
-                    // button hit-box
-                    Color.clear
-                        .frame(width: 50, height: 35)
-                
-                    if mode == .midnight {
-                        HStack {
-                            modeIcon
-                        }
-                    } else {
-                        modeIcon
-                    }
-                }
-                .contentShape(Rectangle())
-            }
-        )
-        .buttonStyle(.plain)
-    }
-
-    var modeIcon: some View {
-        Image(systemName: mode == .now ? "sun.min.fill" : "moon.fill")
-            .foregroundColor(Color("SecondaryTextColor"))
-            .font(.caption)
-            .fontWeight(.thin)
-            .padding(.trailing, 12)
-            .padding(.leading, 10)
-            .padding(.top, 3)
-            .opacity(0.8)
-    }
-    
     var topGraphBalanceColumn: some View {
         ZStack {
             CircleBalanceGraph(

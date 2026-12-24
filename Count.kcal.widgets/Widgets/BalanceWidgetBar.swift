@@ -8,16 +8,18 @@ struct BalanceWidgetBar: Widget {
 
     /// Selects now or midnight balance for each timeline entry.
     var body: some WidgetConfiguration {
-        StaticConfiguration(
+        AppIntentConfiguration(
             kind: "BarBalanceGraphWidget",
-            provider: HealthDataTimelineProvider()
+            intent: BalanceWidgetConfiguration.self,
+            provider: BalanceWidgetProvider()
         ) { entry in
             BalanceWidgetBarContent(
                 entry: entry,
                 mode: entry.mode
             )
-            .sampleHealthDataIndicator(entry)
-                .healthSnapshotAvailability(isUnavailable: entry.data.isUnavailable)
+            .overlay(alignment: .topTrailing) { BalanceModeIndicator(mode: entry.mode) }
+            .accessibilityHint(entry.isSampleData && !HealthDataMode.isMarketingDataEnabled ? Text("Sample Data") : Text(""))
+            .healthSnapshotAvailability(isUnavailable: entry.data.isUnavailable)
             .containerBackground(Color("BackGroundColorBlack"), for: .widget)
             .environmentObject(AppSettings)
         }
@@ -29,7 +31,7 @@ struct BalanceWidgetBar: Widget {
 
 }
 
-/// Calorie balance bar with a button for now and midnight modes.
+/// Calorie balance bar for the configured time.
 private struct BalanceWidgetBarContent: View {
 
     @Environment(\.colorScheme) private var scheme
@@ -48,44 +50,27 @@ private struct BalanceWidgetBarContent: View {
     private var dashboard: some View {
         switch family {
             case .systemSmall:
-                ZStack(alignment: .top) {
-                    HStack(alignment: .top, spacing: 0) {
-                        Spacer()
-                    
-                        modeButton
-                    }
-                
-                    VStack(spacing: 20) {
-                        topGraph
-                            .offset(y: 7.0)
-                            .padding(.horizontal, -2)
+                VStack(spacing: 20) {
+                    topGraph
+                        .offset(y: 7)
+                        .padding(.horizontal, -2)
 
-                        barGraph(for: .systemSmall)
-                    }
-                    .padding(10)
-                    .padding(.top, 5)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    barGraph(for: .systemSmall)
                 }
-                
+                .padding(10)
+                .padding(.top, 5)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
             case .systemMedium:
-                ZStack(alignment: mode == .now ? .topLeading : .top) {
-                    HStack(alignment: .top, spacing: 0) {
-                        Spacer()
-                    
-                        modeButton
-                    }
-                
-                    VStack(spacing: 20) {
-                        topGraph
-                            .offset(y: 5.0)
+                VStack(spacing: 20) {
+                    topGraph
+                        .offset(y: 5)
 
-                        barGraph(for: .systemMedium)
-                    }
-                    .padding(10)
-                
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    barGraph(for: .systemMedium)
                 }
-            
+                .padding(10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
             default:
                 Text(verbatim: "Widget size not supported")
         }
@@ -95,33 +80,6 @@ private struct BalanceWidgetBarContent: View {
 
 extension BalanceWidgetBarContent {
 
-    var modeButton: some View {
-        Button(
-            intent: ToggleViewModeIntent(),
-            label: {
-                ZStack(alignment: .topTrailing) {
-                    // button hit-box
-                    Color.clear
-                        .frame(width: 50, height: 35)
-                
-                    HStack {
-                        // button label
-                        Image(systemName: mode == .now ? "sun.min.fill" : "moon.fill")
-                            .foregroundColor(Color("SecondaryTextColor"))
-                            .font(.caption)
-                            .fontWeight(.thin)
-                            .padding(.trailing, 12)
-                            .padding(.leading, 10)
-                            .padding(.top, 3)
-                            .opacity(0.8)
-                    }
-                }
-                .contentShape(Rectangle())
-            }
-        )
-        .buttonStyle(.plain)
-    }
-    
     @ViewBuilder
     var topGraph: some View {
         if family == .systemMedium {
