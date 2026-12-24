@@ -94,6 +94,54 @@ struct EnergyGraphTransitions {
         }
         print("PASS: \(transitions) transitions cover both directions, empty graphs, crossovers, and digit-width changes.")
         print("PASS: interrupted transitions and extrapolated geometry stay ordered and bounded.")
+        checkWidgetProjection()
+    }
+
+    static func checkWidgetProjection() {
+        let cutout = 0.25
+        let sweep = 1 - cutout
+        let radius = 61.0
+        // The recorded deficit, a crossover, a surplus, a tiny projection and an empty day.
+        for (consumed, remaining) in [(1872, 179), (2500, 179), (3000, 179), (1872, 1), (0, 0)] {
+            let arcs = [0, remaining].map { prediction in
+                let energy = EnergyBalance(
+                    active: consumed == 0 ? 0 : 720, resting: consumed == 0 ? 0 : 1685,
+                    restingRemaining: prediction, consumed: consumed
+                )
+                let segments = EnergyGraphValues(energy).burnedSegments
+                let ring = CircleRingSegments(
+                    boundaries: [0] + segments.map { $0.range.upperBound }, radius: radius, cutout: cutout
+                )
+                let range = ring.ranges[segments.firstIndex { $0.id == .prediction }!]
+                let arc = WidgetProjectionArc(range: range, radius: radius, cutout: cutout)!
+                // Compare both trims in turns measured clockwise from six o'clock.
+                let start = cutout / 2 + arc.stroke.lowerBound * sweep
+                let end = cutout / 2 + arc.stroke.upperBound * sweep
+                check(start < end && end < 1 && arc.clipEnd > 0 && arc.clipEnd < end,
+                      "Widget projection collapsed, wrapped or escaped its clip")
+                if prediction == 0 {
+                    check(start > arc.clipEnd, "Hidden projection left an antialiased seam")
+                } else {
+                    check(abs(start - (cutout / 2 + range.lowerBound * sweep)) < 1e-9 &&
+                          abs(arc.clipEnd - (cutout / 2 + range.upperBound * sweep)) < 1e-9,
+                          "Widget projection changed the visible segment or its gaps")
+                }
+                return arc
+            }
+            for (from, to, growing) in [(arcs[0], arcs[1], true), (arcs[1], arcs[0], false)] {
+                var previous = max(0, from.clipEnd - cutout / 2 - from.stroke.lowerBound * sweep)
+                for step in 1...100 {
+                    let t = Double(step) / 100
+                    let start = from.stroke.lowerBound * (1 - t) + to.stroke.lowerBound * t
+                    let clipEnd = from.clipEnd * (1 - t) + to.clipEnd * t
+                    let visible = max(0, clipEnd - cutout / 2 - start * sweep)
+                    check(growing ? visible >= previous - 1e-9 : visible <= previous + 1e-9,
+                          "Widget projection reversed direction")
+                    previous = visible
+                }
+            }
+        }
+        print("PASS: widget projection trims stay nonempty and preserve visible boundaries in both directions.")
     }
 
     static func interpolate(_ start: EnergyGraphValues, _ end: EnergyGraphValues, progress: Double) -> EnergyGraphValues {

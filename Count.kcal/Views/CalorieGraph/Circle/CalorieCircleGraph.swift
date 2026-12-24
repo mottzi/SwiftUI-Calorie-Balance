@@ -12,7 +12,9 @@ struct CalorieCircleGraph: View {
         let values = EnergyGraphValues(energy)
         Group {
             CalorieGraphDrawing(values: values, rendering: rendering) { values in
-                CalorieCircleDrawing(values: values, configuration: configuration, palette: palette)
+                CalorieCircleDrawing(
+                    values: values, configuration: configuration, palette: palette, rendering: rendering
+                )
             }
         }
         .modifier(CalorieGraphAnimation(values: values, duration: configuration.animationDuration))
@@ -30,6 +32,7 @@ extension CalorieCircleGraph {
         let values: EnergyGraphValues
         let configuration: CalorieCircleConfiguration
         let palette: CalorieGraphPalette
+        let rendering: CalorieGraphRendering
 
         var body: some View {
             GeometryReader { geometry in
@@ -40,7 +43,8 @@ extension CalorieCircleGraph {
                         segments: values.burnedSegments,
                         diameter: diameter - fitted.lineWidth,
                         configuration: fitted,
-                        palette: palette
+                        palette: palette,
+                        retainsProjection: rendering == .widget
                     )
                     CalorieCircleRing(
                         segments: values.consumedSegments,
@@ -63,6 +67,7 @@ extension CalorieCircleGraph {
         let diameter: CGFloat
         let configuration: CalorieCircleConfiguration
         let palette: CalorieGraphPalette
+        var retainsProjection = false
 
         var body: some View {
             let cutout = configuration.openAngle.degrees / 360
@@ -75,17 +80,32 @@ extension CalorieCircleGraph {
             ZStack {
                 // String IDs preserve arc matching between WidgetKit's archived snapshots.
                 ForEach(Array(zip(segments, ring.ranges)), id: \.0.id.rawValue) { segment, range in
-                    CalorieCircleArc(
-                        range: range,
-                        fill: palette.fill(for: segment.id),
-                        background: palette.empty,
-                        hasBackground: segment.id != .empty,
-                        cutout: cutout,
-                        lineWidth: configuration.lineWidth
-                    )
+                    if retainsProjection, segment.id == .prediction,
+                       let projection = WidgetProjectionArc(range: range, radius: diameter / 2, cutout: cutout) {
+                        arc(segment.id, range: projection.stroke, cutout: cutout)
+                            .clipShape(
+                                // Only clip the angular endpoint, leaving both radial edges intact.
+                                Circle().trim(from: 0, to: projection.clipEnd)
+                                    .rotation(.degrees(90))
+                                    .stroke(lineWidth: configuration.lineWidth + 2)
+                            )
+                    } else {
+                        arc(segment.id, range: range, cutout: cutout)
+                    }
                 }
             }
             .frame(width: diameter, height: diameter)
+        }
+
+        private func arc(_ part: EnergyGraphValues.Part, range: ClosedRange<Double>, cutout: Double) -> some View {
+            CalorieCircleArc(
+                range: range,
+                fill: palette.fill(for: part),
+                background: palette.empty,
+                hasBackground: part != .empty,
+                cutout: cutout,
+                lineWidth: configuration.lineWidth
+            )
         }
 
     }
