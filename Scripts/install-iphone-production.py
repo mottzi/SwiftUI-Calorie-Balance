@@ -38,12 +38,16 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("app", type=Path)
     parser.add_argument("devices", metavar="UDID", nargs="+")
-    parser.add_argument("--check-only", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check-only", action="store_true")
+    mode.add_argument("--install-only", action="store_true",
+                      help="Install in place without launching the app.")
     args = parser.parse_args()
     check(args.app, args.devices)
     if not args.check_only:
         for udid in args.devices:
             subprocess.run(["xcrun", "devicectl", "device", "install", "app", "--device", udid,
                             args.app, "--timeout", "90"], check=True)
-            subprocess.run(["xcrun", "devicectl", "device", "process", "launch",
-                            "--device", udid, BUNDLE, "--timeout", "30"], check=True)
+            if not args.install_only:
+                subprocess.run(["xcrun", "devicectl", "device", "process", "launch",
+                                "--device", udid, BUNDLE, "--timeout", "30"], check=True)
