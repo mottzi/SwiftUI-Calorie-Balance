@@ -1,21 +1,28 @@
 import SwiftUI
 
+extension AnyTransition {
+    /// The surrounding layout may move, but a revoked value must disappear immediately.
+    static func sharingContent(insertion: Self = .opacity) -> Self {
+        .asymmetric(insertion: insertion, removal: .opacity.animation(.linear(duration: 0)))
+    }
+}
+
 /// One person's sender-rendered cards and contextual sharing controls.
 struct SharingPersonDetail: View {
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @EnvironmentObject private var settings: Settings
 
     @State private var mode = GraphMode.now
-    @State private var presentedSheet: Sheet?
     @State private var cancellation: SharingConnection?
 
     let runtime: SharingRuntime
     let coordinator: SharingCoordinator
     let connectionID: UUID
+    let present: (SharingPersonSheet) -> Void
 
     private var connection: SharingConnection? {
         coordinator.connections.first { $0.id == connectionID && $0.hasAcceptedSharing }
@@ -34,34 +41,41 @@ struct SharingPersonDetail: View {
         return coordinator.streak(connectionID: connectionID)
     }
 
-    private var snapshots: [SharedSnapshotEnvelope] {
-        let today = coordinator.snapshots(connectionID: connectionID, scope: .today)
-        let history = coordinator.snapshots(connectionID: connectionID, scope: .history)
-        return (today + history).filter { $0.snapshot.isSupported }.sorted { $0.snapshot.dayStart > $1.snapshot.dayStart }
+    private var cards: SharedCardDisplay {
+        SharedCardDisplay(
+            scopes: connection?.scopes ?? [],
+            today: coordinator.snapshots(connectionID: connectionID, scope: .today).first?.snapshot,
+            history: coordinator.snapshots(connectionID: connectionID, scope: .history).map(\.snapshot)
+        )
     }
 
     /// Shows permitted daily cards newest first, with any incoming request.
     var body: some View {
+        let cards = cards
+        let hasCards = cards.today != nil || !cards.history.isEmpty
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 if let connection {
-                    if connection.scopes.isSuperset(of: [.today, .history]), !snapshots.isEmpty {
-                        SharedWeekBalanceChart(snapshots: snapshots.map(\.snapshot))
-                            .padding(.horizontal, 4)
-                    }
-                    if snapshots.isEmpty, connection.hasAcceptedSharing, let proposal = connection.proposal,
+                    if hasCards {
+                        cardStack(cards)
+                            .transition(.sharingContent(insertion: reduceMotion ? .identity :
+                                .opacity.animation(.easeIn(duration: 0.22))))
+                    } else if connection.hasAcceptedSharing, let proposal = connection.proposal,
                        proposal.recipientID == coordinator.identity?.id {
                         ContentUnavailableView {
                             Label(connection.requestTitle, systemImage: "person.crop.circle.badge.clock")
                         } actions: {
-                            Button("Review request") { presentedSheet = .request }
+                            Button("Review request") { present(.request(coordinator, connectionID)) }
                                 .buttonStyle(.borderedProminent)
                         }
-                    } else if snapshots.isEmpty {
+                        .transition(.sharingContent())
+                    } else {
                         ContentUnavailableView {
-                            Label(SharingConnection.sharingStatus(for: connection.displayScopes), systemImage: "person.crop.circle.badge.clock")
+                            Label(cardStatus.headline(for: connection.displayScopes), systemImage: "person.crop.circle.badge.clock")
                         } description: {
-                            Text(waitingGuidance(connection))
+                            if cardStatus != .unavailable && cardStatus != .temporarilyUnavailable {
+                                Text(waitingGuidance(connection))
+                            }
                         } actions: {
                             if connection.scopes.isEmpty && connection.proposal == nil {
                                 Button("Request to resume", action: showPermissions)
@@ -69,25 +83,19 @@ struct SharingPersonDetail: View {
                                     .controlSize(.large)
                             }
                         }
-                    } else {
-                        ForEach(snapshots) { envelope in
-                            SharingCardSection(
-                                snapshot: envelope.snapshot,
-                                isToday: envelope.scope == .today,
-                                mode: envelope.scope == .today ? $mode : .constant(.now)
-                            )
-                        }
+                        .transition(reduceMotion ? .identity : .opacity.animation(.easeOut(duration: 0.12)))
                     }
                 }
             }
             .padding(16)
+            .animation(reduceMotion ? nil : .smooth, value: hasCards)
         }
         .task(id: scenePhase == .active) {
             guard scenePhase == .active else { return }
             await runtime.observeSharingScreen(connectionID: connectionID)
         }
         .softTopScrollEdge()
-        .background(pageBackground.ignoresSafeArea())
+        .background(pageBackground(cards).ignoresSafeArea())
         .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -127,19 +135,6 @@ struct SharingPersonDetail: View {
                 trailingToolbarItems
             }
         }
-        .sheet(
-            item: $presentedSheet,
-            onDismiss: {
-                if connection == nil { dismiss() }
-            }
-        ) { sheet in
-            switch sheet {
-                case .permissions(let connection):
-                    SharingPermissionsView(runtime: runtime, coordinator: coordinator, connection: connection)
-                case .request:
-                    SharingRequestConsentView(runtime: runtime, coordinator: coordinator, connectionID: connectionID)
-            }
-        }
         .confirmationDialog(
             peerName,
             isPresented: Binding(get: { cancellation != nil }, set: { if !$0 { cancellation = nil } }),
@@ -152,13 +147,8 @@ struct SharingPersonDetail: View {
             }
         }
         .onChange(of: connection?.hasAcceptedSharing) { _, _ in cancellation = nil }
-        .onChange(of: snapshots.first(where: { $0.scope == .today })?.snapshot.senderLocalDate) {
+        .onChange(of: cards.today?.senderLocalDate) {
             mode = .now
-        }
-        .onChange(of: connection == nil) { _, isMissing in
-            guard isMissing else { return }
-            if presentedSheet == nil { dismiss() }
-            else { presentedSheet = nil }
         }
         .modifier(StreakAnimationScope())
     }
@@ -166,6 +156,34 @@ struct SharingPersonDetail: View {
 }
 
 extension SharingPersonDetail {
+
+    /// Only the chart slides through a clipped boundary. Today stays fully visible as it moves.
+    private func cardStack(_ cards: SharedCardDisplay) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(spacing: 0) {
+                if let week = cards.chart {
+                    SharedWeekBalanceChart(week: week)
+                        .padding(.horizontal, 4)
+                        .padding(.bottom, 20)
+                        .transition(.sharingContent(insertion: .move(edge: .top).combined(with: .opacity)))
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .clipped()
+            VStack(alignment: .leading, spacing: 20) {
+                if let today = cards.today {
+                    SharingCardSection(snapshot: today, isToday: true, mode: $mode)
+                        .geometryGroup()
+                        .transition(.sharingContent())
+                }
+                ForEach(cards.history, id: \.senderLocalDate) { day in
+                    SharingCardSection(snapshot: day, isToday: false, mode: .constant(.now))
+                        .transition(.sharingContent())
+                }
+            }
+        }
+        .animation(reduceMotion ? nil : .smooth, value: cards.chart != nil)
+    }
 
     private var navigationTitle: Text {
         if #available(iOS 26, *) {
@@ -216,12 +234,13 @@ extension SharingPersonDetail {
     private func showPermissions() {
         guard let connection else { return }
         if connection.isInitialRequest { cancellation = connection }
-        else { presentedSheet = .permissions(connection) }
+        else { present(.permissions(coordinator, connection)) }
     }
 
-    private var pageBackground: Color {
-        let presentation = snapshots + coordinator.snapshots(connectionID: connectionID, scope: .goals)
-        guard let latest = presentation.max(by: { $0.snapshot.capturedAt < $1.snapshot.capturedAt })?.snapshot,
+    private func pageBackground(_ cards: SharedCardDisplay) -> Color {
+        let goals = coordinator.snapshots(connectionID: connectionID, scope: .goals).map(\.snapshot)
+        let presentation = cards.history + [cards.today].compactMap { $0 } + goals
+        guard let latest = presentation.max(by: { $0.capturedAt < $1.capturedAt }),
               let background = latest.appearance.pageBackground else { return settings.AppBackground }
         return background.color(in: scheme)
     }
@@ -235,19 +254,32 @@ extension SharingPersonDetail {
         return "Updates arrive when the other person's iPhone sends them."
     }
 
-    /// Permissions or request review for the selected person.
-    private enum Sheet: Identifiable {
-        case permissions(SharingConnection)
-        case request
+}
 
-        var id: String {
-            switch self {
-                case .permissions: "permissions"
-                case .request: "request"
-            }
+/// Presented by the navigation stack, independently of the lifetime of a person row.
+enum SharingPersonSheet: Identifiable {
+    case permissions(SharingCoordinator, SharingConnection)
+    case request(SharingCoordinator, UUID)
+
+    var id: String {
+        switch self {
+        case .permissions(_, let connection): "permissions-\(connection.id)"
+        case .request(_, let id): "request-\(id)"
         }
     }
 
+    @MainActor func content(runtime: SharingRuntime, onRemoved: @escaping () -> Void) -> some View {
+        SharingSheet {
+            switch self {
+            case .permissions(let coordinator, let connection):
+                SharingPermissionsView(
+                    runtime: runtime, coordinator: coordinator, connection: connection, onRemoved: onRemoved
+                )
+            case .request(let coordinator, let id):
+                SharingRequestConsentView(runtime: runtime, coordinator: coordinator, connectionID: id)
+            }
+        }
+    }
 }
 
 /// Sender-dated card with a mode switch if a midnight estimate is available today.
@@ -296,11 +328,12 @@ struct SharingCardSection: View {
 private struct SharingPermissionsView: View {
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var draft: SharingPermissionDraft
-    @State private var presentedSheet: Sheet?
+    @State private var destination: Destination?
+    @State private var showsConflict = false
     @State private var confirmsChanges = false
     @State private var confirmsPause = false
     @State private var confirmsRemoval = false
@@ -309,8 +342,13 @@ private struct SharingPermissionsView: View {
     let coordinator: SharingCoordinator
     let connectionID: UUID
     let peerName: String
+    let onRemoved: () -> Void
 
-    init(runtime: SharingRuntime, coordinator: SharingCoordinator, connection: SharingConnection) {
+    init(
+        runtime: SharingRuntime, coordinator: SharingCoordinator, connection: SharingConnection,
+        onRemoved: @escaping () -> Void
+    ) {
+        self.onRemoved = onRemoved
         self.runtime = runtime
         self.coordinator = coordinator
         connectionID = connection.id
@@ -324,9 +362,14 @@ private struct SharingPermissionsView: View {
     private var reductions: Set<SharingScope> { draft.reductions }
     private var connection: SharingConnection? { coordinator.connections.first { $0.id == connectionID } }
     private var hasOutgoingRequest: Bool { draft.proposal?.proposerID == coordinator.identity?.id }
-    private var isStale: Bool { connection.map { !draft.matches($0) } ?? true }
-    private var actionIsDisabled: Bool { !draft.isEdited || isStale }
+    private var isStale: Bool { connection.map { !draft.matches($0) } ?? false }
+    private var actionIsDisabled: Bool { connection == nil || !draft.isEdited || isStale }
     private var cancelsRequest: Bool { hasOutgoingRequest && scopes == originalScopes }
+    private var requestToWithdraw: SharingProposal? {
+        guard !draft.isEdited, let proposal = connection?.proposal,
+              proposal.proposerID == coordinator.identity?.id else { return nil }
+        return proposal
+    }
 
     private var actionTitle: LocalizedStringResource {
         if cancelsRequest { return "Cancel request" }
@@ -363,7 +406,7 @@ private struct SharingPermissionsView: View {
         }
         if reductions.isEmpty {
             return Text(
-                "Ask \(peerName) to add \(Text(additions.sharingDescription)). \(Text(originalScopes.sharingDescription)) stays shared until the request is accepted."
+                "Ask \(peerName) to add \(Text(additions.sharingDescription)). Your current sharing stays the same until they accept."
             )
         }
         return Text(
@@ -372,87 +415,85 @@ private struct SharingPermissionsView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            SharingSheetScrollView(resizeAnimation: reduceMotion ? nil : .smooth(duration: 0.3)) {
-                VStack(alignment: .leading, spacing: 24) {
-                    actionButtons
-                    if let connection, let proposal = connection.proposal {
-                        if proposal.recipientID == coordinator.identity?.id {
-                            Button("Review request", systemImage: "envelope") { presentedSheet = .request }
-                                .buttonStyle(.bordered)
-                                .controlSize(.large)
-                                .frame(maxWidth: .infinity)
-                        } else {
-                            SharingPendingRequestSettings(
-                                runtime: runtime,
-                                coordinator: coordinator,
-                                connection: connection,
-                                proposal: proposal,
-                                peerName: peerName,
-                                onCancelled: resetDraft
-                            )
-                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
-                        }
-                    }
-                    permissionOptions
-                    Button("How sharing works", systemImage: "info.circle") { presentedSheet = .disclosure }
-                        .font(.subheadline)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .buttonStyle(.borderless)
-                    if isStale {
-                        Button("Use current settings", action: resetDraft)
-                            .frame(minHeight: 44)
-                    }
-                    if let error = runtime.actionError {
-                        Text(error)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if draft.isEdited {
-                        Button {
-                            if reductions.isEmpty && !cancelsRequest { apply() }
-                            else { confirmsChanges = true }
-                        } label: {
-                            Text(actionTitle)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                        }
-                        .modifier(SharingPrimaryActionAppearance())
-                        .disabled(actionIsDisabled)
-                    }
+        SharingSheetScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                actionButtons
+                permissionOptions
+                if showsConflict {
+                    Text("Sharing changed. Please review your selection.")
+                        .font(.footnote)
+                        .padding(.horizontal, 16)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .foregroundStyle(.secondary)
                 }
-                .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: connection?.proposal?.id)
-                .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: draft.scopes)
-            }
-            .softTopScrollEdge()
-            .navigationTitle("Sharing with \(peerName)")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    if #available(iOS 26, *) {
-                        Button(role: .cancel) { dismiss() }
-                    } else {
-                        Button("Cancel", role: .cancel) { dismiss() }
+                if let proposal = connection?.proposal, proposal.recipientID == coordinator.identity?.id {
+                    Button("Review request", systemImage: "envelope") { destination = .request }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .frame(maxWidth: .infinity)
+                }
+                Button("How sharing works", systemImage: "info.circle") { destination = .disclosure }
+                    .font(.subheadline)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .buttonStyle(.borderless)
+                if let error = runtime.actionError {
+                    Text(error)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                let withdrawal = requestToWithdraw
+                if draft.isEdited || withdrawal != nil {
+                    Button(role: withdrawal == nil ? nil : .destructive) {
+                        if let withdrawal { cancel(withdrawal) }
+                        else if reductions.isEmpty && !cancelsRequest { apply() }
+                        else { confirmsChanges = true }
+                    } label: {
+                        Text(withdrawal == nil ? actionTitle : LocalizedStringResource("Cancel request"))
+                            .contentTransition(.identity)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                     }
+                    .modifier(SharingPrimaryActionAppearance())
+                    .tint(withdrawal == nil ? Color.accentColor : .red)
+                    .disabled(withdrawal == nil && actionIsDisabled)
+                    .transition(.opacity)
                 }
             }
-            .alert(Text(confirmationTitle), isPresented: $confirmsChanges) {
-                Button("Cancel", role: .cancel) { }
-                Button(actionTitle, role: reductions.isEmpty ? nil : .destructive) { apply() }
-            } message: {
-                editConsequence
-            }
-            .sheet(item: $presentedSheet) { sheet in
-                switch sheet {
-                    case .disclosure:
-                        SharingDisclosureView()
-                    case .request:
-                        SharingRequestConsentView(runtime: runtime, coordinator: coordinator, connectionID: connectionID)
+            .disabled(connection == nil)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: hasOutgoingRequest)
+        }
+        .softTopScrollEdge()
+        .navigationTitle("Sharing with \(peerName)")
+        .navigationBarTitleDisplayMode(.inline)
+        .alert(Text(confirmationTitle), isPresented: $confirmsChanges) {
+            Button("Cancel", role: .cancel) { }
+            Button(actionTitle, role: reductions.isEmpty ? nil : .destructive) { apply() }
+        } message: {
+            editConsequence
+        }
+        .navigationDestination(item: $destination) { destination in
+            switch destination {
+            case .disclosure:
+                SharingDisclosureView()
+            case .request:
+                SharingRequestConsentView(runtime: runtime, coordinator: coordinator, connectionID: connectionID) { accepted in
+                    let wasEditing = draft.isEdited
+                    if let connection, connection.proposal == nil {
+                        draft = draft.afterReview(of: connection, accountID: coordinator.identity?.id)
+                    }
+                    if accepted && !wasEditing { dismiss() }
+                    else { self.destination = nil }
                 }
             }
         }
         .onAppear { runtime.clearError() }
-        .onChange(of: connection) {
-            if !draft.isEdited { resetDraft() }
+        .onChange(of: connection, initial: true) {
+            guard isStale else { return }
+            confirmsChanges = false
+            confirmsPause = false
+            resetDraft(conflict: draft.isEdited)
+        }
+        .onChange(of: draft.scopes) {
+            if draft.isEdited { showsConflict = false }
         }
     }
 
@@ -530,7 +571,7 @@ extension SharingPermissionsView {
             }
             .padding(.vertical, 4)
             .background(.background.secondary, in: .rect(cornerRadius: 24))
-            Group {
+            VStack(alignment: .leading, spacing: 3) {
                 if draft.isEdited && !isStale {
                     editConsequence
                 } else {
@@ -552,40 +593,42 @@ extension SharingPermissionsView {
             .font(.footnote)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 16)
+            .animation(nil, value: hasOutgoingRequest)
         }
     }
 
     private func permissionRow(_ title: LocalizedStringResource, scope: SharingScope, isOn: Binding<Bool>) -> some View {
-        Group {
-            if draft.baselineScopes.contains(scope) && !originalScopes.contains(scope) {
-                LabeledContent {
-                    Label("Requested", systemImage: "clock")
-                        .labelStyle(.titleAndIcon)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
-                } label: {
-                    Text(title)
-                }
-                .accessibilityElement(children: .combine)
+        let requested = draft.baselineScopes.contains(scope) && !originalScopes.contains(scope)
+        return LabeledContent {
+            if requested {
+                Label("Requested", systemImage: "clock")
+                    .labelStyle(.titleAndIcon)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel(Text(title))
+                    .accessibilityValue(Text("Requested"))
             } else {
                 Toggle(isOn: isOn) { Text(title) }
+                    .labelsHidden()
             }
+        } label: {
+            Text(title).accessibilityHidden(true)
         }
+        .animation(nil, value: requested)
         .padding(.horizontal, 16)
         .frame(minHeight: 44)
     }
 
-    private func resetDraft() {
+    private func resetDraft(conflict: Bool = false) {
         guard let connection else { return }
+        showsConflict = conflict
         draft = SharingPermissionDraft(connection: connection, accountID: coordinator.identity?.id)
         runtime.clearError()
     }
 
     /// Sharing instructions or request review from the permissions sheet.
-    private enum Sheet: String, Identifiable {
+    private enum Destination: Hashable {
         case disclosure, request
-
-        var id: Self { self }
     }
 
 }
@@ -648,68 +691,13 @@ private struct SharingPermissionActionStyle: ButtonStyle {
 
 }
 
-/// Request management lives alongside the permissions it changes.
-private struct SharingPendingRequestSettings: View {
-
-    let runtime: SharingRuntime
-    let coordinator: SharingCoordinator
-    let connection: SharingConnection
-    let proposal: SharingProposal
-    let peerName: String
-    let onCancelled: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            VStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 6) {
-                    if connection.scopes.isEmpty {
-                        Text("Request to share \(Text(proposal.scopes.sharingDescription))")
-                            .font(.headline)
-                    } else {
-                        Text("Request to add \(Text(proposal.scopes.subtracting(connection.scopes).sharingDescription))")
-                            .font(.headline)
-                    }
-                    Text("Waiting for \(peerName)'s approval")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
-                Divider().padding(.horizontal, 16)
-                Button(role: .destructive) {
-                    if runtime.applyPermissionChange(
-                        on: coordinator,
-                        {
-                            try coordinator.enqueueCancellation(connectionID: connection.id, proposalID: proposal.id)
-                        }
-                    ) { onCancelled() }
-                } label: {
-                    Text("Cancel request")
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.borderless)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 4)
-            }
-            .background(.background.secondary, in: .rect(cornerRadius: 24))
-            Group {
-                if connection.scopes.isEmpty {
-                    Text("Sharing remains paused until the request is accepted.")
-                } else {
-                    Text("Still sharing \(Text(connection.scopes.sharingDescription))")
-                }
-            }
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 16)
-        }
-    }
-
-}
-
 extension SharingPermissionsView {
+
+    private func cancel(_ proposal: SharingProposal) {
+        if runtime.applyPermissionChange(on: coordinator, {
+            try coordinator.enqueueCancellation(connectionID: connectionID, proposalID: proposal.id)
+        }) { resetDraft() }
+    }
 
     private func pause() {
         if runtime.applyPermissionChange(
@@ -723,27 +711,26 @@ extension SharingPermissionsView {
     }
 
     private func remove() {
-        runtime.applyPermissionChange(on: coordinator) {
+        let removed = runtime.applyPermissionChange(on: coordinator) {
             try coordinator.enqueueRemoval(connectionID: connectionID)
         }
+        if removed { onRemoved() }
     }
 
     /// Rebase the draft with its own persisted edit before the request is rendered.
     private func apply() {
         let submitted = draft
-        withAnimation(reduceMotion ? nil : .smooth(duration: 0.3)) {
-            let saved = runtime.applyPermissionChange(on: coordinator) {
-                guard let current = connection, submitted.matches(current)
-                else { throw SharingError.staleRevision }
-                if submitted.scopes == submitted.acceptedScopes,
-                   let proposal = submitted.proposal, proposal.proposerID == coordinator.identity?.id {
-                    try coordinator.enqueueCancellation(connectionID: connectionID, proposalID: proposal.id)
-                } else {
-                    try coordinator.enqueueScopeChange(connectionID: connectionID, to: submitted.scopes)
-                }
+        let saved = runtime.applyPermissionChange(on: coordinator) {
+            guard let current = connection, submitted.matches(current)
+            else { throw SharingError.staleRevision }
+            if submitted.scopes == submitted.acceptedScopes,
+               let proposal = submitted.proposal, proposal.proposerID == coordinator.identity?.id {
+                try coordinator.enqueueCancellation(connectionID: connectionID, proposalID: proposal.id)
+            } else {
+                try coordinator.enqueueScopeChange(connectionID: connectionID, to: submitted.scopes)
             }
-            if saved { resetDraft() }
         }
+        if saved { resetDraft() }
     }
 
 }

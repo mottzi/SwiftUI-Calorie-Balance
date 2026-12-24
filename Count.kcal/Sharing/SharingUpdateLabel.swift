@@ -51,10 +51,17 @@ extension SharingUpdateLabel {
 }
 
 extension SharingCoordinator.CardStatus {
+    func headline(for scopes: Set<SharingScope>) -> LocalizedStringResource {
+        switch self {
+        case .temporarilyUnavailable: "Temporarily unavailable"
+        case .unavailable: "No data available"
+        default: SharingConnection.sharingStatus(for: scopes)
+        }
+    }
+
     var caption: LocalizedStringResource? {
         switch self {
         case .settingUp: "Setting up sharing"
-        case .unavailable: "Updates automatically"
         default: nil
         }
     }

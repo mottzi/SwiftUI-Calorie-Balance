@@ -1878,37 +1878,37 @@
         }
       }
     },
-    "Ask %@ to add %@. %@ stays shared until the request is accepted." : {
-      "comment" : "Scope expansion confirmation. Arguments are recipient name, requested additions, and the scopes already shared.",
+    "Ask %@ to add %@. Your current sharing stays the same until they accept." : {
+      "comment" : "Scope expansion confirmation. Arguments are recipient name and requested additions.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bitte %1$@ um die Erweiterung um %2$@. %3$@ bleibt geteilt, bis die Anfrage angenommen wird."
+            "value" : "Bitte %1$@, auch %2$@ zu teilen. Bis zur Zustimmung bleibt eure Freigabe unverändert."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ask %@ to add %@. %@ stays shared until the request is accepted."
+            "value" : "Ask %@ to add %@. Your current sharing stays the same until they accept."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pide a %1$@ que añada %2$@. %3$@ seguirá compartiéndose hasta que se acepte la solicitud."
+            "value" : "Pide a %1$@ que añada %2$@. Hasta que acepte, seguiréis compartiendo lo mismo."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Demandez à %1$@ d'ajouter %2$@. %3$@ reste partagé tant que la demande n'est pas acceptée."
+            "value" : "Demandez à %1$@ d’ajouter %2$@. Votre partage reste inchangé en attendant son accord."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请求%1$@添加%2$@。在请求被接受前，%3$@仍将继续分享。"
+            "value" : "请求%1$@添加%2$@。在对方接受前，当前的分享设置保持不变。"
           }
         }
       }
@@ -8974,6 +8974,75 @@
         }
       }
     },
+    "No data available" : {
+      "comment" : "No verified calorie card is available to display for this person.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Daten verfügbar"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No data available"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay datos disponibles"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune donnée disponible"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂无可用数据"
+          }
+        }
+      }
+    },
+    "No update yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch kein Update"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No update yet"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún sin novedades"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas encore de mise à jour"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂无更新"
+          }
+        }
+      }
+    },
     "No update yet today" : {
       "comment" : "Status of a shared person whose update for today is missing.",
       "localizations" : {
@@ -13434,6 +13503,40 @@
         }
       }
     },
+    "Sharing changed. Please review your selection." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freigabe wurde geändert. Bitte prüfe die Auswahl erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sharing changed. Please review your selection."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El uso compartido ha cambiado. Revisa tu selección."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le partage a changé. Vérifiez votre sélection."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共享设置已更改，请检查你的选择。"
+          }
+        }
+      }
+    },
     "Sharing is paused" : {
       "comment" : "Calorie card sharing interface and consent.",
       "localizations" : {
@@ -15244,6 +15347,41 @@
         }
       }
     },
+    "Temporarily unavailable" : {
+      "comment" : "Shown while this person’s shared data cannot be verified.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Derzeit nicht verfügbar"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temporarily unavailable"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No disponible por ahora"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Indisponible pour le moment"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂时不可用"
+          }
+        }
+      }
+    },
     "The full streak can extend beyond Previous 6 Days." : {
       "comment" : "Calorie card sharing scope selection.",
       "extractionState" : "stale",
@@ -16851,41 +16989,6 @@
         }
       }
     },
-    "Updates automatically" : {
-      "comment" : "Calorie card sharing.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wird automatisch aktualisiert"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Updates automatically"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se actualiza automáticamente"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mise à jour automatique"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自动更新"
-          }
-        }
-      }
-    },
     "Updates from" : {
       "comment" : "Calorie card sharing interface and consent.",
       "extractionState" : "stale",
@@ -16953,41 +17056,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "来自 iPhone 的更新"
-          }
-        }
-      }
-    },
-    "Use current settings" : {
-      "comment" : "Calorie card sharing request workflow.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aktuelle Einstellungen verwenden"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Use current settings"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usar ajustes actuales"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Utiliser les réglages actuels"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用当前设置"
           }
         }
       }
@@ -17158,40 +17226,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在等待%@"
-          }
-        }
-      }
-    },
-    "Waiting for %@'s approval" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ muss noch zustimmen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Waiting for %@'s approval"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esperando la aprobación de %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En attente de l'accord de %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "等待 %@ 同意"
           }
         }
       }

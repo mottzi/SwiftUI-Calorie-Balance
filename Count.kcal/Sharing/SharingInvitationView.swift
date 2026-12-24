@@ -10,7 +10,7 @@ struct SharingInvitationView: View {
     @State private var today = true
     @State private var history = false
     @State private var goals = false
-    @State private var isCreating = false
+    @State private var isSending = false
     @State private var showsDisclosure = false
     @State private var nativeInvitation: SharingCloudInvitation?
     @State private var handoffCompleted = false
@@ -23,11 +23,11 @@ struct SharingInvitationView: View {
         Set((today ? [SharingScope.today] : []) + (history ? [.history] : []) + (goals ? [.goals] : []))
     }
 
-    private var actionsAreBusy: Bool { isCreating || runtime.isManagingInvitations || runtime.isChangingPublisher }
+    private var actionsAreBusy: Bool { isSending || runtime.isManagingInvitations || runtime.isChangingPublisher }
 
     /// Retains scope choices after errors and lets the system choose the recipient.
     var body: some View {
-        Group {
+        SharingSheet {
             if runtime.hasDisplayName {
                 invitation
             } else {
@@ -43,120 +43,133 @@ struct SharingInvitationView: View {
 extension SharingInvitationView {
 
     private var invitation: some View {
-        NavigationStack {
-            SharingCompactSheetBody {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Share with each other")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 16)
-                        .accessibilityAddTraits(.isHeader)
-                    VStack(spacing: 0) {
-                        Toggle("Today", isOn: $today)
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 44)
-                        Divider().padding(.leading, 16)
-                        Toggle("Previous 6 Days", isOn: $history)
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 44)
-                        Divider().padding(.leading, 16)
-                        Toggle("Goal status & streak", isOn: $goals)
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 44)
-                    }
-                    .padding(.vertical, 4)
-                    .background(.background.secondary, in: .rect(cornerRadius: 24))
-                    .disabled(actionsAreBusy || runtime.invitationCreated || runtime.invitation?.share != nil)
-                    Group {
-                        if scopes.isEmpty {
-                            Text("Choose at least one option to continue.")
-                        } else if goals && !today && !history {
-                            Text("Only your full streak is shared.")
-                        } else if goals {
-                            Text(
-                                "Include goal results for shared days and your full streak. Your numeric goal target stays private."
-                            )
-                        } else if today && history {
-                            Text("You’ll both share today’s card and cards for the previous six completed days.")
-                        } else if today {
-                            Text("You’ll both share today’s calorie card, including a midnight estimate when available.")
-                        } else {
-                            Text(
-                                "You’ll both share cards for the six completed days before today, including days before you connected."
-                            )
-                        }
-                    }
-                    .font(.footnote)
+        SharingCompactSheetBody {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Share with each other")
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 16)
+                    .accessibilityAddTraits(.isHeader)
+                VStack(spacing: 0) {
+                    Toggle("Today", isOn: $today)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 44)
+                    Divider().padding(.leading, 16)
+                    Toggle("Previous 6 Days", isOn: $history)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 44)
+                    Divider().padding(.leading, 16)
+                    Toggle("Goal status & streak", isOn: $goals)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 44)
                 }
-                SharingDetailsButton(alignment: .center) { showsDisclosure = true }
-                if isCreating { Text("Preparing invitation…").foregroundStyle(.secondary) }
-                if runtime.isFixture, runtime.invitationCreated { Text("Sample invitation created") }
-                if runtime.publisherNeedsConfirmation, let coordinator = runtime.coordinator {
-                    SharingPublisherChoice(runtime: runtime, coordinator: coordinator)
-                }
-                if let error = invitationErrorMessage {
-                    Text(error).foregroundStyle(.secondary)
-                }
-            } actions: {
-                Button { sendInvitation() } label: {
-                    Label("Share invitation…", systemImage: "square.and.arrow.up")
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .modifier(SharingPrimaryActionAppearance())
-                .disabled(actionsAreBusy || scopes.isEmpty || runtime.invitationCreated)
-            }
-            .softTopScrollEdge()
-            .navigationTitle("Invite someone")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    if #available(iOS 26, *) {
-                        Button(role: .close) { dismiss() }
+                .padding(.vertical, 4)
+                .background(.background.secondary, in: .rect(cornerRadius: 24))
+                .disabled(actionsAreBusy || runtime.invitationCreated || runtime.invitation?.share != nil)
+                Group {
+                    if scopes.isEmpty {
+                        Text("Choose at least one option to continue.")
+                    } else if goals && !today && !history {
+                        Text("Only your full streak is shared.")
+                    } else if goals {
+                        Text(
+                            "Include goal results for shared days and your full streak. Your numeric goal target stays private."
+                        )
+                    } else if today && history {
+                        Text("You’ll both share today’s card and cards for the previous six completed days.")
+                    } else if today {
+                        Text("You’ll both share today’s calorie card, including a midnight estimate when available.")
                     } else {
-                        Button("Done") { dismiss() }
+                        Text(
+                            "You’ll both share cards for the six completed days before today, including days before you connected."
+                        )
                     }
                 }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 16)
             }
-            .sheet(isPresented: $showsDisclosure) { SharingDisclosureView() }
-            .sheet(
-                item: $nativeInvitation,
-                onDismiss: {
-                    guard let provider = runtime.invitation else { return }
-                    runtime.finishInvitation(provider, showProgress: handoffError == nil)
-                    runtime.clearInvitation()
-                    if let handoffError {
-                        invitationErrorMessage = SharingError.message(for: handoffError)
-                    } else if handoffCompleted || provider.started {
-                        dismiss()
-                    }
+            SharingDetailsButton(alignment: .center) { showsDisclosure = true }
+                .disabled(isSending)
+            if runtime.isFixture, runtime.invitationCreated { Text("Sample invitation created") }
+            if runtime.publisherNeedsConfirmation, let coordinator = runtime.coordinator {
+                SharingPublisherChoice(runtime: runtime, coordinator: coordinator)
+            }
+            if let error = invitationErrorMessage {
+                Text(error).foregroundStyle(.secondary)
+            }
+        } actions: {
+            Button { sendInvitation() } label: {
+                Label {
+                    Text("Share invitation…")
+                } icon: {
+                    Image(systemName: "square.and.arrow.up")
+                        .opacity(isSending ? 0 : 1)
+                        .overlay {
+                            if isSending {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .tint(.primary)
+                            }
+                        }
+                        .accessibilityHidden(true)
                 }
-            ) { invitation in
-                SharingNativeInvitationSheet(invitation: invitation) { completed, error in
-                    handoffCompleted = completed
-                    handoffError = error
-                    nativeInvitation = nil
+                .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .accessibilityValue(isSending ? Text("Preparing invitation…") : Text(""))
+            .modifier(SharingPrimaryActionAppearance())
+            .disabled(actionsAreBusy || scopes.isEmpty || runtime.invitationCreated)
+        }
+        .softTopScrollEdge()
+        .navigationTitle("Invite someone")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $showsDisclosure) { SharingDisclosureView() }
+        .sheet(
+            item: $nativeInvitation,
+            onDismiss: {
+                guard let provider = runtime.invitation else {
+                    isSending = false
+                    return
                 }
+                runtime.finishInvitation(provider, showProgress: handoffError == nil)
+                runtime.clearInvitation()
+                if let handoffError {
+                    invitationErrorMessage = SharingError.message(for: handoffError)
+                } else if handoffCompleted || provider.started {
+                    dismiss()
+                    return
+                }
+                isSending = false
+            }
+        ) { invitation in
+            SharingNativeInvitationSheet(invitation: invitation) { completed, error in
+                handoffCompleted = completed
+                handoffError = error
+                nativeInvitation = nil
             }
         }
     }
 
     private func sendInvitation() {
         guard !actionsAreBusy, !scopes.isEmpty, runtime.hasDisplayName else { return }
-        isCreating = true
+        isSending = true
         invitationErrorMessage = nil
         Task {
-            defer { isCreating = false }
             if runtime.invitation == nil, !runtime.invitationCreated {
                 guard await runtime.invite(scopes: scopes) else {
+                    isSending = false
                     invitationErrorMessage = runtime.actionError
                     return
                 }
             }
             handoffCompleted = false
             handoffError = nil
-            nativeInvitation = runtime.invitation
+            guard let invitation = runtime.invitation else {
+                // The local sample flow has no system share sheet.
+                isSending = false
+                return
+            }
+            nativeInvitation = invitation
         }
     }
 
@@ -260,24 +273,11 @@ private struct SharingDetailsButton: View {
 /// Complete sharing explanation kept available before consent and in the profile.
 struct SharingDisclosureView: View {
 
-    @Environment(\.dismiss) private var dismiss
-
     var body: some View {
-        NavigationStack {
-            Form { SharingDisclosureText() }
+        Form { SharingDisclosureText() }
             .softTopScrollEdge()
             .navigationTitle("How sharing works")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    if #available(iOS 26, *) {
-                        Button(role: .close) { dismiss() }
-                    } else {
-                        Button("Done") { dismiss() }
-                    }
-                }
-            }
-        }
     }
 
 }
@@ -380,6 +380,7 @@ struct SharingRequestConsentView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var showsDisclosure = false
+    @Environment(\.dynamicTypeSize) private var dynamicType
     @State private var showsNameSetup = false
     @State private var isSubmitting = false
     @State private var reviewedConnection: SharingConnection?
@@ -387,10 +388,15 @@ struct SharingRequestConsentView: View {
     let runtime: SharingRuntime
     let coordinator: SharingCoordinator
     let connectionID: UUID
-    let onAccepted: (() -> Void)?
+    let isLink: Bool
+    let onDecision: ((Bool) -> Void)?
 
-    init(runtime: SharingRuntime, coordinator: SharingCoordinator, connectionID: UUID, onAccepted: (() -> Void)? = nil) {
-        self.onAccepted = onAccepted
+    init(
+        runtime: SharingRuntime, coordinator: SharingCoordinator, connectionID: UUID,
+        isLink: Bool = false, onDecision: ((Bool) -> Void)? = nil
+    ) {
+        self.isLink = isLink
+        self.onDecision = onDecision
         self.runtime = runtime
         self.coordinator = coordinator
         self.connectionID = connectionID
@@ -398,97 +404,86 @@ struct SharingRequestConsentView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            SharingCompactSheetBody {
-                if let connection = displayedConnection, let proposal = connection.proposal {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(connection.peer(of: coordinator.identity?.id ?? "")?.displayName ?? "")
-                            .font(.title3.bold())
-                            .padding(.horizontal, 16)
-                        Text("Share with each other")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 16)
-                        VStack(spacing: 0) {
-                            if proposal.scopes.contains(.today) {
-                                scopeRow("Today", alreadyShared: connection.scopes.contains(.today))
-                            }
-                            if proposal.scopes.contains(.today) && proposal.scopes.contains(.history) {
+        SharingCompactSheetBody {
+            if let connection = displayedConnection, let proposal = connection.proposal {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(connection.peer(of: coordinator.identity?.id ?? "")?.displayName ?? "")
+                        .font(.title3.bold())
+                        .padding(.horizontal, 16)
+                    Text("Share with each other")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 16)
+                    VStack(spacing: 0) {
+                        if proposal.scopes.contains(.today) {
+                            scopeRow("Today", alreadyShared: connection.scopes.contains(.today))
+                        }
+                        if proposal.scopes.contains(.today) && proposal.scopes.contains(.history) {
+                            Divider().padding(.leading, 16)
+                        }
+                        if proposal.scopes.contains(.history) {
+                            scopeRow("Previous 6 Days", alreadyShared: connection.scopes.contains(.history))
+                        }
+                        if proposal.scopes.contains(.goals) {
+                            if !proposal.scopes.intersection([.today, .history]).isEmpty {
                                 Divider().padding(.leading, 16)
                             }
-                            if proposal.scopes.contains(.history) {
-                                scopeRow("Previous 6 Days", alreadyShared: connection.scopes.contains(.history))
-                            }
-                            if proposal.scopes.contains(.goals) {
-                                if !proposal.scopes.intersection([.today, .history]).isEmpty {
-                                    Divider().padding(.leading, 16)
-                                }
-                                scopeRow("Goal status & streak", alreadyShared: connection.scopes.contains(.goals))
-                            }
-                        }
-                        .padding(.vertical, 4)
-                        .background(.background.secondary, in: .rect(cornerRadius: 24))
-                        if proposal.scopes.contains(.goals) && proposal.scopes.isDisjoint(with: [.today, .history]) {
-                            Text("Only your full streak is shared.")
-                                .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
-                        } else if proposal.scopes.contains(.goals) {
-                            Text(
-                                "Include goal results for shared days and your full streak. Your numeric goal target stays private."
-                            )
-                                .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
-                        }
-                        if connection.scopes.isEmpty, !connection.isInitialRequest {
-                            Text("Sharing stays paused until you accept.")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 16)
+                            scopeRow("Goal status & streak", alreadyShared: connection.scopes.contains(.goals))
                         }
                     }
-                    SharingDetailsButton { showsDisclosure = true }
-                    if runtime.publisherNeedsConfirmation {
-                        SharingPublisherChoice(runtime: runtime, coordinator: coordinator)
+                    .padding(.vertical, 4)
+                    .background(.background.secondary, in: .rect(cornerRadius: 24))
+                    if proposal.scopes.contains(.goals) && proposal.scopes.isDisjoint(with: [.today, .history]) {
+                        Text("Only your full streak is shared.")
+                            .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
+                    } else if proposal.scopes.contains(.goals) {
+                        Text(
+                            "Include goal results for shared days and your full streak. Your numeric goal target stays private."
+                        )
+                            .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
                     }
-                    if let error = runtime.actionError ?? coordinator.lastError {
-                        Text(error).foregroundStyle(.secondary)
+                    if connection.scopes.isEmpty, !connection.isInitialRequest {
+                        Text("Sharing stays paused until you accept.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 16)
                     }
-                } else {
-                    ContentUnavailableView(
-                        "This request is no longer available",
-                        systemImage: "person.crop.circle.badge.clock"
-                    )
                 }
-            } actions: {
-                if displayedConnection?.proposal != nil {
-                    Button(action: accept) {
-                        Text("Accept").frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .modifier(SharingPrimaryActionAppearance())
-                    .disabled(isSubmitting)
-                    Button(role: .destructive, action: decline) {
-                        Text("Decline").frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .buttonStyle(.borderless)
-                    .disabled(isSubmitting)
+                SharingDetailsButton { showsDisclosure = true }
+                if runtime.publisherNeedsConfirmation {
+                    SharingPublisherChoice(runtime: runtime, coordinator: coordinator)
                 }
+                if let error = runtime.actionError ?? coordinator.lastError {
+                    Text(error).foregroundStyle(.secondary)
+                }
+            } else {
+                ContentUnavailableView(
+                    "This request is no longer available",
+                    systemImage: "person.crop.circle.badge.clock"
+                )
             }
-            .softTopScrollEdge()
-            .navigationTitle(reviewedConnection?.requestTitle ?? "Sharing request")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    if #available(iOS 26, *) {
-                        Button(role: .close) { dismiss() }
-                    } else {
-                        Button("Done") { dismiss() }
-                    }
+        } actions: {
+            if displayedConnection?.proposal != nil {
+                Button(action: accept) {
+                    Text("Accept").frame(maxWidth: .infinity, minHeight: 44)
                 }
+                .modifier(SharingPrimaryActionAppearance())
+                .disabled(isSubmitting)
+                Button(role: .destructive, action: decline) {
+                    Text("Decline").frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderless)
+                .disabled(isSubmitting)
             }
-            .sheet(isPresented: $showsDisclosure) { SharingDisclosureView() }
-            .sheet(isPresented: $showsNameSetup) {
-                SharingNameEditor(runtime: runtime) {
-                    showsNameSetup = false
-                    accept()
-                }
+        }
+        .softTopScrollEdge()
+        .navigationTitle(isLink ? "Sharing request" : reviewedConnection?.requestTitle ?? "Sharing request")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $showsDisclosure) { SharingDisclosureView() }
+        .navigationDestination(isPresented: $showsNameSetup) {
+            SharingNameEditor(runtime: runtime) {
+                showsNameSetup = false
+                accept()
             }
         }
         .onAppear { runtime.clearError() }
@@ -509,9 +504,11 @@ extension SharingRequestConsentView {
     }
 
     private func scopeRow(_ title: LocalizedStringResource, alreadyShared: Bool) -> some View {
-        HStack {
+        let vertical = dynamicType.isAccessibilitySize
+        let layout = vertical ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout())
+        return layout {
             Text(title)
-            Spacer(minLength: 12)
+            if !vertical { Spacer(minLength: 12) }
             if alreadyShared {
                 Text("Already shared")
                     .font(.subheadline)
@@ -522,6 +519,8 @@ extension SharingRequestConsentView {
                     .foregroundStyle(Color.accentColor)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, vertical ? 8 : 0)
         .padding(.horizontal, 16)
         .frame(minHeight: 48)
         .accessibilityElement(children: .combine)
@@ -539,7 +538,7 @@ extension SharingRequestConsentView {
             try coordinator.reply(to: reviewed, accept: true)
         }
         if !accepted { isSubmitting = false }
-        else if reviewed.isInitialRequest, let onAccepted { onAccepted() }
+        else if let onDecision { onDecision(true) }
         else { dismiss() }
     }
 
@@ -550,7 +549,9 @@ extension SharingRequestConsentView {
         let declined = runtime.applyPermissionChange(on: coordinator) {
             try coordinator.reply(to: reviewed, accept: false)
         }
-        if declined { dismiss() } else { isSubmitting = false }
+        if !declined { isSubmitting = false }
+        else if let onDecision { onDecision(false) }
+        else { dismiss() }
     }
 
 }
@@ -577,14 +578,31 @@ private struct SharingCompactSheetBody<Content: View, Actions: View>: View {
 
 }
 
-/// Let the system present the initial detent. Animating the measurement itself
-/// adds a second height transition while the sheet is still moving on screen.
+/// One navigation host per sheet. Content changes never remeasure the detent.
+struct SharingSheet<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var dynamicType
+    @Environment(\.dismiss) private var dismiss
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        NavigationStack {
+            content
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        if #available(iOS 26, *) {
+                            Button(role: .close) { dismiss() }
+                        } else {
+                            Button("Done") { dismiss() }
+                        }
+                    }
+                }
+        }
+        .presentationDetents(dynamicType.isAccessibilitySize ? [.large] : [.fraction(0.7), .large])
+        .presentationDragIndicator(.visible)
+    }
+}
+
 struct SharingSheetScrollView<Content: View>: View {
-
-    @State private var contentHeight: CGFloat?
-    @State private var navigationHeight: CGFloat = 0
-
-    var resizeAnimation: Animation? = nil
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -592,26 +610,10 @@ struct SharingSheetScrollView<Content: View>: View {
             content
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
-                .onGeometryChange(for: CGFloat.self) { geometry in
-                    ceil(geometry.size.height)
-                } action: { height in
-                    guard height > 0 else { return }
-                    if contentHeight != nil, let resizeAnimation {
-                        withAnimation(resizeAnimation) { contentHeight = height }
-                    } else {
-                        contentHeight = height
-                    }
-                }
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
-        .onGeometryChange(for: CGFloat.self) { geometry in
-            geometry.safeAreaInsets.top
-        } action: { navigationHeight = $0 }
-        .presentationDetents([.height((contentHeight ?? 180) + navigationHeight)])
-        .presentationDragIndicator(.visible)
     }
-
 }
 
 /// Prominent treatment for sending, accepting, or saving a sharing change.

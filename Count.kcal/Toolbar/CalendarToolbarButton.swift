@@ -9,13 +9,13 @@ struct CalendarToolbarButton: View {
 
     var body: some View {
         Button(action: toggleCalendar) {
-            Image(showCalendar ? .customCalendarSlashFill : .customCalendarFill)
-                .symbolRenderingMode(.palette)
+            Label("Calendar", image: showCalendar ? .customCalendarSlashFill : .customCalendarFill)
+                .symbolRenderingMode(.monochrome)
                 .foregroundStyle(Color("TextColor"))
                 .fontWeight(.medium)
         }
         .disabled(controlsDisabled)
-        .accessibilityLabel("Calendar")
+        .labelStyle(.iconOnly)
         .accessibilityAddTraits(showCalendar ? .isSelected : [])
     }
 

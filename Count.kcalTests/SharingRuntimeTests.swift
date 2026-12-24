@@ -631,6 +631,28 @@ struct SharingRuntimeTests {
         #expect(!draft.matches(try #require(session.alice.connections.first)))
     }
 
+    @Test(arguments: [true, false])
+    func reviewingAProposalPreservesUnrelatedDraftChanges(accept: Bool) async throws {
+        let session = try RuntimeSession()
+        defer { session.cleanUp() }
+        let id = try await session.connect(scopes: [.today])
+        try await session.bob.changeScopes(connectionID: id, to: [.today, .history])
+        await session.alice.refresh()
+        let request = try #require(session.alice.incomingRequests.first)
+        let accountID = SharingFixtures.alice.id
+        var draft = SharingPermissionDraft(connection: request, accountID: accountID)
+        draft.goals = true
+        try session.alice.reply(to: request, accept: accept)
+        let current = try #require(session.alice.connections.first)
+        #expect(!draft.matches(current))
+        let updated = draft.afterReview(of: current, accountID: accountID)
+        #expect(updated.matches(current))
+        #expect(updated.history == accept)
+        #expect(updated.today)
+        #expect(updated.additions == [.goals])
+        #expect(updated.reductions.isEmpty)
+    }
+
     @Test
     /// Checks that a draft distinguishes immediate reductions from changes to the accepted grant.
     func permissionDraftDetectsAcceptanceAndKeepsImmediateReductions() async throws {
@@ -851,10 +873,16 @@ struct SharingRuntimeTests {
             Issue.record("Duplicate callback started a second import")
             return UUID()
         }
+        await session.bob.verifyAccount()
+        let discovered = try await session.bob.propose(to: SharingFixtures.alice)
+        await session.alice.refresh()
+        #expect(SharingOverviewInvitations(runtime: runtime).isEmpty)
         runtime.dismissReceivedInvitation()
+        #expect(SharingOverviewInvitations(runtime: runtime).ids == [discovered])
         gate.resume()
         await first.value
         #expect(!runtime.presentsInvitation)
+        #expect(SharingOverviewInvitations(runtime: runtime).ids == [discovered])
         await runtime.receiveInvitation(url: url) { throw SharingError.wrongAccount }
         #expect(runtime.receivedInvitationState == .failed(SharingError.message(for: SharingError.wrongAccount)))
         runtime.dismissReceivedInvitation()
@@ -867,14 +895,174 @@ struct SharingRuntimeTests {
         defer { session.cleanUp() }
         let id = try await session.connect(scopes: [.today])
         var connection = try #require(session.alice.connections.first { $0.id == id })
-        #expect(connection.sharingStatus == LocalizedStringResource("No update yet today"))
+        #expect(connection.sharingStatus == LocalizedStringResource("No update yet"))
         #expect(session.alice.cardStatus(connectionID: id).caption == LocalizedStringResource("Setting up sharing"))
         connection.grants[0].readyAccountIDs.removeAll()
-        #expect(connection.sharingStatus == LocalizedStringResource("No update yet today"))
+        #expect(connection.sharingStatus == LocalizedStringResource("No update yet"))
         #expect(session.alice.cardStatus(for: connection, snapshot: nil).caption == LocalizedStringResource("Setting up sharing"))
         connection.grants.removeAll()
         #expect(connection.sharingStatus == LocalizedStringResource("Sharing paused"))
         #expect(session.alice.cardStatus(for: connection, snapshot: nil).caption == nil)
+    }
+
+    @Test
+    func unavailableCardsMakeNoUpdatePromise() {
+        let status = SharingCoordinator.CardStatus.unavailable
+        #expect(status.headline(for: [.today]) == LocalizedStringResource("No data available"))
+        #expect(status.headline(for: [.history]) == LocalizedStringResource("No data available"))
+        #expect(status.caption == nil)
+        #expect(status.timestamp == nil)
+    }
+
+    private func recordingWindow(_ runtime: SharingRuntime) throws -> UIWindow? {
+        guard ProcessInfo.processInfo.environment["SHARING_RECORD_TRANSITIONS"] == "1" else { return nil }
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView:
+            SharingStack(runtime: runtime, startsInSharing: true) { SharingOverviewView(runtime: runtime) }
+                .environmentObject(Settings.shared)
+                .fontDesign(.rounded)
+        )
+        window.makeKeyAndVisible()
+        return window
+    }
+
+    private func captureInterval(_ window: UIWindow?) async throws {
+        if window != nil { try await Task.sleep(for: .seconds(1)) }
+    }
+
+    /// A refresh can discover the proposal before the link import returns its ID.
+    @Test
+    func linkOpeningKeepsNewRequestsOutOfTheBackground() async throws {
+        let session = try RuntimeSession(isFixture: true)
+        defer { session.cleanUp() }
+        let runtime = session.runtime
+        await runtime.start()
+        await session.bob.verifyAccount()
+        let window = try recordingWindow(runtime)
+        defer { window?.isHidden = true }
+        let url = try #require(URL(string: "https://www.icloud.com/share/test"))
+        try await captureInterval(window)
+        await runtime.receiveInvitation(url: url) {
+            try await captureInterval(window)
+            let id = try await session.bob.propose(to: SharingFixtures.alice)
+            await session.alice.refresh()
+            #expect(runtime.receivedInvitationState == .opening)
+            #expect(session.alice.incomingRequests.map(\.id) == [id])
+            #expect(SharingOverviewInvitations(runtime: runtime).isEmpty)
+            try await captureInterval(window)
+            return id
+        }
+        let id = try #require(runtime.receivedInvitationID)
+        #expect(runtime.receivedInvitationState == .request(id))
+        #expect(SharingOverviewInvitations(runtime: runtime).isEmpty)
+        try await captureInterval(window)
+        runtime.dismissReceivedInvitation()
+        #expect(SharingOverviewInvitations(runtime: runtime).ids == [id])
+        try await captureInterval(window)
+    }
+
+    @Test
+    func openingLinkPreservesExistingRequestsAndReleasesOthersOnFailure() async throws {
+        let session = try RuntimeSession()
+        defer { session.cleanUp() }
+        let runtime = session.runtime
+        await session.bob.verifyAccount()
+        let existing = try await session.bob.propose(to: SharingFixtures.alice)
+        await session.alice.refresh()
+        let other = SharingCoordinator(
+            store: try SharingStore(),
+            transport: session.server.transport(for: SharingIdentity(id: "other", displayName: "Other"))
+        )
+        await other.verifyAccount()
+        let url = try #require(URL(string: "https://www.icloud.com/share/test"))
+        await runtime.receiveInvitation(url: url) {
+            try await other.propose(to: SharingFixtures.alice)
+            await session.alice.refresh()
+            #expect(session.alice.incomingRequests.count == 2)
+            #expect(SharingOverviewInvitations(runtime: runtime).ids == [existing])
+            throw SharingError.invalidConnection
+        }
+        #expect(SharingOverviewInvitations(runtime: runtime).ids.count == 2)
+        runtime.dismissReceivedInvitation()
+        #expect(SharingOverviewInvitations(runtime: runtime).ids.count == 2)
+    }
+
+    /// Replay the remote side of a removal without a live account. Optional recording
+    /// mode holds each real view state long enough for simctl to capture its transition.
+    @Test
+    func remoteRemovalClearsValuesBeforeThePersonDisappears() async throws {
+        let session = try RuntimeSession(isFixture: true)
+        defer { session.cleanUp() }
+        let runtime = session.runtime
+        await runtime.start()
+        let window = try recordingWindow(runtime)
+        defer { window?.isHidden = true }
+        try await captureInterval(window)
+        let id = try await session.connect(scopes: [.today, .history, .goals])
+        try await session.bob.takeOverPublisher()
+        try await captureInterval(window)
+        let overview = window?.rootViewController
+        if let window {
+            window.rootViewController = UIHostingController(rootView:
+                NavigationStack {
+                    SharingPersonDetail(runtime: runtime, coordinator: session.alice, connectionID: id, present: { _ in })
+                }
+                .environmentObject(Settings.shared)
+                .fontDesign(.rounded)
+            )
+            try await captureInterval(window)
+        }
+        let now = Date.now
+        try await session.bob.publish(snapshot: SharingFixtures.snapshot(day: now, capturedAt: now, timeZone: .current))
+        await session.alice.refresh()
+        #expect(session.alice.summarySnapshot(connectionID: id) != nil)
+        #expect(session.alice.snapshots(connectionID: id, scope: .history).isEmpty)
+        try await captureInterval(window)
+        try await SharingFixtures.synchronize(peer: session.bob, recipient: session.alice, now: .now)
+        #expect(session.alice.snapshots(connectionID: id, scope: .history).count == 6)
+        try await captureInterval(window)
+        // Exercise remote revocation with no permissions sheet covering Today's card.
+        try await session.bob.changeScopes(connectionID: id, to: [.today, .goals])
+        await session.alice.refresh()
+        #expect(session.alice.snapshots(connectionID: id, scope: .history).isEmpty)
+        #expect(session.alice.summarySnapshot(connectionID: id) != nil)
+        try await captureInterval(window)
+        window?.rootViewController = overview
+        try await captureInterval(window)
+        session.server.uncertainConnections = [id]
+        session.server.failSnapshotConnections = [id]
+        await session.alice.refresh()
+        #expect(runtime.overviewPeople.map(\.id) == [id])
+        #expect(session.alice.summarySnapshot(connectionID: id) == nil)
+        let status = session.alice.cardStatus(connectionID: id)
+        #expect(status == .temporarilyUnavailable)
+        #expect(status.headline(for: [.today]).key == "Temporarily unavailable")
+        #expect(status.timestamp == nil && status.caption == nil)
+        try await captureInterval(window)
+        session.server.uncertainConnections = []
+        session.server.failSnapshotConnections = []
+        try await session.bob.remove(connectionID: id)
+        await session.alice.refresh()
+        #expect(runtime.overviewPeople.isEmpty)
+        try await captureInterval(window)
+    }
+
+    @Test
+    func openLinkHidesOnlyItsOwnInvitationUntilDismissed() async throws {
+        let session = try RuntimeSession()
+        defer { session.cleanUp() }
+        await session.bob.verifyAccount()
+        let id = try await session.bob.propose(to: SharingFixtures.alice)
+        await session.alice.refresh()
+        let runtime = session.runtime
+        runtime.receivedInvitationID = UUID()
+        #expect(SharingOverviewInvitations(runtime: runtime).ids == [id])
+        runtime.receivedInvitationID = id
+        #expect(SharingOverviewInvitations(runtime: runtime).isEmpty)
+        #expect(runtime.receivedInvitationState == .request(id))
+        runtime.dismissReceivedInvitation()
+        #expect(SharingOverviewInvitations(runtime: runtime).ids == [id])
     }
 
     @Test
@@ -1538,7 +1726,7 @@ private struct RuntimeSession {
     let runtime: SharingRuntime
 
     /// Creates fixture accounts and injects their test dependencies.
-    init(source: any HealthDataSource = SampleHealthDataSource(),
+    init(source: any HealthDataSource = SampleHealthDataSource(), isFixture: Bool = false,
          profileNameUpdate: (@MainActor (String) async throws -> Void)? = nil) throws {
 
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -1560,6 +1748,7 @@ private struct RuntimeSession {
             store: store,
             repository: repository,
             defaults: defaults,
+            isFixture: isFixture,
             profileNameUpdate: profileNameUpdate
         )
     }

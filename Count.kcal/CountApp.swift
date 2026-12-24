@@ -14,7 +14,6 @@ struct CountApp: App {
 
     @StateObject private var AppSettings = Settings.shared
 
-    @State private var dashboardPath: [DashboardRoute] = []
     @State private var weightHistory = WeightHistory()
     @State private var StreakManager = Streak()
 
@@ -38,15 +37,11 @@ struct CountApp: App {
                 } else if ProcessInfo.processInfo.arguments.contains("--sharing-row-states") {
                     NavigationStack { SharingRowStatesGallery() }
                         .environmentObject(AppSettings)
-                } else if ProcessInfo.processInfo.arguments.contains("--sharing-qa") {
-                    NavigationStack { SharingOverviewView(runtime: .shared) }
-                        .sheet(isPresented: Binding(
-                            get: { SharingRuntime.shared.presentsInvitation },
-                            set: { if !$0 { SharingRuntime.shared.dismissReceivedInvitation() } }
-                        )) {
-                            SharingReceivedInvitationView(runtime: .shared)
-                        }
-                        .environmentObject(AppSettings)
+                } else if ProcessInfo.processInfo.arguments.contains("--sharing-qa"), !SharingRuntime.usesDashboardFixture {
+                    SharingStack(runtime: .shared, startsInSharing: true) {
+                        SharingOverviewView(runtime: .shared)
+                    }
+                    .environmentObject(AppSettings)
                 } else if ProcessInfo.processInfo.arguments.contains("--weight-chart-qa") {
                     WeightChartGallery()
                 } else {
@@ -86,7 +81,7 @@ struct CountApp: App {
 
     /// Builds the dashboard and attaches app-scene sharing lifecycle work.
     private var dashboard: some View {
-        NavigationStack(path: $dashboardPath) {
+        SharingStack(runtime: .shared) {
             ZStack {
                 AppSettings.AppBackground
                     .ignoresSafeArea(.all)
@@ -96,13 +91,6 @@ struct CountApp: App {
                     .environment(weightHistory)
                     .environment(StreakManager)
             }
-            .navigationDestination(for: DashboardRoute.self) { route in
-                switch route {
-                case .sharing:
-                    SharingOverviewView(runtime: .shared)
-                        .environment(\.dashboardContentWidth, 0)
-                }
-            }
             #if DEBUG && targetEnvironment(simulator)
             .task { await SimulatorHealthSeeder.runIfRequested() }
             #endif
@@ -110,9 +98,7 @@ struct CountApp: App {
             .modifier(SettingsContextSync(weightHistory: weightHistory))
             #endif
         }
-        .modifier(SharingLifecycleModifier(runtime: .shared) {
-            dashboardPath = [.sharing]
-        })
+        .modifier(SharingLifecycleModifier(runtime: .shared))
         .environmentObject(AppSettings)
     }
 

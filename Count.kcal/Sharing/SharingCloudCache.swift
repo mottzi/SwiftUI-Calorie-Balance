@@ -15,9 +15,8 @@ final class SharingCloudCache {
     }
 
     static func directory() throws -> URL {
-        try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                                    appropriateFor: nil, create: true)
-            .appendingPathComponent("Count/Sharing/CloudCache", isDirectory: true)
+        guard let environment = SharingEnvironment.configured else { throw SharingError.unavailable }
+        return try environment.directory(in: SharingEnvironment.root()).appendingPathComponent("CloudCache", isDirectory: true)
     }
 
     static func filename(accountID: String, scope: CKDatabase.Scope) -> String {

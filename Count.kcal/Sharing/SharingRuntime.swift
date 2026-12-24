@@ -12,6 +12,12 @@ final class SharingRuntime {
     /// Shared runtime used by the app lifecycle and sharing screens.
     static let shared = SharingRuntime()
 
+    #if DEBUG
+    /// Exercise the real dashboard back stack with isolated sharing accounts.
+    static let usesDashboardFixture = ProcessInfo.processInfo.arguments.contains("--sharing-qa")
+        && ProcessInfo.processInfo.arguments.contains("--sharing-qa-dashboard")
+    #endif
+
     /// Coordinator for account-scoped connections and calorie cards.
     private(set) var coordinator: SharingCoordinator?
 
@@ -56,6 +62,8 @@ final class SharingRuntime {
 
     /// Imported invitation shown for review without dashboard navigation.
     var receivedInvitationID: UUID?
+    /// While a link resolves, discovery may already have found the same invitation.
+    private(set) var invitationIDsBeforeOpening: Set<UUID>?
     private var importSession: UUID?
     private var importingURL: URL?
     private var importError: String?
@@ -65,6 +73,7 @@ final class SharingRuntime {
     }
 
     func dismissReceivedInvitation() {
+        invitationIDsBeforeOpening = nil
         receivedInvitationID = nil
         importSession = nil
         importingURL = nil
@@ -77,14 +86,14 @@ final class SharingRuntime {
         // Preserve the last verified account's local name while offline. Writes still require verification.
         guard let id = coordinator?.identity?.id else { return "" }
         access(keyPath: \.displayName)
-        return Self.name(for: id, defaults: defaults)
+        return Self.name(for: id, defaults: defaults, environment: environment)
     }
 
     private var fixtureName = ""
 
     // The legacy global keys have no owner. Never assign them to the next account to sign in.
-    private static func name(for id: String, defaults: UserDefaults) -> String {
-        defaults.string(forKey: "sharing.displayName.\(id)") ?? ""
+    private static func name(for id: String, defaults: UserDefaults, environment: SharingEnvironment) -> String {
+        defaults.string(forKey: environment.key("sharing.displayName.\(id)")) ?? ""
     }
 
     /// Whether another publishing iPhone requires explicit replacement.
@@ -135,6 +144,7 @@ final class SharingRuntime {
 
     /// Defaults that store sharing preferences.
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let environment: SharingEnvironment
 
     /// Health source used to build publication snapshots.
     @ObservationIgnored private let repository: HealthRepository
@@ -170,6 +180,7 @@ final class SharingRuntime {
     private init() {
 
         defaults = .standard
+        environment = SharingEnvironment.configured ?? .development
         repository = .shared
         notificationsEnabled = UserDefaults.standard.bool(forKey: "sharing.notifications")
         #if DEBUG
@@ -205,10 +216,11 @@ final class SharingRuntime {
                 )
                 #endif
             } else {
-                let transport = CloudKitSharingTransport { Self.name(for: $0, defaults: .standard) }
+                guard let environment = SharingEnvironment.configured else { throw SharingError.unavailable }
+                let transport = CloudKitSharingTransport { Self.name(for: $0, defaults: .standard, environment: environment) }
                 cloud = transport
-                let deviceID = try SharingPublisherDevice.identifier()
-                let store = try SharingStore.persistent()
+                let deviceID = try SharingPublisherDevice.identifier(environment: environment)
+                let store = try SharingStore.persistent(environment: environment, root: SharingEnvironment.root())
                 notificationStore = store
                 coordinator = SharingCoordinator(store: store, transport: transport, deviceID: deviceID)
             }
@@ -232,6 +244,7 @@ final class SharingRuntime {
         notificationStore = store
         self.repository = repository
         self.defaults = defaults
+        environment = .production
         self.isFixture = isFixture
         self.profileNameUpdate = profileNameUpdate
         if isFixture { fixtureName = coordinator.identity?.displayName ?? "" }
@@ -295,6 +308,9 @@ final class SharingRuntime {
 
     /// Marketing captures omit the Debug labels while keeping sample people active.
     var showsSampleLabels: Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        if Self.usesDashboardFixture { return false }
+        #endif
         let mode = HealthDataMode.shared
         return !(mode.usesSampleData && mode.usesMarketingData)
     }
@@ -400,7 +416,7 @@ final class SharingRuntime {
 
     /// A push starts incremental discovery. Only new grants need a first upload.
     func receiveRemoteChange() async -> UIBackgroundFetchResult {
-        guard !isFixture, defaults.bool(forKey: "sharing.used") else { return .noData }
+        guard !isFixture, defaults.bool(forKey: environment.key("sharing.used")) else { return .noData }
         SharingDiagnostics.log.notice("Remote change received")
         let before = coordinator?.state
         let previousGrants = readyPublicationGrants
@@ -417,7 +433,7 @@ final class SharingRuntime {
 
     /// Restore observer queries before a background HealthKit delivery is processed.
     func prepareHealthObservationAtLaunch() {
-        guard !isFixture, defaults.bool(forKey: "sharing.used") else { return }
+        guard !isFixture, defaults.bool(forKey: environment.key("sharing.used")) else { return }
         startConnectivityObservation()
         healthObserver.start { [weak self] in
             guard let self else { return }
@@ -442,10 +458,10 @@ final class SharingRuntime {
         }
         guard let id = coordinator?.verifiedAccount?.id else { return false }
         withMutation(keyPath: \.displayName) {
-            defaults.set(name, forKey: "sharing.displayName.\(id)")
+            defaults.set(name, forKey: environment.key("sharing.displayName.\(id)"))
         }
-        defaults.set(true, forKey: "sharing.used")
-        defaults.set(name, forKey: "sharing.pendingProfileName.\(id)")
+        defaults.set(true, forKey: environment.key("sharing.used"))
+        defaults.set(name, forKey: environment.key("sharing.pendingProfileName.\(id)"))
         Task { await syncProfileName() }
         return true
     }
@@ -457,7 +473,7 @@ final class SharingRuntime {
         let task = Task {
             defer { profileNameTask = nil }
             while let id = coordinator?.verifiedAccount?.id {
-                let key = "sharing.pendingProfileName.\(id)"
+                let key = environment.key("sharing.pendingProfileName.\(id)")
                 guard let name = defaults.string(forKey: key) else { return }
                 do {
                     if let profileNameUpdate { try await profileNameUpdate(name) }
@@ -633,12 +649,15 @@ final class SharingRuntime {
         let identity = SharingSetupLink.normalized(url)
         guard importingURL != identity else { return }
         SharingDiagnostics.log.notice("Invitation link opened")
+        if invitationIDsBeforeOpening == nil {
+            invitationIDsBeforeOpening = Set(SharingOverviewInvitations(runtime: self).ids)
+        }
         let session = UUID()
         importSession = session
         importingURL = identity
         receivedInvitationID = nil
         importError = nil
-        defaults.set(true, forKey: "sharing.used")
+        defaults.set(true, forKey: environment.key("sharing.used"))
         do {
             let id = try await load()
             SharingDiagnostics.log.notice("Invitation metadata imported")
@@ -647,6 +666,7 @@ final class SharingRuntime {
             guard importSession == session else { return }
             coordinator?.cacheInvitations()
             receivedInvitationID = id
+            invitationIDsBeforeOpening = nil
             await refreshState(.changed, source: .invitation)
         } catch {
             if let cloudError = error as? CKError {
@@ -655,6 +675,7 @@ final class SharingRuntime {
                 SharingDiagnostics.log.error("Invitation import failed")
             }
             guard importSession == session else { return }
+            invitationIDsBeforeOpening = nil
             importSession = nil
             importingURL = nil
             importError = SharingError.message(for: error)
@@ -689,7 +710,7 @@ final class SharingRuntime {
     func refreshIfUsed(settings: Settings, refresh: SharingRefresh = .current) async {
         guard !isFixture,
               UIDevice.current.userInterfaceIdiom == .phone,
-              defaults.bool(forKey: "sharing.used")
+              defaults.bool(forKey: environment.key("sharing.used"))
             else { return }
         await start(settings: settings, refresh: refresh)
     }
@@ -698,7 +719,7 @@ final class SharingRuntime {
     func accountDidChange(settings: Settings) async {
 
         guard !isFixture, UIDevice.current.userInterfaceIdiom == .phone,
-              defaults.bool(forKey: "sharing.used") else { return }
+              defaults.bool(forKey: environment.key("sharing.used")) else { return }
         dismissReceivedInvitation()
         deferredPush?.cancel()
         deferredPush = nil
@@ -714,7 +735,7 @@ final class SharingRuntime {
 
         guard !isFixture,
               UIDevice.current.userInterfaceIdiom == .phone,
-              defaults.bool(forKey: "sharing.used")
+              defaults.bool(forKey: environment.key("sharing.used"))
             else { return }
         while !Task.isCancelled {
             let next = coordinator?.nextExpiryDate() ?? Date.now.addingTimeInterval(60)
@@ -754,7 +775,7 @@ final class SharingRuntime {
     /// Debounces publication requests and records settings for an active pass.
     func schedulePublication(settings: Settings) {
 
-        guard !isFixture, defaults.bool(forKey: "sharing.used") else { return }
+        guard !isFixture, defaults.bool(forKey: environment.key("sharing.used")) else { return }
         // an active pass owns its network work so a new trigger requests one more pass with current inputs
         if let deadline = publicationFreshness.retryNotBefore, Date.now < deadline { return }
         if publicationTask != nil {
@@ -1084,7 +1105,7 @@ extension SharingRuntime {
             defer { samplePeopleRefreshTask = nil }
             repeat {
                 samplePeopleRefreshAgain = false
-                guard samplePeopleEnabled, !isFixture else {
+                guard samplePeopleEnabled, !isFixture || Self.usesDashboardFixture else {
                     samplePeople = nil
                     return
                 }

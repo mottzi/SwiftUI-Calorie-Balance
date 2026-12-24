@@ -6,11 +6,11 @@ struct SettingsToolbarButton: View {
 
     var body: some View {
         Button(action: openSettings) {
-            Image(systemName: "gearshape.fill")
+            Label("Settings", systemImage: "gearshape.fill")
                 .foregroundStyle(Color("TextColor"))
                 .fontWeight(.medium)
         }
-        .accessibilityLabel("Settings")
+        .labelStyle(.iconOnly)
     }
 
 }

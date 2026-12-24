@@ -320,6 +320,77 @@ struct SharingSnapshotTests {
         #expect(hidden.days.allSatisfy { !$0.isInCurrentStreak })
     }
 
+    @Test(arguments: [0, 1, 2, 3, 4, 5, 6])
+    func sharedCardsWaitForExactlyThePermittedDays(count: Int) throws {
+        let now = date("2026-10-25T22:30:00Z")
+        let sender = calendar("Asia/Tokyo")
+        let today = SharingFixtures.snapshot(day: now, capturedAt: now, timeZone: sender.timeZone)
+        let history = (0..<count).map { index in
+            SharingFixtures.snapshot(
+                day: sender.date(byAdding: .day, value: -index - 1, to: now)!, capturedAt: now,
+                timeZone: sender.timeZone, consumed: 1800, includeProjection: false
+            )
+        }
+        func display(_ scopes: Set<SharingScope>) -> SharedCardDisplay {
+            SharedCardDisplay(scopes: scopes, today: today, history: history, now: now)
+        }
+
+        for scopes: Set<SharingScope> in [[], [.goals], [.today], [.today, .goals]] {
+            let single = display(scopes)
+            #expect(single.chart == nil)
+            #expect(single.history.isEmpty)
+            #expect((single.today != nil) == scopes.contains(.today))
+        }
+        let both = display([.today, .history])
+        #expect(both.today == today)
+        #expect(both.history.count == (count == 6 ? 6 : 0))
+        let previous = display([.history, .goals])
+        #expect(previous.today == nil)
+        #expect(previous.history == history)
+        if count == 6 {
+            let seven = try #require(both.chart)
+            let six = try #require(previous.chart)
+            #expect(seven.days.count == 7)
+            #expect(seven.days.last?.snapshot == today)
+            #expect(six.days.count == 6)
+            #expect(six.days.last?.snapshot?.senderLocalDate == "2026-10-25")
+            #expect(six.days.allSatisfy { $0.snapshot?.now.balance == 0 })
+        } else {
+            #expect(both.chart == nil)
+            #expect(previous.chart == nil)
+        }
+    }
+
+    @Test
+    func noPartialWeekAfterMidnightOrWithDuplicateOrIncompatibleCards() {
+        let now = date("2026-10-25T22:59:59Z")
+        let sender = calendar("Europe/Zurich")
+        let today = SharingFixtures.snapshot(day: now, capturedAt: now)
+        let history = (1...6).map {
+            SharingFixtures.snapshot(
+                day: sender.date(byAdding: .day, value: -$0, to: now)!, capturedAt: now, includeProjection: false
+            )
+        }
+        func display(_ cards: [CalorieCardSnapshot], today: CalorieCardSnapshot?, at time: Date) -> SharedCardDisplay {
+            SharedCardDisplay(scopes: [.today, .history], today: today, history: cards, now: time)
+        }
+        #expect(display(history, today: today, at: now).chart != nil)
+        let midnight = display(history, today: nil, at: now.addingTimeInterval(1))
+        #expect(midnight.chart == nil && midnight.history.isEmpty && midnight.today == nil)
+        let first = history[0]
+        let mixed = CalorieCardSnapshot(
+            senderLocalDate: first.senderLocalDate, timeZoneIdentifier: first.timeZoneIdentifier,
+            dayStart: first.dayStart, dayEnd: first.dayEnd, capturedAt: first.capturedAt,
+            now: first.now, midnight: nil, energyUnit: .kJ, appearance: first.appearance
+        )
+        for replacement in [history[1], mixed] {
+            let incomplete = display([replacement] + history.dropFirst(), today: today, at: now)
+            #expect(incomplete.chart == nil)
+            #expect(incomplete.history.isEmpty)
+            #expect(incomplete.today == today)
+        }
+    }
+
     @Test
     /// Checks display fallbacks for snapshots saved before optional appearance and streak fields existed.
     func olderSnapshotsDecodeWithoutNewPresentationFields() throws {

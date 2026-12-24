@@ -62,7 +62,13 @@ struct DashboardToolbar<CalendarContent: View>: ToolbarContent {
             .keepVisibleWhenConstrained()
         }
 
-        if #available(iOS 26, *) {
+        // During setup, keep the only usable action out of the system overflow menu.
+        if controlsDisabled {
+            ToolbarItem(placement: .topBarTrailing) {
+                SettingsToolbarButton(showSettings: $showSettings)
+            }
+            .keepVisibleWhenConstrained()
+        } else if #available(iOS 26, *) {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 StreakToolbarButton(color: streakColor, controlsDisabled: controlsDisabled)
 

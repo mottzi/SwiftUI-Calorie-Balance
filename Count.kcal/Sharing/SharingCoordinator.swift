@@ -556,6 +556,7 @@ final class SharingCoordinator {
     enum CardStatus: Equatable {
         case noCards
         case settingUp
+        case temporarilyUnavailable
         case unavailable
         case current(Date)
         case previousDay(Date, days: Int)
@@ -581,7 +582,7 @@ final class SharingCoordinator {
         let primary: SharingScope = scopes.contains(.today) ? .today : .history
         guard let grant = connection.grants.first(where: { $0.scope == primary }) else { return .unavailable }
         let key = SharingGrantKey(connection.id, grant)
-        guard !state.unverifiedGrants.contains(key) else { return .unavailable }
+        guard !state.unverifiedGrants.contains(key) else { return .temporarilyUnavailable }
         guard primary == .today, let date = state.lastTodayUpdates[key] else { return .settingUp }
         guard connection.isReady(.today),
               let days = SharingDateWindow.previousDayCount(

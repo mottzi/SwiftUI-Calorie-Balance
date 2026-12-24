@@ -5,6 +5,9 @@ extension EnvironmentValues {
     @Entry fileprivate var sharingShowsBarGraphs = false
 }
 
+/// Read through to the dashboard only while the local card performs its first load.
+typealias SharingDashboardCard = () -> (snapshot: CalorieCardSnapshot, streak: CalorieCardSnapshot.StreakSummary?)?
+
 /// Incoming requests, your card and the people you share with.
 struct SharingOverviewView: View {
 
@@ -18,21 +21,26 @@ struct SharingOverviewView: View {
     @AppStorage("sharing.showsBarGraphs") private var showsBarGraphs = false
 
     let runtime: SharingRuntime
+    var dashboardCard: SharingDashboardCard = { nil }
 
     /// Keeps your own card and the people you share with in the same overview.
     var body: some View {
         if UIDevice.current.userInterfaceIdiom == .phone {
+            let people = runtime.overviewPeople
+            let invitations = SharingOverviewInvitations(runtime: runtime)
             List {
                 if runtime.isFixture && runtime.showsSampleLabels {
                     Text("Sample sharing").font(.caption).foregroundStyle(.secondary)
                 }
                 if let coordinator = runtime.coordinator {
-                    SharingAccountStatusSection(runtime: runtime, coordinator: coordinator)
-                    SharingRequestsSection(selectedRequest: $selectedRequest, runtime: runtime, coordinator: coordinator)
+                    SharingAccountStatusSection(hasLoaded: runtime.hasLoaded, invitations: invitations, coordinator: coordinator)
+                    SharingRequestsSection(selectedRequest: $selectedRequest, invitations: invitations, coordinator: coordinator)
                 }
-                SharingMeSection(runtime: runtime, mode: mode)
+                SharingMeSection(runtime: runtime, mode: mode, dashboardCard: dashboardCard)
                 if runtime.coordinator != nil {
-                    SharingPeopleSection(runtime: runtime, mode: mode)
+                    SharingPeopleSection(
+                        people: people, showPlaceholder: runtime.hasLoaded && invitations.isEmpty, mode: mode, runtime: runtime
+                    )
                     Section {
                         Button("Invite", systemImage: "plus.circle.fill") { showsInvite = true }
                             .modifier(SharingActionAppearance())
@@ -45,6 +53,8 @@ struct SharingOverviewView: View {
                     .listSectionSpacing(20)
                 }
             }
+            .animation(reduceMotion ? nil : .smooth, value: people.map(\.id))
+            .animation(reduceMotion ? nil : .smooth, value: invitations.ids)
             .environment(\.sharingShowsBarGraphs, showsBarGraphs)
             .modifier(StreakAnimationScope())
             .softTopScrollEdge()
@@ -74,7 +84,9 @@ struct SharingOverviewView: View {
             .sheet(isPresented: $showsInvite) { SharingInvitationView(runtime: runtime) }
             .sheet(item: $selectedRequest) { connection in
                 if let coordinator = runtime.coordinator {
-                    SharingRequestConsentView(runtime: runtime, coordinator: coordinator, connectionID: connection.id)
+                    SharingSheet {
+                        SharingRequestConsentView(runtime: runtime, coordinator: coordinator, connectionID: connection.id)
+                    }
                 }
             }
             .task(id: scenePhase == .active) {
@@ -133,13 +145,13 @@ private struct SharingActionLabelStyle: LabelStyle {
 /// Initial loading for an empty screen and account recovery when iCloud cannot be verified.
 private struct SharingAccountStatusSection: View {
 
-    let runtime: SharingRuntime
+    let hasLoaded: Bool
+    let invitations: SharingOverviewInvitations
     let coordinator: SharingCoordinator
 
     var body: some View {
-        if !runtime.hasLoaded {
-            if coordinator.connections.isEmpty,
-               !runtime.hasIncomingInvitation {
+        if !hasLoaded {
+            if coordinator.connections.isEmpty, invitations.isEmpty {
                 Section { ProgressView("Loading sharing…") }
             }
         } else {
@@ -161,40 +173,77 @@ private struct SharingAccountStatusSection: View {
 /// Active and paused people, with an explanation for an empty list.
 private struct SharingPeopleSection: View {
 
-    let runtime: SharingRuntime
+    let people: [SharingPerson]
+    let showPlaceholder: Bool
     let mode: GraphMode
+    let runtime: SharingRuntime
 
     var body: some View {
-        let people = runtime.overviewPeople
-        let showPlaceholder = runtime.hasLoaded && !runtime.hasIncomingInvitation
-        if !people.isEmpty || showPlaceholder {
-            Section {
-                if people.isEmpty {
-                    ContentUnavailableView {
-                        Label("Share calorie cards", systemImage: "person.2")
-                    } description: {
-                        Text("See each other's calorie cards. Choose Today, Previous 6 Days, or both.")
-                    }
-                } else {
-                    ForEach(people) { person in
-                        let connection = person.connection
-                        let coordinator = person.coordinator
-                        NavigationLink {
-                            SharingPersonDetail(runtime: runtime, coordinator: coordinator, connectionID: connection.id)
-                        } label: {
-                            SharingPersonRow(
-                                connection: connection,
-                                coordinator: coordinator,
-                                mode: mode
-                            )
-                        }
-                        .listRowInsets(SharingSummaryRowMetrics.insets)
-                    }
+        let showEmpty = people.isEmpty && showPlaceholder
+        Section {
+            ForEach(people) { person in
+                NavigationLink(value: SharingPersonRoute(id: person.id)) {
+                    SharingPersonRow(connection: person.connection, coordinator: person.coordinator, mode: mode)
                 }
-            } header: { Text("People").textCase(nil) }
+                .listRowInsets(SharingSummaryRowMetrics.insets)
+            }
+            if showEmpty {
+                SharingEmptyPeopleRow(runtime: runtime)
+                    .listRowInsets(SharingSummaryRowMetrics.insets)
+            }
+        } header: {
+            if !people.isEmpty || showEmpty { Text("People").textCase(nil) }
         }
     }
+}
 
+/// Match a person's layout so Invite stays below both states. A departing list
+/// cell can outlive the empty state, so drop its text as soon as a person appears.
+private struct SharingEmptyPeopleRow: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let runtime: SharingRuntime
+
+    var body: some View {
+        let isEmpty = runtime.overviewPeople.isEmpty
+        SharingSummaryColumns {
+            Image(systemName: "person.2")
+                .font(.title)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+        } content: {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Share calorie cards").font(.headline)
+                Text("See each other's calorie cards. Choose Today, Previous 6 Days, or both.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .opacity(isEmpty ? 1 : 0)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: isEmpty)
+    }
+}
+
+/// A link already open for review should not also insert a row behind the sheet.
+struct SharingOverviewInvitations {
+    let requests: [SharingConnection]
+    let preparing: [SharingPendingInvitation]
+
+    var isEmpty: Bool { requests.isEmpty && preparing.isEmpty }
+    var ids: [UUID] { requests.map(\.id) + preparing.map(\.id) }
+
+    @MainActor init(runtime: SharingRuntime) {
+        let presented = runtime.receivedInvitationID
+        let previous = runtime.invitationIDsBeforeOpening
+        func visible(_ id: UUID) -> Bool {
+            id != presented && (previous?.contains(id) ?? true)
+        }
+        requests = runtime.coordinator?.incomingRequests.filter { visible($0.id) } ?? []
+        preparing = runtime.pendingInvitations.filter {
+            guard visible($0.id), case .awaitingInviter = $0.stage else { return false }
+            return $0.preview == nil
+        }
+    }
 }
 
 /// Incoming requests remain reviewable before the recipient sets a display name.
@@ -206,18 +255,13 @@ private struct SharingRequestsSection: View {
 
     @Binding var selectedRequest: SharingConnection?
 
-    let runtime: SharingRuntime
+    let invitations: SharingOverviewInvitations
     let coordinator: SharingCoordinator
 
     var body: some View {
-        let requests = coordinator.incomingRequests
-        let preparing = runtime.pendingInvitations.filter {
-            if case .awaitingInviter = $0.stage { return $0.preview == nil }
-            return false
-        }
-        if !requests.isEmpty || !preparing.isEmpty {
+        if !invitations.isEmpty {
             Section {
-                ForEach(requests) { connection in
+                ForEach(invitations.requests) { connection in
                     Button { selectedRequest = connection } label: {
                         SharingIncomingRequestRow(
                             connection: connection,
@@ -231,7 +275,7 @@ private struct SharingRequestsSection: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityHint("Review the requested change before accepting or declining")
                 }
-                ForEach(preparing) { _ in
+                ForEach(invitations.preparing) { _ in
                     progressRow("Preparing invitation…")
                 }
             } header: { Text("Invitations") }
@@ -363,20 +407,23 @@ private struct SharingMeSection: View {
 
     let runtime: SharingRuntime
     let mode: GraphMode
+    let dashboardCard: SharingDashboardCard
 
     var body: some View {
         Section {
             NavigationLink {
                 SharingMeDetail(runtime: runtime, card: card)
             } label: {
-                let snapshot = card.snapshot(settings: settings)
+                let initial = card.didLoadMeasurements && card.didLoadStreak ? nil : dashboardCard()
+                let snapshot = card.snapshot(settings: settings) ?? (card.didLoadMeasurements ? nil : initial?.snapshot)
                 SharingCardSummary(
                     name: runtime.hasDisplayName ? runtime.displayName : String(localized: "Me"),
                     snapshot: snapshot,
                     updatedAt: snapshot?.capturedAt,
                     mode: mode,
                     status: card.day.sample.isUnavailable ? "Card unavailable" : "Loading calories…",
-                    streak: card.streak,
+                    streak: card.streak ?? (card.didLoadStreak ? nil : initial?.streak),
+                    reservesCaption: true,
                     placeholderNameColor: settings.weightGoal == .lose ? settings.burnedColor : settings.consumedColor
                 )
             }
@@ -395,6 +442,8 @@ private struct SharingMeSection: View {
 private final class SharingOwnCard {
 
     private(set) var day: HealthInterface
+    private(set) var didLoadMeasurements = false
+    private(set) var didLoadStreak = false
     private let streakTracker: Streak
 
     @ObservationIgnored private let repository: HealthRepository
@@ -421,10 +470,12 @@ private final class SharingOwnCard {
             day = HealthInterface(.empty(for: .now), repository: repository, settings: settings)
         }
         await day.updateMetrics(animated: false)
+        if !Task.isCancelled { didLoadMeasurements = true }
     }
 
     func refreshStreak() async {
         await streakTracker.updateStreaks()
+        if !Task.isCancelled { didLoadStreak = true }
     }
 
 }
@@ -550,8 +601,8 @@ private struct SharingMeDetail: View {
                 if let streak = card.streak { SharingStreakBadge(streak: streak) }
             }
         }
-        .sheet(isPresented: $showsNameEditor) { SharingNameEditor(runtime: runtime) }
-        .sheet(isPresented: $showsDisclosure) { SharingDisclosureView() }
+        .sheet(isPresented: $showsNameEditor) { SharingSheet { SharingNameEditor(runtime: runtime) } }
+        .sheet(isPresented: $showsDisclosure) { SharingSheet { SharingDisclosureView() } }
         .task(id: scenePhase == .active) {
             guard scenePhase == .active else { return }
             await runtime.refreshNotificationSettings()
@@ -652,8 +703,6 @@ struct SharingNameEditor: View {
 
     @State private var name: String
     @State private var draftAccountID: String?
-    @State private var contentHeight: CGFloat = 180
-    @State private var navigationHeight: CGFloat = 0
 
     let runtime: SharingRuntime
     let onSaved: (() -> Void)?
@@ -666,66 +715,48 @@ struct SharingNameEditor: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        TextField("Name", text: $name)
-                            .disabled(!runtime.isFixture && draftAccountID == nil)
-                            .textContentType(.nickname)
-                            .focused($isFocused)
-                            .submitLabel(onSaved == nil ? .done : .continue)
-                            .onSubmit { save() }
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 52)
-                            .background(.background.secondary, in: .rect(cornerRadius: 24))
-                        Text("Shown to people you share with.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 16)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if let error = runtime.actionError {
-                        Text(error)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+        SharingSheetScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 8) {
+                    TextField("Name", text: $name)
+                        .disabled(!runtime.isFixture && draftAccountID == nil)
+                        .textContentType(.nickname)
+                        .focused($isFocused)
+                        .submitLabel(onSaved == nil ? .done : .continue)
+                        .onSubmit { save() }
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 52)
+                        .background(.background.secondary, in: .rect(cornerRadius: 24))
+                    Text("Shown to people you share with.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 16)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(16)
-                .onGeometryChange(for: CGFloat.self) { geometry in
-                    ceil(geometry.size.height)
-                } action: { contentHeight = $0 }
-            }
-            .onGeometryChange(for: CGFloat.self) { geometry in
-                geometry.safeAreaInsets.top
-            } action: { navigationHeight = $0 }
-            .softTopScrollEdge()
-            .navigationTitle(runtime.hasDisplayName ? "Name" : "Your name")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    if #available(iOS 26, *) {
-                        Button(role: .cancel) { dismiss() }
-                    } else {
-                        Button("Cancel", role: .cancel) { dismiss() }
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    if #available(iOS 26, *) {
-                        Button(role: .confirm, action: save) {
-                            Image(systemName: onSaved == nil ? "checkmark" : "arrow.right")
-                        }
-                            .accessibilityLabel(onSaved == nil ? "Save" : "Continue")
-                            .disabled(saveIsDisabled)
-                    } else {
-                        Button(onSaved == nil ? "Save" : "Continue", action: save)
-                            .disabled(saveIsDisabled)
-                    }
+                if let error = runtime.actionError {
+                    Text(error)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
-        .presentationDetents([.height(contentHeight + navigationHeight)])
-        .presentationDragIndicator(.visible)
+        .softTopScrollEdge()
+        .navigationTitle(runtime.hasDisplayName ? "Name" : "Your name")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                if #available(iOS 26, *) {
+                    Button(role: .confirm, action: save) {
+                        Image(systemName: onSaved == nil ? "checkmark" : "arrow.right")
+                    }
+                        .accessibilityLabel(onSaved == nil ? "Save" : "Continue")
+                        .disabled(saveIsDisabled)
+                } else {
+                    Button(onSaved == nil ? "Save" : "Continue", action: save)
+                        .disabled(saveIsDisabled)
+                }
+            }
+        }
         .onAppear { runtime.clearError() }
         .onChange(of: runtime.coordinator?.identity?.id) { _, id in
             draftAccountID = id
@@ -790,22 +821,28 @@ struct SharingPersonRow: View {
     var mode: GraphMode = .now
 
     var body: some View {
+        // A departing List cell can be reevaluated after the coordinator removed its grants.
+        let present = coordinator.connections.contains { $0.id == connection.id && $0.hasAcceptedSharing }
+            || coordinator.acceptedPreviews.contains { $0.id == connection.id }
         let snapshot = coordinator.summarySnapshot(connectionID: connection.id)
         let scopes = connection.displayScopes
-        let status = coordinator.cardStatus(for: connection, snapshot: snapshot)
+        let status = present ? coordinator.cardStatus(for: connection, snapshot: snapshot) : .unavailable
         let hideDecorations = coordinator.hidesInitialDecorations(for: connection, status: status)
         SharingCardSummary(
             name: connection.peer(of: coordinator.identity?.id ?? "")?.displayName ?? "",
             snapshot: snapshot,
             updatedAt: status.timestamp,
             mode: scopes.contains(.today) ? mode : .now,
-            status: SharingConnection.sharingStatus(for: scopes),
+            status: status.headline(for: scopes),
             setupCaption: status.caption,
             streak: hideDecorations ? nil : coordinator.streak(connectionID: connection.id),
             previousDays: status.previousDays,
             historyOnly: !scopes.contains(.today),
+            reservesCaption: !scopes.isDisjoint(with: [.today, .history]),
             placeholderNameColor: hideDecorations ? nil : coordinator.senderNameColor(connectionID: connection.id)?.color(in: scheme)
         )
+        .opacity(present ? 1 : 0)
+        .animation(nil, value: present)
     }
 
 }
@@ -828,6 +865,7 @@ private struct SharingCardSummary: View {
     var streak: CalorieCardSnapshot.StreakSummary? = nil
     var previousDays: Int? = nil
     var historyOnly = false
+    var reservesCaption = false
     var placeholderNameColor: Color? = nil
 
     var body: some View {
@@ -839,6 +877,8 @@ private struct SharingCardSummary: View {
             SharingSummaryColumns {
                 graph(energy: appearance == nil ? nil : values?.energy, appearance: appearance, goalReached: goalReached)
                     .opacity(appearance == nil ? 0.65 : 1)
+                    .animation(appearance == nil ? nil : rowAnimation, value: values)
+                    .transaction { if appearance == nil { $0.animation = nil } }
                     .accessibilityHidden(true)
             } content: {
                 VStack(alignment: .leading, spacing: 1) {
@@ -850,39 +890,49 @@ private struct SharingCardSummary: View {
                     if let snapshot {
                         if snapshot.isSupported, let values {
                             SharingPersonBalance(balance: values.balance, unit: snapshot.energyUnit.rawValue)
+                                .animation(rowAnimation, value: values.balance)
+                                .transition(.sharingContent())
                         } else {
                             Text("Card unavailable").font(.body).foregroundStyle(.secondary)
+                                .transition(.sharingContent())
                         }
                     } else {
                         Text(status)
+                            .transition(.sharingContent())
+                            .accessibilityLabel(status == "No update yet" ? Text("No update yet today") : Text(status))
                             .font(.body)
                             .foregroundStyle(.secondary)
                     }
                     if historyOnly, let snapshot, snapshot.isSupported {
                         Text(snapshot.dayTitle())
+                            .transition(.sharingContent())
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else if let updatedAt {
                         SharingUpdateLabel(date: updatedAt, style: previousDays.map(SharingUpdateLabel.Style.lastShared) ?? .updated)
                             .font(.caption.weight(.regular))
                             .foregroundStyle(previousDays != nil ? Color.red : Color.secondary)
+                            .transition(.sharingContent())
                     } else if snapshot == nil, let setupCaption {
                         Text(setupCaption)
+                            .transition(.sharingContent())
                             .font(.caption.weight(.regular))
                             .foregroundStyle(.secondary)
+                    } else if reservesCaption {
+                        Text(verbatim: " ").font(.caption).hidden().accessibilityHidden(true)
                     }
                 }
+                .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: appearance != nil)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             if let streak {
                 SharingStreakBadge(streak: streak, placement: .overview)
                     .font(SharingSummaryRowMetrics.valueFont)
+                    .animation(rowAnimation, value: streak)
+                    .transition(.sharingContent())
             }
         }
-        .animation(rowAnimation, value: mode)
-        .animation(rowAnimation, value: values)
-        .animation(rowAnimation, value: streak)
-        .animation(rowAnimation, value: previousDays)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: streak != nil)
         .accessibilityElement(children: .combine)
         .accessibilityValue(
             goalReached.map { $0 ? Text("Goal reached") : Text("Goal not reached") }
@@ -1078,7 +1128,7 @@ extension SharingConnection {
     static func sharingStatus(for scopes: Set<SharingScope>) -> LocalizedStringResource {
         if scopes.isEmpty { return "Sharing paused" }
         if scopes.isDisjoint(with: [.today, .history]) { return "No calorie cards shared" }
-        return scopes.contains(.today) ? "No update yet today" : "No shared days yet"
+        return scopes.contains(.today) ? "No update yet" : "No shared days yet"
     }
 
 }
@@ -1188,6 +1238,7 @@ extension SharingRowStatesGallery {
                     snapshot: snapshot,
                     updatedAt: snapshot?.isSupported == true ? snapshot?.capturedAt : nil,
                     status: status,
+                    reservesCaption: true,
                     placeholderNameColor: settings.weightGoal == .lose ? settings.burnedColor : settings.consumedColor
                 )
             }

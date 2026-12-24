@@ -1,6 +1,30 @@
 import Foundation
 import SQLiteData
 
+/// The same build setting supplies this Info.plist value and the signed CloudKit entitlement.
+enum SharingEnvironment: String, Sendable {
+    case production = "Production"
+    case development = "Development"
+
+    static let configured = (Bundle.main.object(forInfoDictionaryKey: "CountSharingCloudEnvironment") as? String)
+        .flatMap(SharingEnvironment.init(rawValue:))
+
+    static func root() throws -> URL {
+        try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                    appropriateFor: nil, create: true)
+            .appendingPathComponent("Count/Sharing", isDirectory: true)
+    }
+
+    func directory(in root: URL) -> URL {
+        root.appendingPathComponent(rawValue, isDirectory: true)
+    }
+
+    // Existing physical installations keep their profile, opt-in and publisher identity.
+    func key(_ name: String) -> String {
+        self == .production ? name : "Development." + name
+    }
+}
+
 @Table("sharingAccounts")
 /// Row that stores one account's local sharing state.
 struct StoredSharingAccount: Identifiable, Equatable, Sendable {
@@ -19,7 +43,7 @@ final class SharingStore {
     private let database: any DatabaseWriter
 
     /// Opens the database at the given path, or a temporary database, then runs its migrations.
-    init(path: String? = nil) throws {
+    init(path: String? = nil, legacyProduction: Bool = false) throws {
 
         let database = try path.map { try DatabaseQueue(path: $0) } ?? DatabaseQueue()
         var migrator = DatabaseMigrator()
@@ -44,6 +68,29 @@ final class SharingStore {
                 ) STRICT
                 """
             )
+        }
+        if legacyProduction {
+            // Old installations could have cached two environments in one row. Rediscover
+            // active peers from CloudKit, retaining local decisions and revocation retries.
+            migrator.registerMigration("Rebuild unscoped sharing cache") { db in
+                for record in try StoredSharingAccount.fetchAll(db) {
+                    var state = try Self.decode(record)
+                    let pending = Set(state.pendingMutations.map { $0.connection.id })
+                        .union(state.pendingRevocations.map(\.connectionID))
+                    state.connections.removeAll { !$0.removed && !pending.contains($0.id) }
+                    state.snapshots = []
+                    state.senderCalendars = [:]
+                    state.senderNameColors = [:]
+                    state.lastTodayUpdates = [:]
+                    state.unverifiedGrants = Set(state.connections.flatMap { connection in
+                        connection.grants.map { SharingGrantKey(connection.id, $0) }
+                    })
+                    state.publisherLease = nil
+                    let payload = String(decoding: try JSONEncoder().encode(state), as: UTF8.self)
+                    try db.execute(sql: "UPDATE sharingAccounts SET payload = ? WHERE id = ?",
+                                   arguments: [payload, record.id])
+                }
+            }
         }
         try migrator.migrate(database)
         self.database = database
@@ -203,21 +250,22 @@ extension SharingStore {
 extension SharingStore {
 
     /// Creates the protected sharing database in Application Support.
-    static func persistent() throws -> SharingStore {
-
-        let directory = try FileManager.default.url(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask,
-            appropriateFor: nil,
-            create: true
-        ).appendingPathComponent("Count/Sharing", isDirectory: true)
+    static func persistent(environment: SharingEnvironment, root: URL) throws -> SharingStore {
+        // Only Production inherits the original SQLite file, including its journal and
+        // outstanding consent changes. Neither reader reuses unscoped download tokens.
+        let production = environment == .production
+        let directory = production ? root : environment.directory(in: root)
         try FileManager.default.createDirectory(
             at: directory,
             withIntermediateDirectories: true,
             attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
         )
         let file = directory.appendingPathComponent("sharing.sqlite")
-        let store = try SharingStore(path: file.path)
+        let store = try SharingStore(path: file.path, legacyProduction: production)
+        let obsolete = root.appendingPathComponent("CloudCache", isDirectory: true)
+        if production, FileManager.default.fileExists(atPath: obsolete.path) {
+            try FileManager.default.removeItem(at: obsolete)
+        }
         try FileManager.default.setAttributes(
             [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
             ofItemAtPath: file.path

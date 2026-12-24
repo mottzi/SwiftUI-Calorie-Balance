@@ -26,6 +26,15 @@ struct SharingPermissionDraft {
     var additions: Set<SharingScope> { scopes.subtracting(acceptedScopes) }
     var reductions: Set<SharingScope> { acceptedScopes.subtracting(scopes) }
 
+    /// A decision in this same sheet must keep unrelated, unsaved switch changes.
+    func afterReview(of connection: SharingConnection, accountID: String?) -> Self {
+        var updated = Self(connection: connection, accountID: accountID)
+        if today != baselineScopes.contains(.today) { updated.today = today }
+        if history != baselineScopes.contains(.history) { updated.history = history }
+        if goals != baselineScopes.contains(.goals) { updated.goals = goals }
+        return updated
+    }
+
     func matches(_ connection: SharingConnection) -> Bool {
         connection.scopes == acceptedScopes && connection.proposal == proposal
     }

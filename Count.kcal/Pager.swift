@@ -135,6 +135,18 @@ struct Pager: View {
         // Keep navigation attached while onboarding replaces the dashboard.
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(AppSettings.showWelcome ? .hidden : .visible, for: .navigationBar)
+        .navigationDestination(for: DashboardRoute.self) { route in
+            switch route {
+            case .sharing:
+                SharingOverviewView(runtime: .shared) {
+                    guard let day = navigation.page(for: .now),
+                          let snapshot = CalorieCardSnapshotBuilder.buildForTodayDisplay(from: day, settings: AppSettings)
+                    else { return nil }
+                    return (snapshot, SharingStreakBuilder.summary(streak, settings: AppSettings))
+                }
+                .environment(\.dashboardContentWidth, 0)
+            }
+        }
         .navigationDestination(isPresented: $showSettings) { settingsDestination }
         .safeAreaPadding(.top, AppSettings.showWelcome ? 0 : 10)
     }
@@ -245,11 +257,14 @@ extension Pager {
                     }
                 }
             } else {
-                ContentUnavailableView(
-                    "Calorie data incomplete",
-                    systemImage: "gear.badge.xmark",
-                    description: Text("Set up calorie data and goals")
-                )
+                ContentUnavailableView {
+                    Label("Calorie data incomplete", systemImage: "gear.badge.xmark")
+                } description: {
+                    Text("Set up calorie data and goals")
+                } actions: {
+                    Button("Settings") { showSettings = true }
+                        .buttonStyle(.borderedProminent)
+                }
                 .padding(.top, 35)
             }
         }

@@ -8,6 +8,72 @@ import Testing
 /// Coordinator and fake transport protocol tests.
 struct SharingProtocolTests {
 
+    @Test
+    func sharingStoresSeparateEnvironmentsAndRefreshLegacyCardsOnce() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let legacy = root.appendingPathComponent("CloudCache")
+        try FileManager.default.createDirectory(at: legacy, withIntermediateDirectories: true)
+        try Data([1]).write(to: legacy.appendingPathComponent("old.json"))
+        let account = SharingFixtures.alice.id
+        let pair = try SharingTestPair()
+        let id = try await pair.connect(scopes: [.today])
+        try await pair.bob.takeOverPublisher()
+        try await pair.bob.publish(snapshot: pair.snapshot())
+        await pair.alice.refresh()
+        let saved = pair.alice.state
+        #expect(!saved.snapshots.isEmpty)
+        try SharingStore(path: root.appendingPathComponent("sharing.sqlite").path).save(saved, accountID: account)
+        let development = try SharingStore.persistent(environment: .development, root: root)
+        #expect(try development.load(accountID: account) == SharingLocalState())
+        #expect(FileManager.default.fileExists(atPath: legacy.path))
+        var testState = SharingLocalState()
+        testState.invitationWithdrawals.insert(UUID())
+        try development.save(testState, accountID: account)
+        let production = try SharingStore.persistent(environment: .production, root: root)
+        let clean = try production.load(accountID: account)
+        #expect(clean.connections.isEmpty && clean.snapshots.isEmpty && clean.publisherLease == nil)
+        #expect(clean.invitationWithdrawals.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: legacy.path))
+        let restarted = SharingCoordinator(store: production, transport: pair.aliceTransport,
+                                           deviceID: pair.alice.deviceID, clock: { pair.time.now })
+        await restarted.refresh()
+        #expect(restarted.connections.first?.id == id)
+        #expect(restarted.cachedSnapshots == saved.snapshots)
+        let reopened = try SharingStore.persistent(environment: .production, root: root)
+        #expect(try reopened.load(accountID: account).snapshots == saved.snapshots)
+        #expect(try development.load(accountID: account) == testState)
+        #expect(SharingEnvironment.production.directory(in: root) != SharingEnvironment.development.directory(in: root))
+        #expect(SharingEnvironment.production.key("sharing.used") == "sharing.used")
+        #expect(SharingEnvironment.development.key("sharing.used") != "sharing.used")
+    }
+
+    @Test
+    func cacheMigrationPreservesOfflineRevocations() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let pair = try SharingTestPair()
+        let id = try await pair.connect(scopes: [.today, .history])
+        pair.bobTransport.status = .uncertain
+        try await pair.bob.changeScopes(connectionID: id, to: [.today])
+        let old = pair.bob.state
+        #expect(!old.pendingRevocations.isEmpty && !old.pendingMutations.isEmpty)
+        let account = SharingFixtures.bob.id
+        try SharingStore(path: root.appendingPathComponent("sharing.sqlite").path).save(old, accountID: account)
+        let store = try SharingStore.persistent(environment: .production, root: root)
+        let migrated = try store.load(accountID: account)
+        #expect(migrated.pendingRevocations == old.pendingRevocations)
+        #expect(migrated.pendingMutations == old.pendingMutations)
+        #expect(migrated.connections.first?.id == id)
+        pair.bobTransport.status = .available(SharingFixtures.bob)
+        let restored = SharingCoordinator(store: store, transport: pair.bobTransport,
+                                          deviceID: pair.bob.deviceID, clock: { pair.time.now })
+        await restored.refresh()
+        #expect(restored.pendingRevocations.isEmpty)
+        #expect(pair.server.connections[id]?.scopes == [.today])
+    }
+
     @Test(arguments: ["accept", "decline", "cancel", "expire", "scopes", "proposal", "expiry", "account"])
     func localInvitationReplyRequiresExactOwnerProposal(_ scenario: String) async throws {
         let pair = try SharingTestPair()
@@ -2454,7 +2520,7 @@ struct SharingProtocolTests {
         #expect(pair.bob.cachedSnapshots.count == 1)
         pair.bobTransport.connectionFetchError = CKError(code)
         await pair.bob.refresh()
-        #expect(pair.bob.cardStatus(connectionID: id) == .unavailable)
+        #expect(pair.bob.cardStatus(connectionID: id) == .temporarilyUnavailable)
         #expect(pair.bob.cachedSnapshots.isEmpty)
         #expect(pair.bob.connections == [connection])
         #expect(pair.bob.state.pendingMutations.isEmpty)

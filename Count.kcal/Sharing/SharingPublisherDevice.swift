@@ -6,11 +6,11 @@ import Security
 enum SharingPublisherDevice {
 
     /// Returns this device-only Keychain identifier, creating it if needed.
-    static func identifier() throws -> UUID {
+    static func identifier(environment: SharingEnvironment) throws -> UUID {
 
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "com.count.kcal.sharing.publisher",
+            kSecAttrService as String: environment.key("com.count.kcal.sharing.publisher"),
             kSecAttrAccount as String: "device-identifier",
             kSecAttrSynchronizable as String: false,
             kSecReturnData as String: true,

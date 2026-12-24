@@ -98,7 +98,7 @@ struct SharedCalorieWeek {
     let days: [Day]
 
     /// Selects the latest matching capture per sender day and marks the streak up to yesterday.
-    init(snapshots: [CalorieCardSnapshot], now: Date = .now) {
+    init(snapshots: [CalorieCardSnapshot], includeToday: Bool = true, now: Date = .now) {
         let snapshots = snapshots.filter { $0.isSupported }
         let latest = snapshots.max { $0.capturedAt < $1.capturedAt }
         let calendar = latest?.senderCalendar ?? Calendar(identifier: .gregorian)
@@ -119,7 +119,7 @@ struct SharedCalorieWeek {
                   snapshot.now.consumed > 0, snapshot.now.visibleGoalReached == true else { break }
             days[index].isInCurrentStreak = true
         }
-        self.days = days
+        self.days = includeToday ? days : Array(days.dropLast())
     }
 
     /// A sender-local day with its optional card and completed-streak membership.
@@ -130,31 +130,58 @@ struct SharedCalorieWeek {
     }
 }
 
+/// The chart and cards use the same permitted dates. A real zero still counts as a day.
+struct SharedCardDisplay {
+    let today: CalorieCardSnapshot?
+    let history: [CalorieCardSnapshot]
+    let chart: SharedCalorieWeek?
+
+    init(scopes: Set<SharingScope>, today: CalorieCardSnapshot?, history: [CalorieCardSnapshot], now: Date = .now) {
+        let includesToday = scopes.contains(.today)
+        self.today = includesToday && today?.isSupported == true ? today : nil
+        guard scopes.contains(.history), !includesToday || self.today != nil else {
+            chart = nil
+            self.history = []
+            return
+        }
+
+        let previous = history.filter(\.isSupported)
+        let week = SharedCalorieWeek(
+            snapshots: previous + [self.today].compactMap { $0 }, includeToday: includesToday, now: now
+        )
+        let dates = week.days.dropLast(includesToday ? 1 : 0)
+        let cards = dates.reversed().compactMap(\.snapshot)
+        let complete = cards.count == SharingDateWindow.historyDayCount
+            && (!includesToday || week.days.last?.snapshot?.senderLocalDate == self.today?.senderLocalDate)
+        chart = complete ? week : nil
+        self.history = complete ? cards : (includesToday ? [] : previous)
+    }
+}
+
 /// The dashboard chart drawing with sender values and no day-selection action.
 struct SharedWeekBalanceChart: View {
     @Environment(\.colorScheme) private var scheme
-    let snapshots: [CalorieCardSnapshot]
+    let week: SharedCalorieWeek
 
     var body: some View {
-        let week = SharedCalorieWeek(snapshots: snapshots)
         WeekBalanceChartContent(
-            dataPoints: week.days.map { day in
+            dataPoints: week.days.compactMap { day in
+                guard let snapshot = day.snapshot else { return nil }
                 let isToday = day.id == week.today
-                let values = isToday ? day.snapshot?.midnight ?? day.snapshot?.now : day.snapshot?.now
-                let energy = values?.energy ?? EnergyBalance(active: 0, resting: 0, restingRemaining: 0, consumed: 0)
-                let snapshot = day.snapshot
+                let values = isToday ? snapshot.midnight ?? snapshot.now : snapshot.now
+                let energy = values.energy
                 return .init(
                     id: day.id,
                     energy: energy,
                     color: WeekBalanceChartContent.VBarBalanceGraph.barColor(
                         energy: energy,
                         isToday: isToday,
-                        goalReached: values?.visibleGoalReached == true,
-                        burned: snapshot?.appearance.burned.color(in: scheme) ?? .secondary,
-                        consumed: snapshot?.appearance.consumed.color(in: scheme) ?? .secondary
+                        goalReached: values.visibleGoalReached == true,
+                        burned: snapshot.appearance.burned.color(in: scheme),
+                        consumed: snapshot.appearance.consumed.color(in: scheme)
                     ),
                     isInCurrentStreak: day.isInCurrentStreak,
-                    isLoaded: snapshot != nil
+                    isLoaded: true
                 )
             },
             selectedDay: week.today,
