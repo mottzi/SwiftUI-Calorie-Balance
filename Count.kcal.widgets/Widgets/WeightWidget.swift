@@ -126,7 +126,8 @@ private struct WeightWidgetContent: View {
 
     var body: some View {
         let headerHeight: CGFloat = 44
-        let headerInset: CGFloat = family == .systemSmall ? 14 : 18
+        let headerInset: CGFloat = family == .systemSmall ? 13 : 18
+        let chartTrailingInset: CGFloat = family == .systemSmall ? 7 : 13
         Group {
             if history.validData(entry.page).isEmpty {
                 WeightWidgetEmptyState(failed: entry.failed)
@@ -137,25 +138,24 @@ private struct WeightWidgetContent: View {
                     }
                     .padding(.top, family == .systemSmall ? 6 : 10)
                     .padding(.leading, family == .systemSmall ? 8 : 15)
-                    .padding(.trailing, family == .systemSmall ? 7 : 13)
+                    .padding(.trailing, chartTrailingInset)
                     .padding(.bottom, 6)
             }
         }
         .padding(.top, headerHeight)
         .overlayPreferenceValue(WeightPlotFrame.self) { plot in
             GeometryReader { geometry in
-                // Align the average with the plot, excluding the variable-width axis labels.
-                let trailing = plot.map { geometry.size.width - geometry[$0].maxX } ?? headerInset
-                WeightWidgetHeader(
-                    page: entry.page,
-                    average: history.average(for: entry.page),
-                    latestWeight: history.latestWeight,
-                    latestWeightDate: history.latestWeightDate
-                )
-                .frame(height: headerHeight)
-                .padding(.leading, headerInset)
-                .padding(.trailing, trailing)
-                .accessibilitySortPriority(1)
+                // End the header halfway across the Y-axis label column, excluding the outer margin.
+                let trailing = plot.map { anchor in
+                    let axisWidth = geometry.size.width - chartTrailingInset - geometry[anchor].maxX
+                    return chartTrailingInset + axisWidth / 2
+                } ?? headerInset
+                let width = max(0, geometry.size.width - headerInset - trailing)
+                WeightWidgetHeader(page: entry.page, width: width)
+                    .frame(height: headerHeight)
+                    .padding(.leading, headerInset)
+                    .padding(.trailing, trailing)
+                    .accessibilitySortPriority(1)
             }
         }
         .padding(.top, family == .systemSmall ? 9 : 12)
@@ -177,48 +177,102 @@ private struct WeightWidgetContent: View {
 private struct WeightWidgetHeader: View {
     @Environment(\.widgetFamily) private var family
     @EnvironmentObject private var settings: Settings
+    @Environment(WeightHistory.self) private var history
 
     let page: WeightPage
-    let average: Double
-    let latestWeight: Double?
-    let latestWeightDate: Date?
+    let width: CGFloat
 
     private var small: Bool { family == .systemSmall }
     private var unit: String { settings.weightUnit == .lbs ? "lbs" : "kg" }
-
-    var body: some View {
-        HStack(alignment: .bottom, spacing: 0) {
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(verbatim: weight(latestWeight))
-                        .font(.system(size: small ? 21 : 25, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Color("TextColor"))
-                    Text(verbatim: unit)
-                        .font(.system(size: small ? 11 : 13, weight: .medium))
-                }
-
-                Text(latestWeightDate?.relative ?? String(localized: "Last Sample"))
-            }
-            .accessibilityElement(children: .combine)
-
-            Spacer(minLength: 6)
-
-            VStack(alignment: .trailing, spacing: 1) {
-                Text(verbatim: averageText)
-                    .font(.system(size: small ? 18 : 21, weight: .medium, design: .rounded))
-                Text(page == .weekly ? "7-day avg." : "30-day avg.")
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(page == .weekly ? "Weekly average" : "Monthly average")
-            .accessibilityValue(Text(verbatim: average == 0 ? averageText : "\(averageText) \(unit)"))
-        }
-        .font(.system(size: small ? 11 : 12))
-        .foregroundStyle(Color("SecondaryTextColor"))
-        .lineLimit(1)
-        .minimumScaleFactor(0.75)
+    private var measuredToday: Bool {
+        history.latestWeightDate.map { Calendar.current.isDateInToday($0) } ?? false
     }
 
-    private var averageText: String { weight(average == 0 ? nil : average) }
+    var body: some View {
+        HStack(spacing: 0) {
+            latestMeasurement
+            Spacer(minLength: small ? 4 : 12)
+            averageSummary
+                .frame(width: small ? max(38, width * 0.36) : width * 0.54, alignment: .trailing)
+        }
+        .foregroundStyle(Color("SecondaryTextColor"))
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+    }
+
+    private var latestMeasurement: some View {
+        let date = history.latestWeightDate?.relative ?? String(localized: "Last Sample")
+        let value = weight(history.latestWeight)
+        let size: CGFloat = measuredToday ? (small ? 32 : 40) : (small ? 24 : 26)
+        let unitSize: CGFloat = small ? (value.count > 4 ? 10 : 13) : 18
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: small ? 2.5 : 4) {
+                Text(verbatim: value)
+                    .font(.system(size: size, weight: .semibold, design: .rounded))
+                    .minimumScaleFactor(0.4)
+                    .tracking(small ? -0.9 : -1.25)
+                    .foregroundStyle(Color("TextColor"))
+                if history.latestWeight != nil {
+                    Text(verbatim: unit)
+                        .font(.system(size: unitSize, weight: .medium, design: .rounded))
+                        .fixedSize()
+                }
+            }
+
+            if !measuredToday {
+                Text(date)
+                    .font(.system(size: small ? 11 : 12))
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(date))
+        .accessibilityValue(Text(verbatim: history.latestWeight == nil ? value : "\(value) \(unit)"))
+    }
+
+    private var averageSummary: some View {
+        let average = history.average(for: page)
+        let value = weight(average == 0 ? nil : average)
+        let label = Text(page == .weekly ? "7-day avg." : "30-day avg.")
+            .font(.system(size: small ? 10 : 13, weight: .medium))
+        let number = Text(verbatim: value)
+            .font(.system(size: small ? 16 : 21, weight: .semibold, design: .rounded))
+            .foregroundStyle(Color("TextColor").opacity(0.9))
+
+        return Group {
+            if small {
+                VStack(alignment: .trailing, spacing: 0) {
+                    label
+                    number
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    if average != 0 {
+                        averageLine
+                    }
+                    label
+                    number
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(page == .weekly ? "Weekly average" : "Monthly average")
+        .accessibilityValue(Text(verbatim: average == 0 ? value : "\(value) \(unit)"))
+    }
+
+    private var averageLine: some View {
+        let color: Color = switch history.trend(for: page) {
+        case .orderedAscending: settings.burnedColor
+        case .orderedDescending: settings.consumedColor
+        default: Color(white: 0.22)
+        }
+        return HStack(spacing: 3) {
+            ForEach(0..<4) { _ in
+                Rectangle().frame(width: 2.5, height: 2)
+            }
+        }
+        .foregroundStyle(color.opacity(0.8))
+        .alignmentGuide(.firstTextBaseline) { _ in 6 }
+    }
 
     private func weight(_ value: Double?) -> String {
         value?.formatted(.number.precision(.fractionLength(1))) ?? "–"
