@@ -31,6 +31,11 @@ final class DayPager {
             pages.append(model(for: day))
         }
         updateWeek(for: today)
+        // Keep the first calendar jump animated even when it spans whole weeks.
+        // Browsing other months still leaves the swipe range untouched.
+        if let month = Calendar.current.dateInterval(of: .month, for: today) {
+            ensurePagesForSelection(month.start.weekStartDate)
+        }
     }
 
     /// Keeps programmatic navigation intent with the selected date.

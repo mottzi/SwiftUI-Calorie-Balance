@@ -9,7 +9,8 @@ struct CalendarPagingTests {
     @available(iOS 18, *)
     @MainActor @Test(.serialized, arguments: [
         [25, 18, 11, 17, 23, 29, 8, 25, 18, 11],
-        [25, 1, 25, 24, 25]
+        [25, 1, 25, 24, 25],
+        [25, 4, 11, 18, 2, 25, 23, 25]
     ])
     func calendarJumpsKeepBothStripsAligned(days: [Int]) async throws {
 
@@ -39,7 +40,7 @@ struct CalendarPagingTests {
             #expect(navigation.selectedDay == target)
         }
 
-        // Two consecutive seven-day jumps prepend pages without changing the horizontal offsets.
+        // Inserting whole weeks can put the destination at the old page's offset.
         for day in days {
             let target = calendar.date(byAdding: .day, value: day - 25, to: today)!
             select(target)
@@ -107,6 +108,25 @@ struct CalendarPagingTests {
         #expect(CalendarPageMotion(offset: 0, width: 0, origin: nil).index == nil)
     }
 
+    @Test func aSwipeDuringTheReturnToTodayMovesAtMostOneDay() {
+        let width: CGFloat = 402
+        let today = 41 * width
+        for direction: CGFloat in [-1, 1] {
+            // The jump is still showing an intermediate date under the finger.
+            let origin = (24 - direction * 0.45) * width
+            func page(travel: CGFloat, velocity: CGFloat) -> CGFloat {
+                CalendarPagingBehavior.destination(
+                    original: today, native: 24 * width, travel: travel,
+                    pageWidth: width, contentWidth: 56 * width,
+                    interruptedOrigin: origin, velocity: velocity
+                )
+            }
+            #expect(page(travel: 0, velocity: 0) == today)
+            #expect(page(travel: direction * 100, velocity: 0) == today + direction * width)
+            #expect(page(travel: direction * 20, velocity: direction) == today + direction * width)
+        }
+    }
+
     @MainActor @Test(arguments: [-4, -1, 0, 1, 4])
     func selectingDaysWithinPreparedWeekKeepsScrollTargetsStable(weekOffset: Int) {
         let calendar = Calendar.current
@@ -131,6 +151,18 @@ struct CalendarPagingTests {
             #expect(navigation.pages.map(\.id) == targets)
             #expect(navigation.page(for: day) != nil)
         }
+    }
+
+    @MainActor @Test func openingMonthKeepsDayAndWeekOffsetsStable() {
+        let calendar = Calendar.current
+        let today = calendar.date(from: DateComponents(year: 2026, month: 12, day: 25))!
+        let navigation = DayPager(past: 5, future: 1, today: today)
+        let firstDay = navigation.pages.first?.id
+        let firstWeek = navigation.balanceWeeks.first?.id
+        let first = calendar.date(byAdding: .day, value: -21, to: today)!
+        navigation.ensurePagesForSelection(first)
+        #expect(navigation.pages.first?.id == firstDay)
+        #expect(navigation.balanceWeeks.first?.id == firstWeek)
     }
 
     @MainActor @Test func initialWeekAlreadyHasStableScrollTargets() {

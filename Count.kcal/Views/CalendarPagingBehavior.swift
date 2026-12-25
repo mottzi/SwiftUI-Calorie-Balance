@@ -21,8 +21,9 @@ struct CalendarPagingBehavior: ScrollTargetBehavior {
     let travel: CGFloat
     let origin: CGFloat?
     let isScrolling: Bool
+    let interruptedAnchor: CGFloat?
 
-    /// Adjusts the native target only if a horizontal drag started at a page boundary.
+    /// Keep the normal paging rules unless a swipe took over a calendar jump.
     func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
 
         PagingScrollTargetBehavior().updateTarget(&target, context: context)
@@ -31,14 +32,19 @@ struct CalendarPagingBehavior: ScrollTargetBehavior {
         guard let origin else { return }
         guard context.axes.contains(.horizontal), width > 0 else { return }
         guard abs(context.originalTarget.rect.width - width) <= 0.5 else { return }
-        guard abs(origin - (origin / width).rounded() * width) <= 0.5 else { return }
-        guard abs(origin - context.originalTarget.rect.minX) <= 0.5 else { return }
+        let start = context.originalTarget.rect.minX
+        if interruptedAnchor == nil {
+            guard abs(origin - (origin / width).rounded() * width) <= 0.5,
+                  abs(origin - start) <= 0.5 else { return }
+        }
         target.rect.origin.x = Self.destination(
-            original: context.originalTarget.rect.minX,
+            original: interruptedAnchor ?? start,
             native: target.rect.minX,
             travel: travel,
             pageWidth: width,
-            contentWidth: context.contentSize.width
+            contentWidth: context.contentSize.width,
+            interruptedOrigin: interruptedAnchor == nil ? nil : origin,
+            velocity: context.velocity.dx
         )
     }
 
@@ -63,13 +69,21 @@ extension CalendarPagingBehavior {
         native: CGFloat,
         travel: CGFloat,
         pageWidth: CGFloat,
-        contentWidth: CGFloat
+        contentWidth: CGFloat,
+        interruptedOrigin: CGFloat? = nil,
+        velocity: CGFloat = 0
     ) -> CGFloat {
 
         guard pageWidth > 0 else { return original }
         let start = (original / pageWidth).rounded() * pageWidth
+        // A swipe interrupted a jump. Carry the flick direction to the requested
+        // date without treating a stationary snap to the nearest page as a flick.
         let destination: CGFloat
-        if abs(native - start) <= 0.5, abs(travel) >= 100 {
+        if let origin = interruptedOrigin {
+            let flick = (native - origin) * velocity > 0 && abs(native - origin) > 0.5
+            let direction = flick ? velocity : thresholdTravel(travel)
+            destination = start + (direction == 0 ? 0 : direction > 0 ? pageWidth : -pageWidth)
+        } else if abs(native - start) <= 0.5, abs(travel) >= 100 {
             destination = start + (travel > 0 ? pageWidth : -pageWidth)
         } else {
             destination = native

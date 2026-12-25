@@ -186,9 +186,9 @@ extension View {
 extension View {
 
     @ViewBuilder
-    fileprivate func calendarScrollTargetBehavior(travel: CGFloat, origin: CGFloat?, isScrolling: Bool) -> some View {
+    fileprivate func calendarScrollTargetBehavior(_ behavior: CalendarPagingBehavior) -> some View {
         if #available(iOS 18.4, *) {
-            scrollTargetBehavior(CalendarPagingBehavior(travel: travel, origin: origin, isScrolling: isScrolling))
+            scrollTargetBehavior(behavior)
         } else {
             scrollTargetBehavior(.paging)
         }
@@ -203,7 +203,8 @@ private struct CalendarPaging<Page: Identifiable>: ViewModifier where Page.ID ==
     @State private var destination: ScrollPosition
     @State private var phase: ScrollPhase = .idle
     @State private var gestureSelection: Date?
-    @State private var interruptedTarget: Date?
+    @State private var redirected = false
+    @State private var interruptedAnchor: CGFloat?
     @State private var travel: CGFloat = 0
     @State private var dragOrigin: CGFloat?
 
@@ -237,15 +238,16 @@ private struct CalendarPaging<Page: Identifiable>: ViewModifier where Page.ID ==
     func body(content: Content) -> some View {
         ScrollViewReader { proxy in
             content
-                .calendarScrollTargetBehavior(
+                .calendarScrollTargetBehavior(CalendarPagingBehavior(
                     travel: travel,
                     origin: dragOrigin,
-                    isScrolling: phase == .interacting || phase == .decelerating
-                )
+                    isScrolling: phase == .interacting || phase == .decelerating,
+                    interruptedAnchor: interruptedAnchor
+                ))
                 // Keep the destination one-way. Writing native drag updates back to the
                 // last animated position can reset the offset in the middle of a swipe.
                 .scrollPosition(.constant(destination), anchor: .center)
-                .animation(animated && !reduceMotion ? .smooth : nil, value: destination)
+                .animation(animated && !reduceMotion ? .easeOut(duration: 0.26) : nil, value: destination)
                 .onScrollGeometryChange(for: CalendarPageMotion.self) { geometry in
                     CalendarPageMotion(
                         offset: geometry.contentOffset.x,
@@ -255,14 +257,11 @@ private struct CalendarPaging<Page: Identifiable>: ViewModifier where Page.ID ==
                     )
                 } action: { previous, current in
                     if travel != current.travel { travel = current.travel }
-                    if current.aligned && !previous.aligned { finishInterruptedScroll(using: proxy) }
-                    guard dragOrigin != nil, phase == .interacting || phase == .decelerating,
+                    guard dragOrigin != nil, interruptedAnchor == nil,
+                          phase == .interacting || phase == .decelerating,
                           let index = current.index, pages.indices.contains(index),
                           index != previous.index || current.aligned else { return }
-                    let id = pages[index].id
-                    guard id != selection else { return }
-                    gestureSelection = id
-                    onSelect(id)
+                    selectPage(at: index)
                 }
                 .onChange(of: Request(selection: selection, first: pages.first?.id)) { previous, current in
                     // A swipe updates the other strip. Its own native deceleration must remain uninterrupted.
@@ -270,48 +269,84 @@ private struct CalendarPaging<Page: Identifiable>: ViewModifier where Page.ID ==
                     guard current.selection != gestureSelection || current.first != previous.first else { return }
                     // A tap takes precedence over any remaining momentum from a swipe.
                     dragOrigin = nil
+                    interruptedAnchor = nil
                     travel = 0
-                    let moves = previous.selection != current.selection
-                    interruptedTarget = phase == .animating && moves ? selection : nil
-                    var transaction = Transaction()
-                    transaction.disablesAnimations = !moves
-                    withTransaction(transaction) { destination.scrollTo(id: selection, anchor: .center) }
+                    redirected = phase == .animating && previous.selection != current.selection
+                    if previous.selection == current.selection {
+                        // Move the existing cards with their IDs as earlier weeks are inserted.
+                        alignSelection(using: proxy)
+                    } else {
+                        destination.scrollTo(id: selection, anchor: .center)
+                    }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { oldWidth, width in
                     // After a resize the last requested date can be several swipes out of date.
                     guard oldWidth > 0, width > 0 else { return }
                     alignSelection(using: proxy)
                 }
-                .onChange(of: phase) { previous, current in
-                    if previous == .animating && current == .idle { finishInterruptedScroll(using: proxy) }
-                }
-                .onScrollPhaseChange { _, phase, context in
-                    if phase == .tracking || (phase == .interacting && dragOrigin == nil) {
-                        interruptedTarget = nil
-                        dragOrigin = context.geometry.contentOffset.x
-                        travel = 0
-                    } else if phase == .idle {
-                        dragOrigin = nil
-                        travel = 0
-                    }
-                    self.phase = phase
-                    onActivity(phase != .idle)
+                .onScrollPhaseChange { previous, current, context in
+                    updatePhase(from: previous, to: current, geometry: context.geometry)
                 }
         }
     }
 
-    // A later tap can arrive before the first animation finishes. Reapply only that
-    // tap once, even when an unchanged offset means SwiftUI omits the idle phase.
-    private func finishInterruptedScroll(using proxy: ScrollViewProxy) {
-        guard interruptedTarget == selection else { return }
-        interruptedTarget = nil
-        alignSelection(using: proxy)
+    private func selectPage(at index: Int) {
+        let id = pages[index].id
+        guard id != selection else { return }
+        gestureSelection = id
+        onSelect(id)
     }
 
-    private func alignSelection(using proxy: ScrollViewProxy) {
+    private func updatePhase(from previous: ScrollPhase, to current: ScrollPhase, geometry: ScrollGeometry) {
+        defer {
+            if previous == .animating { redirected = false }
+            phase = current
+            onActivity(current != .idle)
+        }
+        let x = geometry.contentOffset.x
+        let width = geometry.containerSize.width
+        if current == .tracking || (current == .interacting && dragOrigin == nil) {
+            dragOrigin = x
+            travel = 0
+        } else if current == .idle {
+            dragOrigin = nil
+            travel = 0
+            if let anchor = interruptedAnchor {
+                interruptedAnchor = nil
+                let motion = CalendarPageMotion(offset: x, width: width, origin: nil, leadingInset: geometry.contentInsets.leading)
+                if previous != .tracking, motion.aligned, abs(x - anchor) <= width + 0.5,
+                   let index = motion.index, pages.indices.contains(index) {
+                    selectPage(at: index)
+                } else {
+                    alignSelection()
+                }
+            }
+        }
+
+        guard previous == .animating, width > 0,
+              let index = pages.firstIndex(where: { $0.id == selection }) else { return }
+        let target = CGFloat(index) * width - geometry.contentInsets.leading
+        guard abs(x - target) >= (current == .interacting ? width / 2 : 0.5) else { return }
+        if current != .idle {
+            // Leave content under the finger alone. Apply the new origin at release.
+            interruptedAnchor = target
+        } else if redirected && abs(x - (x / width).rounded() * width) < 0.5 {
+            // A rapid second tap can leave the first animation running to its old end.
+            destination.scrollTo(id: selection, anchor: .center)
+        } else {
+            // Some inputs send idle before the first drag event.
+            dragOrigin = target
+            alignSelection()
+        }
+    }
+
+    private func alignSelection(using proxy: ScrollViewProxy? = nil) {
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
-        withTransaction(transaction) { proxy.scrollTo(selection, anchor: .center) }
+        withTransaction(transaction) {
+            proxy?.scrollTo(selection, anchor: .center)
+            destination.scrollTo(id: selection, anchor: .center)
+        }
     }
 }
 
