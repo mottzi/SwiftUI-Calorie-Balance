@@ -17,6 +17,7 @@ struct SharingPersonDetail: View {
     @EnvironmentObject private var settings: Settings
 
     @State private var mode = GraphMode.now
+    @State private var visibleDay: String?
     @State private var cancellation: SharingConnection?
 
     let runtime: SharingRuntime
@@ -45,7 +46,10 @@ struct SharingPersonDetail: View {
         SharedCardDisplay(
             scopes: connection?.scopes ?? [],
             today: coordinator.snapshots(connectionID: connectionID, scope: .today).first?.snapshot,
-            history: coordinator.snapshots(connectionID: connectionID, scope: .history).map(\.snapshot)
+            history: coordinator.snapshots(connectionID: connectionID, scope: .history).map(\.snapshot),
+            senderTimeZone: coordinator.senderMetadata(connectionID: connectionID).flatMap {
+                TimeZone(identifier: $0.timeZoneIdentifier)
+            }
         )
     }
 
@@ -53,6 +57,8 @@ struct SharingPersonDetail: View {
     var body: some View {
         let cards = cards
         let hasCards = cards.today != nil || !cards.history.isEmpty
+        let status = cardStatus
+        let showSubtitle = status.timestamp != nil || (hasCards && status != .noCards && status != .unavailable)
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 if let connection {
@@ -94,6 +100,7 @@ struct SharingPersonDetail: View {
             guard scenePhase == .active else { return }
             await runtime.observeSharingScreen(connectionID: connectionID)
         }
+        .scrollPosition(id: $visibleDay, anchor: .top)
         .softTopScrollEdge()
         .background(pageBackground(cards).ignoresSafeArea())
         .navigationTitle(navigationTitle)
@@ -117,9 +124,9 @@ struct SharingPersonDetail: View {
                         .accessibilityHint("Open sharing settings")
                     }
                 }
-                if let updatedAt = cardStatus.timestamp {
+                if showSubtitle {
                     ToolbarItem(placement: .subtitle) {
-                        updateSubtitle(date: updatedAt)
+                        updateSubtitle(status)
                             .lineLimit(1)
                             .allowsHitTesting(false)
                     }
@@ -131,7 +138,7 @@ struct SharingPersonDetail: View {
                     .sharedBackgroundVisibility(.visible)
                 }
             } else {
-                leadingToolbarTitle
+                leadingToolbarTitle(subtitle: showSubtitle ? status : nil)
                 trailingToolbarItems
             }
         }
@@ -159,30 +166,39 @@ extension SharingPersonDetail {
 
     /// Only the chart slides through a clipped boundary. Today stays fully visible as it moves.
     private func cardStack(_ cards: SharedCardDisplay) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(spacing: 0) {
-                if let week = cards.chart {
-                    SharedWeekBalanceChart(week: week)
-                        .padding(.horizontal, 4)
-                        .padding(.bottom, 20)
-                        .transition(.sharingContent(insertion: .move(edge: .top).combined(with: .opacity)))
+        // Make room before fading a new card in so it never covers the next date heading.
+        let cardInsertion: AnyTransition = reduceMotion ? .identity :
+            .opacity.animation(.easeIn(duration: 0.16).delay(0.26))
+        return LazyVStack(alignment: .leading, spacing: 0) {
+            // Keep the same top scroll target as Today and the chart arrive independently.
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(spacing: 0) {
+                    if let week = cards.chart {
+                        SharedWeekBalanceChart(week: week)
+                            .padding(.horizontal, 4)
+                            .padding(.bottom, 20)
+                            .transition(.sharingContent(insertion: .move(edge: .top).combined(with: .opacity)))
+                    }
                 }
-            }
-            .frame(maxWidth: .infinity)
-            .clipped()
-            VStack(alignment: .leading, spacing: 20) {
+                .frame(maxWidth: .infinity)
+                .clipped()
                 if let today = cards.today {
                     SharingCardSection(snapshot: today, isToday: true, mode: $mode)
                         .geometryGroup()
-                        .transition(.sharingContent())
-                }
-                ForEach(cards.history, id: \.senderLocalDate) { day in
-                    SharingCardSection(snapshot: day, isToday: false, mode: .constant(.now))
-                        .transition(.sharingContent())
+                        .transition(.sharingContent(insertion: cardInsertion))
                 }
             }
+            .id("week")
+            ForEach(cards.history, id: \.senderLocalDate) { day in
+                SharingCardSection(snapshot: day, isToday: false, mode: .constant(.now))
+                    .geometryGroup()
+                    .padding(.top, cards.today == nil && day.id == cards.history.first?.id ? 0 : 20)
+                    .transition(.sharingContent(insertion: cardInsertion))
+            }
         }
-        .animation(reduceMotion ? nil : .smooth, value: cards.chart != nil)
+        .scrollTargetLayout()
+        .animation(reduceMotion ? nil : .smooth(duration: 0.32),
+                   value: [cards.today?.senderLocalDate] + cards.history.map(\.senderLocalDate))
     }
 
     private var navigationTitle: Text {
@@ -192,14 +208,14 @@ extension SharingPersonDetail {
         return Text("")
     }
 
-    private var leadingToolbarTitle: some ToolbarContent {
+    private func leadingToolbarTitle(subtitle: SharingCoordinator.CardStatus?) -> some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(peerName)
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
-                if let updatedAt = cardStatus.timestamp {
-                    updateSubtitle(date: updatedAt)
+                if let subtitle {
+                    updateSubtitle(subtitle)
                 }
             }
             .lineLimit(1)
@@ -223,12 +239,19 @@ extension SharingPersonDetail {
         }
     }
 
-    private func updateSubtitle(date: Date) -> some View {
-        let days = cardStatus.previousDays
-        return SharingUpdateLabel(date: date, style: days.map(SharingUpdateLabel.Style.lastShared) ?? .relative)
-            .font(.caption)
-            .foregroundStyle(days != nil ? Color.red : Color.secondary)
-            .accessibilityValue(days != nil ? Text("No update yet today") : Text(""))
+    @ViewBuilder
+    private func updateSubtitle(_ status: SharingCoordinator.CardStatus) -> some View {
+        if let date = status.timestamp {
+            let days = status.previousDays
+            SharingUpdateLabel(date: date, style: days.map(SharingUpdateLabel.Style.lastShared) ?? .relative)
+                .font(.caption)
+                .foregroundStyle(days != nil ? Color.red : Color.secondary)
+                .accessibilityValue(days != nil ? Text("No update yet today") : Text(""))
+        } else if let connection {
+            Text(status.caption ?? status.headline(for: connection.displayScopes))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 
     private func showPermissions() {

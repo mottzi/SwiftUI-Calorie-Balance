@@ -321,7 +321,7 @@ struct SharingSnapshotTests {
     }
 
     @Test(arguments: [0, 1, 2, 3, 4, 5, 6])
-    func sharedCardsWaitForExactlyThePermittedDays(count: Int) throws {
+    func firstHistoryCardRevealsFixedSenderDatesEvenWhenBalanceIsZero(count: Int) throws {
         let now = date("2026-10-25T22:30:00Z")
         let sender = calendar("Asia/Tokyo")
         let today = SharingFixtures.snapshot(day: now, capturedAt: now, timeZone: sender.timeZone)
@@ -343,18 +343,25 @@ struct SharingSnapshotTests {
         }
         let both = display([.today, .history])
         #expect(both.today == today)
-        #expect(both.history.count == (count == 6 ? 6 : 0))
+        #expect(both.history == history)
         let previous = display([.history, .goals])
         #expect(previous.today == nil)
         #expect(previous.history == history)
-        if count == 6 {
+        if count > 0 {
             let seven = try #require(both.chart)
             let six = try #require(previous.chart)
             #expect(seven.days.count == 7)
             #expect(seven.days.last?.snapshot == today)
             #expect(six.days.count == 6)
             #expect(six.days.last?.snapshot?.senderLocalDate == "2026-10-25")
-            #expect(six.days.allSatisfy { $0.snapshot?.now.balance == 0 })
+            #expect(six.days.compactMap { six.balance(for: $0) } == Array(repeating: 0, count: count))
+            #expect(seven.days.compactMap(\.snapshot) == history.reversed() + [today])
+            #expect(seven.days.dropLast().map(\.id) == six.days.map(\.id))
+            let waiting = SharedCardDisplay(scopes: [.today, .history], today: nil, history: history, now: now)
+            #expect(waiting.history == history)
+            let pendingWeek = try #require(waiting.chart)
+            #expect(pendingWeek.days.map(\.id) == seven.days.map(\.id))
+            #expect(pendingWeek.days.last?.snapshot == nil)
         } else {
             #expect(both.chart == nil)
             #expect(previous.chart == nil)
@@ -362,7 +369,7 @@ struct SharingSnapshotTests {
     }
 
     @Test
-    func noPartialWeekAfterMidnightOrWithDuplicateOrIncompatibleCards() {
+    func sharedWeekKeepsItsAxisAcrossMidnightAndStaggeredPublication() throws {
         let now = date("2026-10-25T22:59:59Z")
         let sender = calendar("Europe/Zurich")
         let today = SharingFixtures.snapshot(day: now, capturedAt: now)
@@ -375,20 +382,91 @@ struct SharingSnapshotTests {
             SharedCardDisplay(scopes: [.today, .history], today: today, history: cards, now: time)
         }
         #expect(display(history, today: today, at: now).chart != nil)
-        let midnight = display(history, today: nil, at: now.addingTimeInterval(1))
-        #expect(midnight.chart == nil && midnight.history.isEmpty && midnight.today == nil)
+        let morning = now.addingTimeInterval(1)
+        let midnight = display(history, today: today, at: morning)
+        #expect(midnight.today == nil)
+        #expect(midnight.history == Array(history.prefix(5)))
+        let partial = try #require(midnight.chart)
+        #expect(partial.days.count == 7)
+        #expect(partial.days.suffix(2).allSatisfy { partial.balance(for: $0) == nil })
+        let newToday = SharingFixtures.snapshot(day: morning, capturedAt: morning)
+        let updated = display(history, today: newToday, at: morning)
+        let withToday = try #require(updated.chart)
+        #expect(withToday.days.map(\.id) == partial.days.map(\.id))
+        #expect(withToday.days[5].snapshot == nil)
+        #expect(withToday.balance(for: withToday.days[6]) == newToday.midnight?.balance)
+        #expect(updated.history == midnight.history)
+        let yesterday = SharingFixtures.snapshot(day: now, capturedAt: morning, includeProjection: false)
+        let complete = display([yesterday] + history, today: newToday, at: morning)
+        #expect(complete.chart?.days.map(\.id) == partial.days.map(\.id))
+        #expect(complete.history == [yesterday] + midnight.history)
+        #expect(complete.chart?.days[5].snapshot == yesterday)
+        let expired = display(history, today: nil, at: morning.addingTimeInterval(7 * 86400))
+        #expect(expired.history.isEmpty && expired.chart == nil)
+    }
+
+    @Test
+    func sharedHistoryUsesLatestSenderZoneAndNeverReusesAProjection() throws {
+        let now = date("2026-12-24T21:00:00Z")
+        let tokyo = calendar("Asia/Tokyo").timeZone
+        let oldToday = SharingFixtures.snapshot(day: now, capturedAt: now)
+        let completed = SharingFixtures.snapshot(day: now, capturedAt: now, includeProjection: false)
+        let gap = SharedCardDisplay(scopes: [.today, .history], today: oldToday, history: [oldToday],
+                                    now: now, senderTimeZone: tokyo)
+        #expect(gap.today == nil && gap.history.isEmpty && gap.chart == nil)
+        let display = SharedCardDisplay(scopes: [.today, .history], today: nil, history: [completed],
+                                        now: now, senderTimeZone: tokyo)
+        let chart = try #require(display.chart)
+        #expect(chart.calendar.timeZone == tokyo)
+        #expect(chart.days[5].snapshot == completed)
+        #expect(chart.days[6].snapshot == nil)
+    }
+
+    @Test
+    func duplicateDatesDoNotFillGapsAndMixedUnitsKeepOneChartScale() throws {
+        let now = date("2026-12-25T09:00:00Z")
+        let today = SharingFixtures.snapshot(day: now, capturedAt: now)
+        let history = (1...2).map {
+            SharingFixtures.snapshot(day: now.addingTimeInterval(-Double($0) * 86400),
+                                     capturedAt: now, includeProjection: false)
+        }
         let first = history[0]
         let mixed = CalorieCardSnapshot(
             senderLocalDate: first.senderLocalDate, timeZoneIdentifier: first.timeZoneIdentifier,
             dayStart: first.dayStart, dayEnd: first.dayEnd, capturedAt: first.capturedAt,
             now: first.now, midnight: nil, energyUnit: .kJ, appearance: first.appearance
         )
-        for replacement in [history[1], mixed] {
-            let incomplete = display([replacement] + history.dropFirst(), today: today, at: now)
-            #expect(incomplete.chart == nil)
-            #expect(incomplete.history.isEmpty)
-            #expect(incomplete.today == today)
-        }
+        let display = SharedCardDisplay(scopes: [.today, .history], today: today,
+                                        history: [history[1], mixed, history[1]], now: now)
+        #expect(display.history == [mixed, history[1]])
+        let chart = try #require(display.chart)
+        #expect(chart.days.compactMap(\.snapshot).count == 3)
+        #expect(chart.balance(for: chart.days[5]) == 24)
+        #expect(chart.balance(for: chart.days[4]) == 100)
+        var surplus = history[1]
+        surplus.now = .init(energy: EnergyBalance(active: 400, resting: 1400, consumed: 1900), visibleGoalReached: nil)
+        let waiting = SharedCardDisplay(scopes: [.today, .history], today: nil,
+                                        history: [surplus, mixed], now: now)
+        let converted = try #require(waiting.chart)
+        #expect(converted.balance(for: converted.days[4]) == -418)
+        #expect(converted.balance(for: converted.days[6]) == nil)
+    }
+
+    @Test
+    func historyCannotFillTodayOrShowGoalRecordsAsCards() throws {
+        let now = date("2026-12-25T09:00:00Z")
+        let current = SharingFixtures.snapshot(day: now, capturedAt: now, includeProjection: false)
+        let previous = SharingFixtures.snapshot(day: now.addingTimeInterval(-86400), capturedAt: now,
+                                                includeProjection: false)
+        var goal = SharingFixtures.snapshot(day: now.addingTimeInterval(-172800), capturedAt: now,
+                                            includeProjection: false)
+        goal.goalResult = .init(calorieScope: .history, calorieGeneration: UUID(), now: true, midnight: nil)
+        let display = SharedCardDisplay(scopes: [.today, .history], today: nil,
+                                        history: [current, previous, goal], now: now)
+        let chart = try #require(display.chart)
+        #expect(display.history == [previous])
+        #expect(chart.days.compactMap(\.snapshot) == [previous])
+        #expect(chart.days[6].snapshot == nil)
     }
 
     @Test

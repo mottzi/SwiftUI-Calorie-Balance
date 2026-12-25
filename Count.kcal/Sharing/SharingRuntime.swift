@@ -195,6 +195,10 @@ final class SharingRuntime {
             if isFixture {
                 #if DEBUG
                 let server = SharingFakeServer()
+                if ProcessInfo.processInfo.arguments.contains("--sharing-qa-rollover"),
+                   let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: .now) {
+                    server.clock = { yesterday }
+                }
                 fixtureServer = server
                 fixtureName = ProcessInfo.processInfo.arguments.contains("--sharing-qa-no-name") ? "" : "Alice"
                 let store = try SharingStore()
@@ -209,10 +213,10 @@ final class SharingRuntime {
                         ))
                     }
                 }
-                coordinator = SharingCoordinator(store: store, transport: transport)
+                coordinator = SharingCoordinator(store: store, transport: transport, clock: { server.clock() })
                 fixturePeer = SharingCoordinator(
                     store: try SharingStore(),
-                    transport: server.transport(for: SharingFixtures.bob)
+                    transport: server.transport(for: SharingFixtures.bob), clock: { server.clock() }
                 )
                 #endif
             } else {
@@ -1130,7 +1134,8 @@ extension SharingRuntime {
     /// Synchronizes the synthetic peer after a fixture action.
     private func advanceFixturePeer() async {
         #if DEBUG
-        guard isFixture, let coordinator, let peer = fixturePeer else { return }
+        guard isFixture, let coordinator, let peer = fixturePeer,
+              !ProcessInfo.processInfo.arguments.contains("--sharing-qa-rollover") else { return }
         do { try await SharingFixtures.synchronize(peer: peer, recipient: coordinator, now: .now) }
         catch { actionError = String(localized: "Sample sharing could not be loaded.") }
         #endif
@@ -1174,6 +1179,30 @@ extension SharingRuntime {
             await coordinator.refresh()
             try await coordinator.takeOverPublisher()
             try await peer.takeOverPublisher()
+            if arguments.contains("--sharing-qa-rollover"), let server = fixtureServer {
+                // Replay the two independent deliveries after a night without publication.
+                try await SharingFixtures.synchronize(peer: peer, recipient: coordinator, now: server.clock())
+                server.clock = { .now }
+                coordinator.purgeExpiredCache()
+                receivedInvitationID = id
+                if arguments.contains("--sharing-qa-resume") {
+                    Task {
+                        do {
+                            try await Task.sleep(for: .seconds(6))
+                            let now = Date.now
+                            try await peer.publish(snapshot: SharingFixtures.snapshot(
+                                day: now, capturedAt: now, timeZone: .current, consumed: 1750
+                            ))
+                            await coordinator.refresh()
+                            try await Task.sleep(for: .seconds(4))
+                            try await SharingFixtures.synchronize(peer: peer, recipient: coordinator, now: .now)
+                        } catch {
+                            actionError = String(localized: "Sample sharing could not be loaded.")
+                        }
+                    }
+                }
+                return
+            }
             try await SharingFixtures.synchronize(peer: peer, recipient: coordinator, now: .now)
             if arguments.contains("--sharing-qa-pending") { fixtureServer?.failRevocationDirections = [.incoming] }
             if arguments.contains("--sharing-qa-outgoing-request") {

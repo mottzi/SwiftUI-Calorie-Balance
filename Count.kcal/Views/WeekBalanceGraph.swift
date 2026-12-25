@@ -413,7 +413,7 @@ struct WeekBalanceChart: View {
                 let energy = point.isTodayPage ? point.sample.midnight : point.sample.now
                 return .init(
                     id: point.id,
-                    energy: energy,
+                    balance: point.hasLoadedSnapshot ? energy.balance : nil,
                     color: WeekBalanceChartContent.VBarBalanceGraph.barColor(
                         energy: energy,
                         isToday: point.id.isToday,
@@ -421,8 +421,7 @@ struct WeekBalanceChart: View {
                         burned: settings.burnedColor,
                         consumed: settings.consumedColor
                     ),
-                    isInCurrentStreak: streakRange?.contains(calendar.startOfDay(for: point.id)) ?? false,
-                    isLoaded: point.hasLoadedSnapshot
+                    isInCurrentStreak: streakRange?.contains(calendar.startOfDay(for: point.id)) ?? false
                 )
             },
             selectedDay: selectedDay,
@@ -483,8 +482,8 @@ struct WeekBalanceChartContent: View {
 
     var body: some View {
         let graphHeight = metrics.height
-        let energyBalances = dataPoints.map(\.energy)
-        let maxEnergy = energyBalances.map { abs($0.balance) }.max() ?? 0
+        let energyBalances = dataPoints.map(\.balance)
+        let maxEnergy = energyBalances.compactMap { $0 }.map(abs).max() ?? 0
         HStack(spacing: 0) {
             ForEach(dataPoints, id: \.id) { point in
                 dayColumn(point, maxEnergy: maxEnergy)
@@ -519,11 +518,11 @@ struct WeekBalanceChartContent: View {
                             let columnWidth = geometry.size.width / CGFloat(dataPoints.count)
                             let barWidth = VBarBalanceGraph.barWidth(columnWidth, isWide: isWide)
                             for (index, point) in dataPoints.enumerated() {
-                                let energy = point.energy
-                                let isDeficit = energy.balance > 0
+                                guard let balance = point.balance else { continue }
+                                let isDeficit = balance > 0
                                 let height = VBarBalanceGraph.barHeight(
                                     graphHeight: graphHeight,
-                                    ratio: Double(energy.balance) / Double(maxEnergy)
+                                    ratio: Double(balance) / Double(maxEnergy)
                                 )
                                 let barRect = CGRect(
                                     x: CGFloat(layoutDirection == .leftToRight ? index : dataPoints.count - index - 1)
@@ -576,6 +575,13 @@ extension WeekBalanceChartContent {
                 .hoverEffect(.highlight)
         } else {
             dayContent(point, maxEnergy: maxEnergy)
+                .transition(.sharingContent())
+                .transaction(value: point.isLoaded) { transaction in
+                    if !point.isLoaded {
+                        transaction.disablesAnimations = true
+                        transaction.animation = nil
+                    }
+                }
         }
     }
 
@@ -586,19 +592,19 @@ extension WeekBalanceChartContent {
                 calendar: calendar,
                 isWide: isWide,
                 isNarrowBrowser: usesDateBrowser && contentWidth < 400,
-                isSelected: isDaySelected(barDay: point.id)
+                isSelected: isDaySelected(point)
             )
             .padding(.horizontal, usesDateBrowser ? 2 : 0)
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
 
             VBarBalanceGraph(
-                energy: point.energy,
+                balance: point.balance ?? 0,
                 maxEnergy: maxEnergy,
                 color: point.color,
                 valueOffset: metrics.valueOffset,
                 isWide: isWide,
                 usesDateBrowser: usesDateBrowser,
-                isSelected: isDaySelected(barDay: point.id),
+                isSelected: isDaySelected(point),
                 isInCurrentStreak: point.isInCurrentStreak,
                 showsValue: point.isLoaded
             )
@@ -607,10 +613,12 @@ extension WeekBalanceChartContent {
             .accessibilityHidden(!point.isLoaded)
             .overlay {
                 if !point.isLoaded {
-                    Capsule()
-                        .fill(.quaternary)
-                        .frame(height: 2)
-                        .accessibilityHidden(true)
+                    if selectDay == nil {
+                        // Continue the shared axis through gaps without inventing a reading.
+                        Rectangle().fill(Color("TextColor").opacity(0.7)).frame(height: 2)
+                    } else {
+                        Capsule().fill(.quaternary).frame(height: 2)
+                    }
                 }
             }
         }
@@ -620,15 +628,15 @@ extension WeekBalanceChartContent {
         .accessibilityLabel(Text(point.id.formatted(
             Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).weekday(.wide).month().day()
         )))
-        .accessibilityValue(point.isLoaded ? Text("\(abs(point.energy.balance))")
-                              : (selectDay == nil ? Text("No data") : Text("Loading calorie data")))
-        .accessibilityAddTraits(isDaySelected(barDay: point.id) ? .isSelected : [])
+        .accessibilityValue(point.balance.map { Text("\(abs($0))") }
+                            ?? (selectDay == nil ? Text("No data") : Text("Loading calorie data")))
+        .accessibilityAddTraits(isDaySelected(point) ? .isSelected : [])
     }
 
     private var hasLoadedWeek: Bool { dataPoints.allSatisfy(\.isLoaded) }
 
-    private func isDaySelected(barDay: Date) -> Bool {
-        calendar.isDate(barDay, inSameDayAs: selectedDay)
+    private func isDaySelected(_ point: Day) -> Bool {
+        (selectDay != nil || point.isLoaded) && calendar.isDate(point.id, inSameDayAs: selectedDay)
     }
 
 }
@@ -687,7 +695,7 @@ extension WeekBalanceChartContent {
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         /// Current or midnight balance for the selected day.
-        let energy: EnergyBalance
+        let balance: Int
         let maxEnergy: Int
         let color: Color
         let valueOffset: CGFloat
@@ -736,7 +744,7 @@ extension WeekBalanceChartContent {
                 .frame(width: geo.size.width, height: geo.size.height)
                 .overlay {
                     if showsValue && !dynamicType.isAccessibilitySize {
-                        Text("\(abs(energy.balance))")
+                        Text("\(abs(balance))")
                             .lineLimit(1)
                             .minimumScaleFactor(0.5)
                             .font(valueFont(columnWidth: geo.size.width))
@@ -744,7 +752,7 @@ extension WeekBalanceChartContent {
                             .fontWeight(isSelected ? .bold : .semibold)
                             .foregroundStyle(Color("TextColor"))
                             .padding(.horizontal, usesDateBrowser ? 2 : 0)
-                            .offset(y: energy.balance > 0 ? valueOffset : -valueOffset)
+                            .offset(y: balance > 0 ? valueOffset : -valueOffset)
                     }
                 }
             }
@@ -765,7 +773,7 @@ extension WeekBalanceChartContent.VBarBalanceGraph {
     /// Normalizes the signed balance against the largest magnitude in the week.
     var barChartRatio: Double {
         guard maxEnergy > 0 else { return 0 }
-        return min(1, max(-1, Double(energy.balance) / Double(maxEnergy)))
+        return min(1, max(-1, Double(balance) / Double(maxEnergy)))
     }
 
     func barChartHeight(graphHeight: CGFloat) -> CGFloat {
@@ -821,10 +829,10 @@ extension WeekBalanceChartContent {
     /// Calendar-day balance, appearance, and streak state for one chart column.
     struct Day: Identifiable {
         let id: Date
-        let energy: EnergyBalance
+        let balance: Int?
         let color: Color
         var isInCurrentStreak = false
-        var isLoaded = true
+        var isLoaded: Bool { balance != nil }
     }
 
 }
