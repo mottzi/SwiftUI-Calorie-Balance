@@ -12,11 +12,22 @@ The [Count.kcal website](https://count.mottzi.codes) lives in a separate Codex p
 
 ## App verification handoff
 
-After iOS app changes, install and launch the latest build on both Sharing Cloud B and the user's physical iPhone before finishing the task, so the user can verify it immediately. Leave the simulator app open on the affected screen, preserve both devices' data, Apple Account sign-ins, and existing sharing connection, and close owned debugger and log-capture sessions.
+Use the verification workflow appropriate to the task. Run both workflows only when the user explicitly requests both.
+
+- **Simulator testing** always uses Sharing Cloud B. For interactive verification, follow the simulator streaming instructions below.
+- **Manual verification on physical iPhones** uses the `manual-iphone-testing` skill with Device Hub and a GPT-6.1 Terra operator. Leave simulators and their streams untouched during physical-only testing.
+
+After iOS app changes, install and launch the latest build only on the devices selected for verification. Leave the app open on the affected screen. Preserve device data, Apple Account sign-ins, and existing sharing connections. Close debugger and log-capture sessions you started.
+
+If the user shuts down a simulator or stops its stream, stop any agent trying to restore it. Do not restart it until the user requests it.
 
 ## Builds
 
+For local physical iPhone verification, build Count.kcal with `-destination generic/platform=iOS COUNT_SHARING_ENVIRONMENT=Production`. Always install and launch via `Scripts/install-iphone-production.py <path-to-Count.kcal.app> <selected-device-UDID> [...]`. Use `--check-only` for preflight. Stop on any failure. Never install an unchecked product or re-sign it by hand. Simulator builds use Development.
+
 Avoid cold builds when possible. Reuse compatible build and dependency caches, including those created by other chats, when appropriate for the project, configuration, and toolchain. Use a clean build when needed for correctness or diagnosis, and do not disrupt another active build.
+
+For authorized internal TestFlight releases on the Mac mini, use `~/.local/bin/count-kcal-testflight check`, then `export <build-directory>` and `upload <build-directory>` with that helper. It uses the local Apple Distribution certificate and App Store Connect API key. See `~/.local/share/count-kcal-testflight/README.md` for verification steps. Check the build number, internal audience and existing uploads before delivery. During a locked-screen export on Xcode 27.2, Keychain access failed and the Apple Accounts list was empty after unlock. The helper passed an unattended export with the screen unlocked. If Keychain access fails, defer signing until unlock and avoid repeated Xcode account retries.
 
 ## Simulator streaming
 
@@ -24,7 +35,7 @@ The ommtzi-associated simulator is **Sharing Cloud B**. Its UDID is `ADCA6587-62
 
 Sharing Cloud B uses a dummy Apple Account, and the MacBook Pro simulator has an existing sharing connection with the user's physical iPhone, which uses the user's own Apple Account. The Mac mini simulator has a separate identity and its account and sharing connection must be verified independently. Preserve the existing connection, accounts, and device data when testing the app's sharing feature.
 
-For UI and feature verification, use only Sharing Cloud B through serve-sim, orchestrated by a GPT-6.1 Terra subagent with high reasoning effort. Open the stream in the user's visible in-app browser before testing so the user can watch the interaction. Reuse an existing Sharing Cloud B stream and browser tab across turns when available; open a new one only when needed. Leave the stream and browser tab open afterward. Follow the app verification handoff above after iOS app changes.
+For interactive simulator verification, use Sharing Cloud B through serve-sim, orchestrated by a GPT-6.1 Terra subagent with high reasoning effort. Open the stream in the user's visible in-app browser before testing so the user can watch the interaction. Reuse an existing Sharing Cloud B stream and browser tab across turns when available. Open a new one only when needed. Leave the app on the affected screen with the stream and browser tab open afterward unless the user requests otherwise.
 
 ## Agent skills
 
