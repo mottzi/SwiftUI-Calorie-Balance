@@ -43,7 +43,7 @@ struct StreakToolbarLabel: View {
                 .font(.callout.bold())
                 .foregroundStyle(Color("TextColor"))
                 .offset(y: countOffset)
-            if inline { flame }
+            if inline { flame.offset(y: 2) }
         }
         // In a line of text, center the number instead of the flame.
         .offset(y: inline ? -countOffset : 0)
