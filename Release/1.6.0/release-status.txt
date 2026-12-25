@@ -1,20 +1,23 @@
-Count.kcal 1.6.0 (3) · Local verification
+Count.kcal 1.6.0 (10) · App Store candidate
 
-The December archive was a rehearsal. Check the current release status before
-using it. The October build 2 predates Sharing and the weight widget.
-
-Run from the app repository root.
+Run these checks from the app repository root. The archive belongs in
+build/160b10/Count.kcal.xcarchive and the exported IPA in
+build/160b10/export/Count.kcal.ipa.
 
   python3 Release/1.6.0/app-localizations.py
-  python3 Release/1.6.0/verify-build3.py archive
+  python3 Release/1.6.0/verify-build3.py archive --build 10
+  python3 Release/1.6.0/verify-build3.py distribution --build 10
 
-The first command checks app translations without writing changes. The second
-checks the four bundles in build/160b3/Count.kcal.xcarchive. After exporting
-build/160b3/export/Count.kcal.ipa, verify the distribution package separately.
+Use the Release configuration for generic iOS devices. The App Store export
+and upload options in this directory preserve the build number and select
+Production for CloudKit. Check the distribution package before uploading.
+The internal-only TestFlight helper produces builds ineligible for App Review.
 
-  python3 Release/1.6.0/verify-build3.py distribution
+Build 4 (tag v1.6.0) predates the latest Sharing, widget and calendar changes.
+Builds 5–9 were for internal testing only. Check the live draft, selected
+build, release mode and review state in App Store Connect before submission.
 
-For the release checklist, testing instructions, submission copy and October
-record, see ../Count.kcal-Marketing/Release/1.6.0/ from the app repository root.
-
-  https://github.com/mottzi/Count.kcal-Marketing/tree/main/Release/1.6.0
+Review the remaining production checks in .scratch/calorie-card-sharing/issues/
+and the CloudKit policy question in the marketing repository under
+Release/1.6.0/december/app-review-clarification.en-US.txt. Earlier status
+reports describe historical builds. Upload and review submission are separate.

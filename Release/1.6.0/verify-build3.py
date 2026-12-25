@@ -45,6 +45,9 @@ def inspect(bundle, distribution, build):
         assert ent["com.apple.developer.healthkit"] and info["CKSharingSupported"]
         assert "CloudKit" in ent["com.apple.developer.icloud-services"]
         assert "iCloud.com.count.kcal.app" in ent["com.apple.developer.icloud-container-identifiers"]
+        if build >= 10:
+            assert info["CountSharingCloudEnvironment"] == "Production"
+            assert "remote-notification" in info["UIBackgroundModes"]
         if distribution:
             assert ent["aps-environment"] == "production"
             assert ent["com.apple.developer.icloud-container-environment"] == "Production"
@@ -109,6 +112,6 @@ if __name__ == "__main__":
         raise SystemExit("Run without Python optimization to keep verification assertions enabled.")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", choices=("archive", "distribution"))
-    parser.add_argument("--build", type=int, default=4, help="Build number under build/160bN (default: 4)")
+    parser.add_argument("--build", type=int, default=10, help="Build number under build/160bN (default: 10)")
     args = parser.parse_args()
     verify(args.stage, args.build)

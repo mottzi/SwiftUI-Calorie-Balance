@@ -35,17 +35,17 @@
     "fr": "-/-",
     "zh-Hans": "-/-"
   },
-  "30D": {
-    "de": "30T",
-    "es": "30D",
-    "fr": "30J",
-    "zh-Hans": "30天"
+  "30 days": {
+    "de": "30 Tage",
+    "es": "30 días",
+    "fr": "30 jours",
+    "zh-Hans": "30 天"
   },
-  "7D": {
-    "de": "7T",
-    "es": "7D",
-    "fr": "7J",
-    "zh-Hans": "7天"
+  "7 days": {
+    "de": "7 Tage",
+    "es": "7 días",
+    "fr": "7 jours",
+    "zh-Hans": "7 天"
   },
   "Above daily cards": {
     "de": "Über den Tageskarten",
