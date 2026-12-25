@@ -150,8 +150,7 @@ private struct WeightWidgetContent: View {
                     let axisWidth = geometry.size.width - chartTrailingInset - geometry[anchor].maxX
                     return chartTrailingInset + axisWidth / 2
                 } ?? headerInset
-                let width = max(0, geometry.size.width - headerInset - trailing)
-                WeightWidgetHeader(page: entry.page, width: width)
+                WeightWidgetHeader(page: entry.page)
                     .frame(height: headerHeight)
                     .padding(.leading, headerInset)
                     .padding(.trailing, trailing)
@@ -180,102 +179,81 @@ private struct WeightWidgetHeader: View {
     @Environment(WeightHistory.self) private var history
 
     let page: WeightPage
-    let width: CGFloat
 
     private var small: Bool { family == .systemSmall }
     private var unit: String { settings.weightUnit == .lbs ? "lbs" : "kg" }
-    private var measuredToday: Bool {
-        history.latestWeightDate.map { Calendar.current.isDateInToday($0) } ?? false
+
+    private var averageTitle: Text {
+        if small {
+            return page == .weekly ? Text("7-day avg.") : Text("30-day avg.")
+        }
+        return page == .weekly ? Text("7-day average") : Text("30-day average")
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            latestMeasurement
-            Spacer(minLength: small ? 4 : 12)
-            averageSummary
-                .frame(width: small ? max(38, width * 0.36) : width * 0.54, alignment: .trailing)
+        if small {
+            // Fit the pair together, including when only one measurement has three digits.
+            ViewThatFits(in: .horizontal) {
+                header(size: 24)
+                header(size: 21)
+                header(size: 18)
+                header(size: 15)
+            }
+        } else {
+            header(size: 32)
         }
-        .foregroundStyle(Color("SecondaryTextColor"))
+    }
+
+    private func header(size: CGFloat) -> some View {
+        let average = history.average(for: page)
+        let date = history.latestWeightDate?.relative ?? String(localized: "Last Sample")
+        let accent = settings.weightTrendColor(history.trend(for: page))
+
+        return Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 0, verticalSpacing: small ? -2 : -3) {
+            GridRow {
+                averageTitle
+                Spacer(minLength: 0)
+                Text(verbatim: date)
+            }
+            .font(.system(size: small ? 10.5 : 12, weight: .medium, design: .rounded))
+            .foregroundStyle(Color("TextColor").opacity(0.84))
+            .accessibilityHidden(true)
+
+            GridRow {
+                reading(average == 0 ? nil : average, size: size, accent: accent)
+                    .accessibilityLabel(page == .weekly ? "Weekly average" : "Monthly average")
+                Spacer(minLength: small ? 5 : 10)
+                reading(history.latestWeight, size: size)
+                    .accessibilityLabel(Text(verbatim: date))
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
         .lineLimit(1)
         .minimumScaleFactor(0.6)
     }
 
-    private var latestMeasurement: some View {
-        let date = history.latestWeightDate?.relative ?? String(localized: "Last Sample")
-        let value = weight(history.latestWeight)
-        let size: CGFloat = measuredToday ? (small ? 32 : 40) : (small ? 24 : 26)
-        let unitSize: CGFloat = small ? (value.count > 4 ? 10 : 13) : 18
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: small ? 2.5 : 4) {
-                Text(verbatim: value)
-                    .font(.system(size: size, weight: .semibold, design: .rounded))
-                    .minimumScaleFactor(0.4)
-                    .tracking(small ? -0.9 : -1.25)
-                    .foregroundStyle(Color("TextColor"))
-                if history.latestWeight != nil {
-                    Text(verbatim: unit)
-                        .font(.system(size: unitSize, weight: .medium, design: .rounded))
-                        .fixedSize()
-                }
-            }
-
-            if !measuredToday {
-                Text(date)
-                    .font(.system(size: small ? 11 : 12))
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(date))
-        .accessibilityValue(Text(verbatim: history.latestWeight == nil ? value : "\(value) \(unit)"))
-    }
-
-    private var averageSummary: some View {
-        let average = history.average(for: page)
-        let value = weight(average == 0 ? nil : average)
-        let label = Text(page == .weekly ? "7-day avg." : "30-day avg.")
-            .font(.system(size: small ? 10 : 13, weight: .medium))
+    private func reading(_ weight: Double?, size: CGFloat, accent: Color? = nil) -> some View {
+        let value = weight?.formatted(.number.precision(.fractionLength(1))) ?? "–"
         let number = Text(verbatim: value)
-            .font(.system(size: small ? 16 : 21, weight: .semibold, design: .rounded))
-            .foregroundStyle(Color("TextColor").opacity(0.9))
+            .font(.system(size: size, weight: .semibold, design: .rounded))
+            .minimumScaleFactor(0.4)
+            .tracking(-size * 0.025)
 
-        return Group {
-            if small {
-                VStack(alignment: .trailing, spacing: 0) {
-                    label
-                    number
-                }
+        return HStack(alignment: .firstTextBaseline, spacing: small ? 2.5 : 3) {
+            if let accent {
+                number.foregroundStyle(accent).weightChartAppearance()
             } else {
-                HStack(alignment: .firstTextBaseline, spacing: 7) {
-                    if average != 0 {
-                        averageLine
-                    }
-                    label
-                    number
-                }
+                number.foregroundStyle(Color("TextColor"))
+            }
+            if weight != nil {
+                Text(verbatim: unit)
+                    .font(.system(size: small ? 11 : 15, weight: .medium, design: .rounded))
+                    .foregroundStyle(Color("SecondaryTextColor"))
+                    .fixedSize()
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(page == .weekly ? "Weekly average" : "Monthly average")
-        .accessibilityValue(Text(verbatim: average == 0 ? value : "\(value) \(unit)"))
-    }
-
-    private var averageLine: some View {
-        let color: Color = switch history.trend(for: page) {
-        case .orderedAscending: settings.burnedColor
-        case .orderedDescending: settings.consumedColor
-        default: Color(white: 0.22)
-        }
-        return HStack(spacing: 3) {
-            ForEach(0..<4) { _ in
-                Rectangle().frame(width: 2.5, height: 2)
-            }
-        }
-        .foregroundStyle(color.opacity(0.8))
-        .alignmentGuide(.firstTextBaseline) { _ in 6 }
-    }
-
-    private func weight(_ value: Double?) -> String {
-        value?.formatted(.number.precision(.fractionLength(1))) ?? "–"
+        .accessibilityValue(Text(verbatim: weight == nil ? value : "\(value) \(unit)"))
     }
 }
 

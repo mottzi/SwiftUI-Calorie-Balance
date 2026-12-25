@@ -26,6 +26,7 @@ struct MonthlyChart: View {
             let labelledDates = Set(labelledData.map(\.id))
             let average = weightHistory.average(for: .monthly)
 
+            let trendColor = AppSettings.weightTrendColor(weightHistory.trend(for: .monthly)) ?? Color(white: 0.22)
             Chart {
                 RuleMark(y: .value("Value", average))
                     .foregroundStyle(trendColor.opacity(0.8))
@@ -96,8 +97,7 @@ struct MonthlyChart: View {
                 }
             }
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            .brightness(level: .primary)
-            .saturation(Settings.baseSaturation)
+            .weightChartAppearance()
             .chartYScale(domain: weightHistory.getYRange(.monthly))
             .chartPlotStyle { plot in
                 plot.onGeometryChange(for: CGFloat.self) { geometry in
@@ -134,17 +134,4 @@ struct MonthlyChart: View {
         }
     }
     
-}
-
-extension MonthlyChart {
-
-    /// Uses the period trend to select the existing chart color.
-    private var trendColor: Color {
-        switch weightHistory.trend(for: .monthly) {
-            case .orderedAscending: AppSettings.burnedColor
-            case .orderedDescending: AppSettings.consumedColor
-            default: Color(white: 0.22)
-        }
-    }
-
 }

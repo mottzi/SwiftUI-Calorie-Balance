@@ -18,6 +18,7 @@ struct WeeklyChart: View {
     var body: some View {
         if let dateRange = weightHistory.chartDateRange(for: .weekly) {
             let average = weightHistory.average(for: .weekly)
+            let trendColor = AppSettings.weightTrendColor(weightHistory.trend(for: .weekly)) ?? Color(white: 0.22)
             Chart {
                 // average line horizontal
                 RuleMark(y: .value("Value", average))
@@ -85,8 +86,7 @@ struct WeeklyChart: View {
                 }
             }
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            .brightness(level: .primary)
-            .saturation(Settings.baseSaturation)
+            .weightChartAppearance()
             .chartYScale(domain: weightHistory.getYRange(.weekly))
             .chartPlotStyle { plot in
                 plot.onGeometryChange(for: CGSize.self) { geometry in
@@ -127,6 +127,25 @@ struct WeeklyChart: View {
     
 }
 
+extension View {
+    @MainActor
+    func weightChartAppearance() -> some View {
+        brightness(level: .primary)
+            .saturation(Settings.baseSaturation)
+    }
+}
+
+extension Settings {
+    /// A flat or missing trend has no theme accent. Each surface supplies its own neutral.
+    func weightTrendColor(_ trend: ComparisonResult?) -> Color? {
+        switch trend {
+        case .orderedAscending: burnedColor
+        case .orderedDescending: consumedColor
+        default: nil
+        }
+    }
+}
+
 /// Both periods prefer labels above their points. On larger charts, move the
 /// label below when the dashed average would cross it and there is room.
 func weightLabelPosition(
@@ -143,19 +162,6 @@ func weightLabelPosition(
         if (spacing...requiredSpace).contains(distance) { return .bottom }
     }
     return spaceAbove < requiredSpace ? .bottom : .top
-}
-
-extension WeeklyChart {
-
-    /// Uses the period trend to select the existing chart color.
-    private var trendColor: Color {
-        switch weightHistory.trend(for: .weekly) {
-            case .orderedAscending: AppSettings.burnedColor
-            case .orderedDescending: AppSettings.consumedColor
-            default: Color(white: 0.22)
-        }
-    }
-
 }
 
 #if !WIDGET_EXTENSION
