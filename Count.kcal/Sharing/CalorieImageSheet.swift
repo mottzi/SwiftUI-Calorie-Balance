@@ -105,8 +105,7 @@ struct CalorieImageSheet: View {
             }
         }
         .presentationDetents(dynamicType.isAccessibilitySize ? [.large] : [.height(440)])
-        .presentationDragIndicator(.hidden)
-        .interactiveDismissDisabled()
+        .presentationDragIndicator(.visible)
     }
 
     @ToolbarContentBuilder

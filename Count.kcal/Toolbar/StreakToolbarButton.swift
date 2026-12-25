@@ -35,7 +35,7 @@ struct StreakToolbarLabel: View {
     var inline = false
 
     var body: some View {
-        let flame = StreakFlameIcon(color: color, isAnimating: isAnimating, height: inline ? 25 : nil)
+        let flame = StreakFlameIcon(color: color, isAnimating: isAnimating, height: inline ? 22.5 : nil)
         HStack(spacing: 5) {
             if !inline { flame }
             Text(verbatim: days?.formatted(.number) ?? "00")
