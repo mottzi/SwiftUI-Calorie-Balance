@@ -42,12 +42,15 @@ if __name__ == "__main__":
     mode.add_argument("--check-only", action="store_true")
     mode.add_argument("--install-only", action="store_true",
                       help="Install in place without launching the app.")
+    mode.add_argument("--launch-only", action="store_true",
+                      help="Launch the installed app without reinstalling it.")
     args = parser.parse_args()
     check(args.app, args.devices)
-    if not args.check_only:
+    if not args.check_only and not args.launch_only:
         for udid in args.devices:
             subprocess.run(["xcrun", "devicectl", "device", "install", "app", "--device", udid,
                             args.app, "--timeout", "90"], check=True)
-            if not args.install_only:
-                subprocess.run(["xcrun", "devicectl", "device", "process", "launch",
-                                "--device", udid, BUNDLE, "--timeout", "30"], check=True)
+    if not args.check_only and not args.install_only:
+        for udid in args.devices:
+            subprocess.run(["xcrun", "devicectl", "device", "process", "launch",
+                            "--device", udid, BUNDLE, "--timeout", "30"], check=True)

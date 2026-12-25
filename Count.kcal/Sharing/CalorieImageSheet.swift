@@ -1,4 +1,5 @@
 import SwiftUI
+import LinkPresentation
 
 /// The local card and mode visible when the user opened the export.
 struct CalorieImageSelection: Identifiable {
@@ -8,156 +9,202 @@ struct CalorieImageSelection: Identifiable {
     var id: UUID { snapshot.id }
 }
 
-/// A one-time image export. Browsing here never changes the dashboard or a sharing grant.
+/// Browsing the export has its own selection and never moves the dashboard.
 struct CalorieImageSheet: View {
     @EnvironmentObject private var settings: Settings
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var locale
+    @Environment(\.scenePhase) private var scenePhase
 
-    @State private var date: Date
+    @State private var navigation: DayPager
     @State private var today = Calendar.current.startOfDay(for: .now)
     @State private var mode: GraphMode
-    @State private var snapshot: CalorieCardSnapshot
+    @State private var initialSnapshot: CalorieCardSnapshot?
     @State private var showsCalendar = false
-    @State private var retry = 0
-    @State private var failed = false
     @State private var preview: CalorieImagePreview?
+    @State private var pendingShare: CalorieImageRequest?
+    @State private var shareFailed = false
 
     init(selection: CalorieImageSelection) {
-        _date = State(initialValue: selection.snapshot.dayStart)
+        _navigation = State(initialValue: DayPager(past: 20, future: 14, today: selection.snapshot.dayStart))
         _mode = State(initialValue: selection.mode)
-        _snapshot = State(initialValue: selection.snapshot)
-    }
-
-    private var request: CalorieImageRequest {
-        CalorieImageRequest(
-            date: date, today: today, mode: mode, scheme: scheme, locale: locale,
-            hidesGoalStatus: settings.hideCalorieStatusIcons, retry: retry
-        )
+        _initialSnapshot = State(initialValue: selection.snapshot)
     }
 
     var body: some View {
-        let request = request
-        SharingSheet {
-            SharingSheetScrollView {
+        SharingSheet(detents: [.height(430)], allowsInteractiveDismissal: false) {
+            ScrollView {
                 VStack(spacing: 20) {
-                    dayPicker
-                    if let preview, preview.request == request {
-                        Image(uiImage: preview.image)
-                            .resizable()
-                            .scaledToFit()
-                            .clipShape(.rect(cornerRadius: 16))
-                            .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
-                            .accessibilityLabel(preview.label)
-                    } else if failed {
-                        ContentUnavailableView {
-                            Label("Card unavailable", systemImage: "photo")
-                        } actions: {
-                            Button("Try again") { retry += 1 }
-                        }
-                    } else {
-                        ProgressView("Loading calories…")
-                            .frame(maxWidth: .infinity, minHeight: 180)
-                    }
-
-                    if date == today {
-                        Picker("Calorie balance", selection: $mode) {
-                            Text("Now").tag(GraphMode.now)
-                            Text("Midnight").tag(GraphMode.midnight)
-                        }
-                        .pickerStyle(.segmented)
-                        .frame(maxWidth: 300)
-                    }
-
-                    if let preview, preview.request == request {
-                        let image = Image(uiImage: preview.image)
-                        ShareLink(item: image, preview: SharePreview(Text("Calorie balance"), image: image, icon: image)) {
-                            Label("Share", systemImage: "square.and.arrow.up")
-                                .font(.headline)
-                                .frame(maxWidth: .infinity)
-                        }
-                        .controlSize(.large)
-                        .modifier(SharingPrimaryActionAppearance())
-                    }
+                    dayStrip
+                    shareButton
+                        .padding(.horizontal, CardMetrics.horizontalInset)
                 }
-                .frame(maxWidth: 480)
+                .frame(maxWidth: CalorieImageArtwork.size.width + 2 * CardMetrics.horizontalInset)
                 .frame(maxWidth: .infinity)
+                .padding(.vertical, 16)
             }
-            .navigationTitle("Share as Image")
+            .scrollBounceBehavior(.basedOnSize, axes: .vertical)
+            .navigationTitle(Text(navigation.selectedDay, format: .dateTime.day().month(.wide).year()))
             .navigationBarTitleDisplayMode(.inline)
-            .task(id: request) { await load(request) }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { calendarButton }
+            }
+            .sheet(item: $preview) { item in
+                CalorieImageActivity(image: item.image)
+            }
+            .alert("Card unavailable", isPresented: $shareFailed) {
+                Button("Try again") { pendingShare = request(for: navigation.selectedDay) }
+                Button("Cancel", role: .cancel) {}
+            }
+            .task(id: pendingShare) {
+                if let pendingShare { await prepareShare(pendingShare) }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { updateToday() }
+            }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
-                today = Calendar.current.startOfDay(for: .now)
-                date = min(Calendar.current.startOfDay(for: date), today)
+                updateToday()
             }
         }
     }
 
-    private var dayPicker: some View {
-        HStack {
-            Button {
-                date = date.yesterday
-            } label: {
-                Label("Previous day", systemImage: "chevron.backward")
-                    .labelStyle(.iconOnly)
-                    .frame(width: 44, height: 44)
-                    .contentShape(.rect)
-            }
-            Spacer(minLength: 0)
-            Button {
-                showsCalendar = true
-            } label: {
-                Label {
-                    if date == today || date == today.yesterday {
-                        Text(verbatim: date.relative)
-                    } else {
-                        Text(date, format: .dateTime.day().month().year())
+    private var dayStrip: some View {
+        // Reserve the same space for loaded, loading and unavailable cards.
+        Color.clear
+            .aspectRatio(CalorieImageArtwork.size, contentMode: .fit)
+            .padding(.horizontal, CardMetrics.horizontalInset)
+            .overlay {
+                GeometryReader { geometry in
+                    let scale = geometry.size.height / CalorieImageArtwork.size.height
+                    DayPageStrip(navigation: navigation, lastDay: today) { day in
+                        page(for: day)
+                            .frame(width: CalorieImageArtwork.size.width, height: CalorieImageArtwork.size.height)
+                            .clipShape(.rect(cornerRadius: 16))
+                            .scaleEffect(scale)
+                            .frame(width: geometry.size.width, height: geometry.size.height)
                     }
-                } icon: {
-                    Image(systemName: "calendar")
+                    .task(id: navigation.selectedDay) { await loadNearbyDays() }
+                    .id(ObjectIdentifier(navigation))
                 }
             }
-            .modifier(SharingActionAppearance())
-            .popover(isPresented: $showsCalendar, arrowEdge: .top) {
-                DatePicker("Date", selection: $date, in: ...today, displayedComponents: .date)
-                    .datePickerStyle(.graphical)
-                    .frame(width: 320)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(8)
-                    .presentationCompactAdaptation(.popover)
-                    .onChange(of: date) {
-                        date = Calendar.current.startOfDay(for: date)
-                        showsCalendar = false
-                    }
+            .onChange(of: navigation.selectedDay) {
+                navigation.ensureSelectionBuffer()
             }
-            Spacer(minLength: 0)
-            Button {
-                date = date.tomorrow
-            } label: {
-                Label("Next day", systemImage: "chevron.forward")
-                    .labelStyle(.iconOnly)
-                    .frame(width: 44, height: 44)
-                    .contentShape(.rect)
-            }
-            .disabled(date >= today)
-        }
-        .frame(maxWidth: 300)
     }
 
-    private func load(_ request: CalorieImageRequest) async {
-        failed = false
-        preview = nil
-        if snapshot.dayStart != request.date || (snapshot.midnight != nil) != (request.date == request.today) {
-            let sample = await HealthRepository.shared.fetchDailySnapshot(for: request.date, settings: settings)
-            guard !Task.isCancelled else { return }
-            guard let updated = CalorieCardSnapshotBuilder.build(sample: sample, settings: settings) else {
-                failed = true
-                return
+    @ViewBuilder
+    private func page(for day: HealthInterface) -> some View {
+        if let snapshot = snapshot(for: day) {
+            CalorieImageArtwork(
+                request: request(for: day.id), snapshot: snapshot,
+                interactiveMode: day.id == today ? $mode : nil
+            )
+        } else if day.sample.isUnavailable || day.hasLoadedSnapshot {
+            ContentUnavailableView {
+                Label("Card unavailable", systemImage: "photo")
+            } actions: {
+                Button("Try again") { Task { await day.updateMetrics(animated: false, force: true) } }
             }
-            snapshot = updated
+        } else {
+            ProgressView("Loading calories…")
         }
-        preview = request.render(snapshot)
-        failed = preview == nil
+    }
+
+    private var calendarButton: some View {
+        CalendarToolbarButton(showCalendar: $showsCalendar, controlsDisabled: false) {
+            showsCalendar.toggle()
+        }
+        .popover(isPresented: $showsCalendar, arrowEdge: .top) {
+            DatePicker(
+                "Date", selection: Binding(get: { navigation.selectedDay }, set: selectDate),
+                in: ...today, displayedComponents: .date
+            )
+            .datePickerStyle(.graphical)
+            .frame(width: 320)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(8)
+            .presentationCompactAdaptation(.popover)
+        }
+    }
+
+    private func selectDate(_ date: Date) {
+        showsCalendar = false
+        let day = Calendar.current.startOfDay(for: date)
+        if navigation.pages.contains(where: { $0.id == day }) {
+            navigation.selectDay(day, animated: true)
+        } else {
+            // Jump directly instead of allocating every day between distant months.
+            resetPager(at: day)
+        }
+    }
+
+    private func updateToday() {
+        let start = Calendar.current.startOfDay(for: .now)
+        guard start != today else { return }
+        let selected = min(start, Calendar.current.startOfDay(for: navigation.selectedDay))
+        today = start
+        initialSnapshot = nil
+        resetPager(at: selected)
+    }
+
+    private func resetPager(at date: Date) {
+        pendingShare = nil
+        navigation = DayPager(past: 20, future: 14, today: date)
+    }
+
+    /// Load the selected day first, then prepare its neighbors for the next gesture.
+    private func loadNearbyDays() async {
+        let date = navigation.selectedDay
+        for target in [date, date.yesterday, date.tomorrow] where target <= today {
+            guard !Task.isCancelled else { return }
+            guard target != initialSnapshot?.dayStart, let day = navigation.page(for: target),
+                  !day.hasLoadedSnapshot else { continue }
+            await day.updateMetrics(animated: false)
+        }
+    }
+
+    private func snapshot(for day: HealthInterface) -> CalorieCardSnapshot? {
+        if let initialSnapshot, day.id == initialSnapshot.dayStart { return initialSnapshot }
+        guard day.hasLoadedSnapshot else { return nil }
+        return CalorieCardSnapshotBuilder.build(sample: day.sample, settings: settings)
+    }
+
+    private func request(for date: Date) -> CalorieImageRequest {
+        CalorieImageRequest(
+            date: date, today: today, mode: date == today ? mode : .now,
+            scheme: scheme, locale: locale, hidesGoalStatus: settings.hideCalorieStatusIcons
+        )
+    }
+
+    private var shareButton: some View {
+        Button {
+            pendingShare = request(for: navigation.selectedDay)
+        } label: {
+            Label("Share", systemImage: "square.and.arrow.up")
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .overlay(alignment: .trailing) {
+                    if pendingShare != nil { ProgressView().controlSize(.small) }
+                }
+        }
+        .controlSize(.large)
+        .modifier(SharingPrimaryActionAppearance())
+    }
+
+    /// Capture the selected day at the tap, even if a horizontal swipe is still settling.
+    private func prepareShare(_ request: CalorieImageRequest) async {
+        guard let day = navigation.page(for: request.date) else {
+            pendingShare = nil
+            shareFailed = true
+            return
+        }
+        if initialSnapshot?.dayStart != day.id && !day.hasLoadedSnapshot {
+            await day.updateMetrics(animated: false)
+        }
+        guard !Task.isCancelled, pendingShare == request else { return }
+        pendingShare = nil
+        preview = snapshot(for: day).flatMap(request.render)
+        shareFailed = preview == nil
     }
 }
 
@@ -169,65 +216,80 @@ struct CalorieImageRequest: Equatable {
     let scheme: ColorScheme
     let locale: Locale
     let hidesGoalStatus: Bool
-    var retry = 0
 
     @MainActor
     func render(_ snapshot: CalorieCardSnapshot) -> CalorieImagePreview? {
         guard snapshot.isSupported, date == snapshot.dayStart, date <= today,
               (date == today) == (snapshot.midnight != nil) else { return nil }
-        let projection = date == today && mode == .midnight
-        let values = projection ? snapshot.midnight ?? snapshot.now : snapshot.now
-        let title = date.formatted(.dateTime.day().month(.wide).year().locale(locale))
-        let subtitle: String
-        if date < today {
-            subtitle = String(localized: "Daily balance", locale: locale)
-        } else if projection {
-            subtitle = String(localized: "Midnight estimate", locale: locale)
-        } else {
-            let time = snapshot.capturedAt.formatted(.dateTime.hour().minute().locale(locale))
-            subtitle = String(localized: "As of \(time)", locale: locale)
-        }
-
-        let width: CGFloat = 390
-        let renderer = ImageRenderer(content:
-            VStack(spacing: 6) {
-                HStack {
-                    Text(verbatim: title)
-                        .foregroundStyle(Color("TextColor"))
-                    Spacer()
-                    Text(verbatim: subtitle)
-                        .foregroundStyle(Color("SecondaryTextColor"))
-                }
-                .font(.subheadline.weight(.medium))
-                .fontDesign(.rounded)
-                .padding(.horizontal, 4)
-
-                SharedCalorieCard(
-                    hidesGoalStatus: hidesGoalStatus, snapshot: snapshot, mode: projection ? .midnight : .now
-                )
-            }
-            .padding(CardMetrics.horizontalInset)
-            .frame(width: width)
-            .fixedSize(horizontal: false, vertical: true)
-            .background(snapshot.appearance.pageBackground?.color(in: scheme) ?? Color(uiColor: .systemBackground))
-            .environment(\.dailyCardMetrics, DailyCardMetrics(width: width, dynamicType: .large))
-            .environment(\.colorScheme, scheme)
-            .environment(\.locale, locale)
-            .environment(\.dynamicTypeSize, .large)
-            .environment(\.displayScale, 3)
-        )
+        let renderer = ImageRenderer(content: CalorieImageArtwork(request: self, snapshot: snapshot))
         renderer.scale = 3
         guard let image = renderer.uiImage else { return nil }
-        let unit = snapshot.energyUnit.rawValue
-        let balance: LocalizedStringKey = values.balance == 0 ? "Balance" : values.balance > 0 ? "Deficit" : "Surplus"
-        let caption = Text(verbatim: "\(title). \(subtitle)")
-        let label = Text("\(caption). \(Text(balance)) \(abs(values.balance)) \(unit). Burned \(values.burned) \(unit). Eaten \(values.consumed) \(unit).")
-        return CalorieImagePreview(request: self, image: image, label: label)
+        return CalorieImagePreview(image: image)
     }
 }
 
-struct CalorieImagePreview {
+/// The preview and the exported bitmap use the same layout. Only today's live card responds to taps.
+private struct CalorieImageArtwork: View {
+    static let size = CGSize(width: 390, height: 280)
+
     let request: CalorieImageRequest
+    let snapshot: CalorieCardSnapshot
+    var interactiveMode: Binding<GraphMode>? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            SharingCardHeader(
+                snapshot: snapshot, isToday: request.date == request.today,
+                mode: request.mode, now: request.today
+            )
+
+            if let interactiveMode {
+                SharedTodayCalorieCard(
+                    hidesGoalStatus: request.hidesGoalStatus, mode: interactiveMode, snapshot: snapshot
+                )
+            } else {
+                SharedCalorieCard(
+                    hidesGoalStatus: request.hidesGoalStatus, snapshot: snapshot,
+                    mode: request.date == request.today ? request.mode : .now
+                )
+                .padding(.bottom, RecessedCardStyle.rimDepth)
+            }
+        }
+        .padding(CardMetrics.horizontalInset)
+        .frame(width: Self.size.width, height: Self.size.height)
+        .background(snapshot.appearance.pageBackground?.color(in: request.scheme) ?? Color(uiColor: .systemBackground))
+        .environment(\.dashboardContentWidth, 0)
+        .environment(\.dailyCardMetrics, DailyCardMetrics(width: Self.size.width, dynamicType: .large))
+        .environment(\.colorScheme, request.scheme)
+        .environment(\.locale, request.locale)
+        .environment(\.dynamicTypeSize, .large)
+        .environment(\.displayScale, 3)
+    }
+}
+
+struct CalorieImagePreview: Identifiable {
+    let id = UUID()
     let image: UIImage
-    let label: Text
+}
+
+/// Provide the same bitmap for the system thumbnail and the outgoing attachment.
+private struct CalorieImageActivity: UIViewControllerRepresentable {
+    let image: UIImage
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let provider = NSItemProvider(object: image)
+        let title = String(localized: "Calorie balance")
+        let metadata = LPLinkMetadata()
+        metadata.title = title
+        metadata.imageProvider = provider
+        metadata.iconProvider = provider
+        let configuration = UIActivityItemsConfiguration(itemProviders: [provider])
+        configuration.metadataProvider = { key in key == .title ? title : nil }
+        configuration.perItemMetadataProvider = { _, key in
+            key == .linkPresentationMetadata ? metadata : nil
+        }
+        return UIActivityViewController(activityItemsConfiguration: configuration)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

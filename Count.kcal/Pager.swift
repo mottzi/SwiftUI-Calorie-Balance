@@ -235,10 +235,10 @@ extension Pager {
                 ForEach(AppSettings.dashboardWeightPosition.sections) { section in
                     switch section {
                         case .daily:
-                            DayPageStrip(
-                                navigation: navigation,
-                                todayPageMode: $todayPageMode
-                            )
+                            DayPageStrip(navigation: navigation) { _ in
+                                Dashboard(todayPageMode: $todayPageMode)
+                            }
+                            .padding(.bottom, 20)
                             .frame(width: width)
                             .clipped()
                         case .weight:
@@ -450,16 +450,17 @@ extension Pager {
 }
 
 /// Horizontal day targets that keep their calendar-day identity while browsing.
-private struct DayPageStrip: View {
+struct DayPageStrip<Content: View>: View {
     let navigation: DayPager
-
-    @Binding var todayPageMode: TodayPageMode
+    var lastDay: Date? = nil
+    @ViewBuilder let content: (HealthInterface) -> Content
 
     var body: some View {
+        let pages = lastDay.map { end in Array(navigation.pages.prefix { $0.id <= end }) } ?? navigation.pages
         ScrollView(.horizontal) {
             LazyHStack(alignment: .top, spacing: 0) {
-                ForEach(navigation.pages) { page in
-                    Dashboard(todayPageMode: $todayPageMode)
+                ForEach(pages) { page in
+                    content(page)
                         .containerRelativeFrame(.horizontal)
                         .environment(page)
                         .id(page.id)
@@ -467,10 +468,9 @@ private struct DayPageStrip: View {
             }
             .scrollTargetLayout()
         }
-        .padding(.bottom, 20)
         .scrollIndicators(.hidden)
         .calendarPaging(
-            pages: navigation.pages,
+            pages: pages,
             selection: navigation.selectedDay,
             animated: navigation.animatesDayScroll,
             onSelect: { navigation.selectDay($0) },

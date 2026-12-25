@@ -557,16 +557,13 @@ private struct SharingMeDetail: View {
     let card: SharingOwnCard
 
     var body: some View {
+        let name = runtime.displayName
+        let snapshot = card.snapshot(settings: settings)
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                if let snapshot = card.snapshot(settings: settings) {
+                if let snapshot {
                     SharingCardSection(snapshot: snapshot, isToday: true, mode: $mode)
                         .padding(.horizontal, CardMetrics.horizontalInset)
-                    Button("Share as Image", systemImage: "square.and.arrow.up") {
-                        imageSelection = CalorieImageSelection(snapshot: snapshot, mode: mode)
-                    }
-                    .modifier(SharingActionAppearance())
-                    .frame(maxWidth: .infinity)
                 } else if card.day.sample.isUnavailable {
                     ContentUnavailableView("Card unavailable", systemImage: "heart.text.clipboard")
                 } else {
@@ -599,12 +596,20 @@ private struct SharingMeDetail: View {
         }
         .softTopScrollEdge()
         .background(settings.AppBackground)
-        .navigationTitle("Your sharing")
+        .navigationTitle(name.isEmpty ? Text("Sharing") : Text(verbatim: name))
         .navigationBarTitleDisplayMode(.inline)
         .modifier(SharingOwnCardLoading(card: card))
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
                 if let streak = card.streak { SharingStreakBadge(streak: streak) }
+                Button("Share as Image", systemImage: "square.and.arrow.up") {
+                    guard let snapshot else { return }
+                    imageSelection = CalorieImageSelection(snapshot: snapshot, mode: mode)
+                }
+                .labelStyle(.iconOnly)
+                .foregroundStyle(Color("TextColor"))
+                .fontWeight(.medium)
+                .disabled(snapshot == nil)
             }
         }
         .sheet(isPresented: $showsNameEditor) { SharingSheet { SharingNameEditor(runtime: runtime) } }

@@ -305,6 +305,24 @@ enum SharingPersonSheet: Identifiable {
     }
 }
 
+/// Use the same sender-relative day and mode in sharing details and exported images.
+struct SharingCardHeader: View {
+    @Environment(\.locale) private var locale
+    let snapshot: CalorieCardSnapshot
+    let isToday: Bool
+    let mode: GraphMode
+    var now: Date = .now
+
+    var body: some View {
+        CardHeader(
+            title: LocalizedStringKey(String(localized: snapshot.dayTitle(now: now, locale: locale))),
+            secondaryTitle: isToday && snapshot.midnight != nil
+                ? String(localized: mode == .now ? "Now" : "Midnight", locale: locale) : nil
+        )
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
 /// Sender-dated card with a mode switch if a midnight estimate is available today.
 struct SharingCardSection: View {
 
@@ -325,12 +343,7 @@ struct SharingCardSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            CardHeader(
-                title: LocalizedStringKey(String(localized: snapshot.dayTitle(locale: locale))),
-                secondaryTitle: isToday && snapshot.midnight != nil
-                    ? String(localized: mode == .now ? "Now" : "Midnight") : nil
-            )
-            .accessibilityAddTraits(.isHeader)
+            SharingCardHeader(snapshot: snapshot, isToday: isToday, mode: mode)
             if isToday && snapshot.midnight != nil && snapshot.isSupported {
                 SharedTodayCalorieCard(hidesGoalStatus: settings.hideCalorieStatusIcons, mode: $mode, snapshot: snapshot)
             } else {

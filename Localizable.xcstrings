@@ -1954,34 +1954,6 @@
         }
       }
     },
-    "As of %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Stand %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A las %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "À %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "截至%@"
-          }
-        }
-      }
-    },
     "Ask %@ to add %@." : {
       "comment" : "Calorie card sharing interface and consent.",
       "extractionState" : "stale",
@@ -4758,34 +4730,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "自定义数据"
-          }
-        }
-      }
-    },
-    "Daily balance" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tagesbilanz"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Balance diario"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bilan du jour"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "每日平衡"
           }
         }
       }
@@ -18968,41 +18912,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你的另一台 iPhone 将停止为此 Apple 账户发送热量卡片更新。"
-          }
-        }
-      }
-    },
-    "Your sharing" : {
-      "comment" : "Your own calorie card and sharing controls.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deine Freigabe"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your sharing"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tus datos compartidos"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Votre partage"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的共享"
           }
         }
       }

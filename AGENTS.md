@@ -17,13 +17,18 @@ Use the verification workflow appropriate to the task. Run both workflows only w
 - **Simulator testing** always uses Sharing Cloud B. For interactive verification, follow the simulator streaming instructions below.
 - **Manual verification on physical iPhones** uses the `manual-iphone-testing` skill with Device Hub and a GPT-6.1 Terra operator. Leave simulators and their streams untouched during physical-only testing.
 
-After iOS app changes, install and launch the latest build only on the devices selected for verification. Leave the app open on the affected screen. Preserve device data, Apple Account sign-ins, and existing sharing connections. Close debugger and log-capture sessions you started.
+After iOS app changes, install the latest build only on the selected devices. On physical iPhones, complete installation before attempting an optional launch as a separate step. For simulator testing, install and launch as usual. After interactive verification, leave the app open on the affected screen. Preserve device data, Apple Account sign-ins, and existing sharing connections. Close debugger and log-capture sessions you started.
 
 If the user shuts down a simulator or stops its stream, stop any agent trying to restore it. Do not restart it until the user requests it.
 
 ## Builds
 
-For local physical iPhone verification, build Count.kcal with `-destination generic/platform=iOS COUNT_SHARING_ENVIRONMENT=Production`. Always install and launch via `Scripts/install-iphone-production.py <path-to-Count.kcal.app> <selected-device-UDID> [...]`. Use `--check-only` for preflight. Stop on any failure. Never install an unchecked product or re-sign it by hand. Simulator builds use Development.
+For local physical iPhone builds, use `-destination generic/platform=iOS COUNT_SHARING_ENVIRONMENT=Production`. Always use `Scripts/install-iphone-production.py <path-to-Count.kcal.app> <selected-device-UDID> [...]` for the following steps.
+
+1. Run `--check-only` for preflight, then `--install-only` for all selected iPhones. Stop on any build, preflight or installation failure. Never install an unchecked product or re-sign it by hand.
+2. After successful installation, try `--launch-only` separately unless the user requested installation only. A locked iPhone can prevent launch. Report installation and launch outcomes separately. Do not reinstall just to retry a launch.
+
+Simulator builds use Development.
 
 Avoid cold builds when possible. Reuse compatible build and dependency caches, including those created by other chats, when appropriate for the project, configuration, and toolchain. Use a clean build when needed for correctness or diagnosis, and do not disrupt another active build.
 

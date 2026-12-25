@@ -582,6 +582,8 @@ private struct SharingCompactSheetBody<Content: View, Actions: View>: View {
 struct SharingSheet<Content: View>: View {
     @Environment(\.dynamicTypeSize) private var dynamicType
     @Environment(\.dismiss) private var dismiss
+    var detents: Set<PresentationDetent> = [.fraction(0.7), .large]
+    var allowsInteractiveDismissal = true
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -591,14 +593,18 @@ struct SharingSheet<Content: View>: View {
                     ToolbarItem(placement: .cancellationAction) {
                         if #available(iOS 26, *) {
                             Button(role: .close) { dismiss() }
+                        } else if !allowsInteractiveDismissal {
+                            Button("Close", systemImage: "xmark") { dismiss() }
+                                .labelStyle(.iconOnly)
                         } else {
                             Button("Done") { dismiss() }
                         }
                     }
                 }
         }
-        .presentationDetents(dynamicType.isAccessibilitySize ? [.large] : [.fraction(0.7), .large])
-        .presentationDragIndicator(.visible)
+        .presentationDetents(dynamicType.isAccessibilitySize ? [.large] : detents)
+        .presentationDragIndicator(allowsInteractiveDismissal ? .visible : .hidden)
+        .interactiveDismissDisabled(!allowsInteractiveDismissal)
     }
 }
 
