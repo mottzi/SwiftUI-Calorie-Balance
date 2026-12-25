@@ -470,6 +470,7 @@ private struct DayPageStrip: View {
         .padding(.bottom, 20)
         .scrollIndicators(.hidden)
         .calendarPaging(
+            pages: navigation.pages,
             selection: navigation.selectedDay,
             animated: navigation.animatesDayScroll,
             onSelect: { navigation.selectDay($0) },

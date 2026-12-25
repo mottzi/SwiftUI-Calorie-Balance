@@ -1,5 +1,20 @@
 import SwiftUI
 
+/// The strips have full-width, zero-spacing pages. Vertical clipping by the month
+/// calendar has no bearing on which page is closest to the horizontal center.
+struct CalendarPageMotion: Equatable {
+    let index: Int?
+    let aligned: Bool
+    let travel: CGFloat
+
+    init(offset: CGFloat, width: CGFloat, origin: CGFloat?, leadingInset: CGFloat = 0) {
+        let x = offset + leadingInset
+        index = width > 0 ? Int(exactly: (x / width).rounded()) : nil
+        aligned = index.map { abs(x - CGFloat($0) * width) < 0.5 } ?? false
+        travel = origin.map { CalendarPagingBehavior.thresholdTravel(offset - $0) } ?? 0
+    }
+}
+
 /// Calendar paging that accepts native flicks and 100-point slow drags.
 struct CalendarPagingBehavior: ScrollTargetBehavior {
 

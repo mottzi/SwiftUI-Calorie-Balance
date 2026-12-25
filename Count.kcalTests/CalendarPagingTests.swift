@@ -1,9 +1,111 @@
 import Foundation
 import SwiftUI
 import Testing
+import UIKit
 @testable import Count_kcal
 
 struct CalendarPagingTests {
+
+    @available(iOS 18, *)
+    @MainActor @Test(.serialized, arguments: [
+        [25, 18, 11, 17, 23, 29, 8, 25, 18, 11],
+        [25, 1, 25, 24, 25]
+    ])
+    func calendarJumpsKeepBothStripsAligned(days: [Int]) async throws {
+
+        let calendar = Calendar.current
+        let today = calendar.date(from: DateComponents(year: 2026, month: 12, day: 25))!
+        let navigation = DayPager(past: 5, future: 1, today: today)
+        let rendered = RenderedCalendarPages()
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: ClippedCalendar(navigation: navigation, rendered: rendered))
+        window.isHidden = false
+        defer { window.isHidden = true }
+
+        func select(_ target: Date) {
+            navigation.ensurePagesForSelection(target)
+            navigation.selectDay(target, animated: true)
+        }
+
+        func requireAlignment(on target: Date) async throws {
+            let week = navigation.balanceWeekStart(for: target)
+            let deadline = ContinuousClock.now + .seconds(3)
+            while (rendered.day != target || rendered.week != week) && ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(16))
+            }
+            try #require(rendered.day == target)
+            try #require(rendered.week == week)
+            #expect(navigation.selectedDay == target)
+        }
+
+        // Two consecutive seven-day jumps prepend pages without changing the horizontal offsets.
+        for day in days {
+            let target = calendar.date(byAdding: .day, value: day - 25, to: today)!
+            select(target)
+            try await requireAlignment(on: target)
+        }
+
+        // Reverse a jump as soon as the starting page moves, before the animation settles.
+        let start = navigation.selectedDay
+        select(calendar.date(byAdding: .day, value: -7, to: today)!)
+        let deadline = ContinuousClock.now + .seconds(3)
+        while rendered.day == start && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(16))
+        }
+        try #require(rendered.day != start)
+        select(start)
+        try await requireAlignment(on: start)
+
+        // After a return to Today, check the actual offset during the next swipe.
+        // Checking only the final selection would miss a jump back at the midpoint.
+        select(today)
+        try await requireAlignment(on: today)
+        let root = try #require(window.rootViewController?.view)
+        let strip = try #require(dayStrip(in: root))
+        let origin = strip.contentOffset.x
+        let width = strip.bounds.width
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today)!
+        strip.delegate?.scrollViewWillBeginDragging?(strip)
+        for fraction: CGFloat in [0.1, 0.4, 0.55, 0.8, 1] {
+            let x = origin - width * fraction
+            strip.contentOffset.x = x
+            try await Task.sleep(for: .milliseconds(50))
+            #expect(abs(strip.contentOffset.x - x) < 0.5)
+            #expect(navigation.selectedDay == (fraction < 0.5 ? today : yesterday))
+        }
+        strip.delegate?.scrollViewDidEndDragging?(strip, willDecelerate: false)
+        try await requireAlignment(on: yesterday)
+        select(today)
+        try await requireAlignment(on: today)
+    }
+
+    @MainActor
+    private func dayStrip(in view: UIView) -> UIScrollView? {
+        if let scroll = view as? UIScrollView, scroll.bounds.height == ClippedCalendar.dayHeight,
+           scroll.contentSize.width > scroll.bounds.width { return scroll }
+        for child in view.subviews {
+            if let strip = dayStrip(in: child) { return strip }
+        }
+        return nil
+    }
+
+    @Test func horizontalMotionSeparatesTheDragThresholdFromThePageMidpoint() {
+        let origin: CGFloat = 20 * 402
+        for direction: CGFloat in [-1, 1] {
+            let start = CalendarPageMotion(offset: origin + direction * 117, width: 402, origin: origin)
+            #expect(start.index == 20)
+            #expect(start.travel == direction * 100)
+            #expect(!start.aligned)
+            let crossing = CalendarPageMotion(offset: origin + direction * 202, width: 402, origin: origin)
+            #expect(crossing.index == 20 + Int(direction))
+            #expect(!crossing.aligned)
+            let finish = CalendarPageMotion(offset: origin + direction * 402, width: 402, origin: origin)
+            #expect(finish.index == crossing.index)
+            #expect(finish.aligned)
+        }
+        #expect(CalendarPageMotion(offset: 0, width: 0, origin: nil).index == nil)
+    }
 
     @MainActor @Test(arguments: [-4, -1, 0, 1, 4])
     func selectingDaysWithinPreparedWeekKeepsScrollTargetsStable(weekOffset: Int) {
@@ -154,6 +256,76 @@ struct CalendarPagingTests {
             pageWidth: 0,
             contentWidth: 1_206
         ) == 804)
+    }
+
+}
+
+/// Tracks actual horizontal alignment independently of SwiftUI's requested scroll position.
+@MainActor
+private final class RenderedCalendarPages {
+    var day: Date?
+    var week: Date?
+}
+
+/// The month and week leave less than half of the day visible in the vertical viewport.
+private struct ClippedCalendar: View {
+
+    static let dayHeight: CGFloat = 500
+    let navigation: DayPager
+    let rendered: RenderedCalendarPages
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                Color.clear.frame(height: 100)
+                strip(navigation.balanceWeeks.map(\.id), height: 80, page: \.week)
+                    .calendarPaging(
+                        pages: navigation.balanceWeeks,
+                        selection: navigation.balanceWeekStart(for: navigation.selectedDay),
+                        animated: true,
+                        onSelect: { navigation.selectDay(navigation.day(inBalanceWeek: $0), animated: true) },
+                        onActivity: { navigation.weekIsScrolling = $0 }
+                    )
+                    .transaction { $0.animation = nil }
+                    .geometryGroup()
+                strip(navigation.pages.map(\.id), height: Self.dayHeight, page: \.day)
+                    .calendarPaging(
+                        pages: navigation.pages,
+                        selection: navigation.selectedDay,
+                        animated: navigation.animatesDayScroll,
+                        onSelect: { navigation.selectDay($0) },
+                        onActivity: { navigation.dayIsScrolling = $0 }
+                    )
+            }
+        }
+        .frame(height: 300)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func strip(
+        _ dates: [Date],
+        height: CGFloat,
+        page: ReferenceWritableKeyPath<RenderedCalendarPages, Date?>
+    ) -> some View {
+        ScrollView(.horizontal) {
+            LazyHStack(spacing: 0) {
+                ForEach(dates, id: \.self) { date in
+                    Color.blue.frame(height: height)
+                        .containerRelativeFrame(.horizontal)
+                        .id(date)
+                        .onGeometryChange(for: Bool.self) { geometry in
+                            abs(geometry.frame(in: .scrollView(axis: .horizontal)).minX) < 0.5
+                        } action: { aligned in
+                            if aligned {
+                                rendered[keyPath: page] = date
+                            } else if rendered[keyPath: page] == date {
+                                rendered[keyPath: page] = nil
+                            }
+                        }
+                }
+            }
+            .scrollTargetLayout()
+        }
     }
 
 }
