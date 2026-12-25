@@ -172,6 +172,8 @@ private struct DashboardCalories: View {
 
     @Environment(HealthInterface.self) private var day
     @Environment(\.dailyCardMetrics) private var metrics
+    @EnvironmentObject private var settings: Settings
+    @State private var imageSelection: CalorieImageSelection?
 
     @Binding var todayPageMode: TodayPageMode
 
@@ -196,7 +198,19 @@ private struct DashboardCalories: View {
                 label: "Loading calorie data",
                 showsProgressIndicator: true
             ))
+            .contentShape(.contextMenuPreview, .rect(cornerRadius: CardMetrics.cornerRadius))
+            .contextMenu {
+                if day.hasLoadedSnapshot && day.id <= .now {
+                    Button("Share as Image", systemImage: "square.and.arrow.up") {
+                        guard let snapshot = CalorieCardSnapshotBuilder.build(sample: day.sample, settings: settings)
+                        else { return }
+                        let midnight = day.isTodayPage && todayPageMode.selection == .second
+                        imageSelection = CalorieImageSelection(snapshot: snapshot, mode: midnight ? .midnight : .now)
+                    }
+                }
+            }
         }
+        .sheet(item: $imageSelection) { CalorieImageSheet(selection: $0) }
     }
 
 }

@@ -8,6 +8,41 @@ import UIKit
 /// Calorie snapshot freshness, privacy, date windows, and card rendering coverage.
 struct SharingSnapshotTests {
 
+    @MainActor @Test
+    func imageExportMatchesSelectedDayModeAndGoalVisibility() throws {
+        let now = date("2026-10-25T12:00:00Z")
+        var sample = HealthData.example(for: now)
+        sample.lastDataSync = now
+        let snapshot = try #require(CalorieCardSnapshotBuilder.build(sample: sample, settings: .shared))
+        func request(_ mode: GraphMode, hidden: Bool = false) -> CalorieImageRequest {
+            CalorieImageRequest(
+                date: snapshot.dayStart, today: snapshot.dayStart, mode: mode,
+                scheme: .dark, locale: Locale(identifier: "de_CH"), hidesGoalStatus: hidden
+            )
+        }
+        let current = try #require(request(.now).render(snapshot))
+        #expect(current.image.cgImage?.width == 1170)
+        let visible = try #require(current.image.pngData())
+        let projected = try #require(request(.midnight).render(snapshot)?.image.pngData())
+        let hidden = try #require(request(.now, hidden: true).render(snapshot)?.image.pngData())
+        #expect(visible != projected)
+        #expect(visible != hidden)
+        var older = sample
+        older.date = now.subtractDays(30)
+        let historical = try #require(CalorieCardSnapshotBuilder.build(sample: older, settings: .shared))
+        #expect(request(.now).render(historical) == nil)
+        func past(_ mode: GraphMode) throws -> Data {
+            let request = CalorieImageRequest(
+                date: historical.dayStart, today: snapshot.dayStart, mode: mode,
+                scheme: .light, locale: Locale(identifier: "en_US"), hidesGoalStatus: false
+            )
+            return try #require(request.render(historical)?.image.pngData())
+        }
+        let actual = try past(.now)
+        let afterSwitchingDays = try past(.midnight)
+        #expect(actual == afterSwitchingDays)
+    }
+
     @MainActor @Test(arguments: [Calendar.Identifier.buddhist, .japanese, .islamic])
     func standaloneStreakUsesGregorianSenderDay(_ identifier: Calendar.Identifier) {
         var userCalendar = Calendar(identifier: identifier)

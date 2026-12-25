@@ -305,6 +305,7 @@
 		B9F1CC440C3E9904B772F286 /* CloudKitSharingTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08FF97493DA9D6302C36BF0C /* CloudKitSharingTransport.swift */; };
 		13736DCC2EBBE7B67C3AA4B7 /* SharingRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41834EB82CE2DB9884AA52E1 /* SharingRuntime.swift */; };
 		4F8B5ADE76E8510EEDF8DEA3 /* SharingOverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5B983237A4C7E5912800135 /* SharingOverviewView.swift */; };
+		48E55D2B5413424A8A651011 /* CalorieImageSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48E55D2B5413424A8A651012 /* CalorieImageSheet.swift */; };
 		B8F8E2642752C0909F315567 /* SharingPersonDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7DF1C99010F8B2B306CAFF2 /* SharingPersonDetail.swift */; };
 		EE352EAB2D152B6342D42195 /* SharingInvitationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4418C06133D087BC1DCFAEA8 /* SharingInvitationView.swift */; };
 		B758ABC2B0A858DD085194C3 /* SharingAppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1431CECECD2BDE566E13B89D /* SharingAppDelegate.swift */; };
@@ -594,6 +595,7 @@
 		08FF97493DA9D6302C36BF0C /* CloudKitSharingTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudKitSharingTransport.swift; sourceTree = "<group>"; };
 		41834EB82CE2DB9884AA52E1 /* SharingRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharingRuntime.swift; sourceTree = "<group>"; };
 		F5B983237A4C7E5912800135 /* SharingOverviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharingOverviewView.swift; sourceTree = "<group>"; };
+		48E55D2B5413424A8A651012 /* CalorieImageSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalorieImageSheet.swift; sourceTree = "<group>"; };
 		F7DF1C99010F8B2B306CAFF2 /* SharingPersonDetail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharingPersonDetail.swift; sourceTree = "<group>"; };
 		4418C06133D087BC1DCFAEA8 /* SharingInvitationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharingInvitationView.swift; sourceTree = "<group>"; };
 		1431CECECD2BDE566E13B89D /* SharingAppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharingAppDelegate.swift; sourceTree = "<group>"; };
@@ -696,6 +698,7 @@
 				D7E08C448FDFAEF7F40EF285 /* SharingLifecycleModifier.swift */,
 				DBC04ABCEBB04B25E25E2752 /* SharingModels.swift */,
 				F5B983237A4C7E5912800135 /* SharingOverviewView.swift */,
+				48E55D2B5413424A8A651012 /* CalorieImageSheet.swift */,
 				F7DF1C99010F8B2B306CAFF2 /* SharingPersonDetail.swift */,
 				D03120260000000000000001 /* SharingDurationView.swift */,
 				F07120260000000000000001 /* SharingUpdateLabel.swift */,
@@ -1430,6 +1433,7 @@
 				D03120260000000000000002 /* SharingDurationView.swift in Sources */,
 				F07120260000000000000002 /* SharingUpdateLabel.swift in Sources */,
 				4F8B5ADE76E8510EEDF8DEA3 /* SharingOverviewView.swift in Sources */,
+				48E55D2B5413424A8A651011 /* CalorieImageSheet.swift in Sources */,
 				13736DCC2EBBE7B67C3AA4B7 /* SharingRuntime.swift in Sources */,
 				DCB32A7846DF4869B1068B70 /* SharingSummaryGraph.swift in Sources */,
 				C08E16B40000000000000001 /* SharingStreakBadge.swift in Sources */,

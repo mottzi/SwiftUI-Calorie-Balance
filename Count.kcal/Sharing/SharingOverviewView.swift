@@ -551,6 +551,7 @@ private struct SharingMeDetail: View {
     @State private var mode = GraphMode.now
     @State private var showsNameEditor = false
     @State private var showsDisclosure = false
+    @State private var imageSelection: CalorieImageSelection?
 
     let runtime: SharingRuntime
     let card: SharingOwnCard
@@ -561,6 +562,11 @@ private struct SharingMeDetail: View {
                 if let snapshot = card.snapshot(settings: settings) {
                     SharingCardSection(snapshot: snapshot, isToday: true, mode: $mode)
                         .padding(.horizontal, CardMetrics.horizontalInset)
+                    Button("Share as Image", systemImage: "square.and.arrow.up") {
+                        imageSelection = CalorieImageSelection(snapshot: snapshot, mode: mode)
+                    }
+                    .modifier(SharingActionAppearance())
+                    .frame(maxWidth: .infinity)
                 } else if card.day.sample.isUnavailable {
                     ContentUnavailableView("Card unavailable", systemImage: "heart.text.clipboard")
                 } else {
@@ -602,6 +608,7 @@ private struct SharingMeDetail: View {
             }
         }
         .sheet(isPresented: $showsNameEditor) { SharingSheet { SharingNameEditor(runtime: runtime) } }
+        .sheet(item: $imageSelection) { CalorieImageSheet(selection: $0) }
         .sheet(isPresented: $showsDisclosure) { SharingSheet { SharingDisclosureView() } }
         .task(id: scenePhase == .active) {
             guard scenePhase == .active else { return }
