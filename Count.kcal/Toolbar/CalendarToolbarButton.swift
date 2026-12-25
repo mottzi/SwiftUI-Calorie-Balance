@@ -2,7 +2,7 @@ import SwiftUI
 
 struct CalendarToolbarButton: View {
 
-    @Binding var showCalendar: Bool
+    var showCalendar = false
 
     let controlsDisabled: Bool
     let toggleCalendar: () -> Void

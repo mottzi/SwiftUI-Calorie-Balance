@@ -27,9 +27,27 @@ struct SharingSnapshotTests {
         let hidden = try #require(request(.now, hidden: true).render(snapshot)?.image.pngData())
         #expect(visible != projected)
         #expect(visible != hidden)
+        let streak = CalorieCardSnapshot.StreakSummary(days: 12, color: snapshot.appearance.burned)
+        let withoutOptIn = try #require(request(.now).render(snapshot, streak: streak)?.image.pngData())
+        #expect(visible == withoutOptIn)
+        var withStreak = request(.now)
+        withStreak.includesStreak = true
+        #expect(withStreak.streakDay == snapshot.dayStart.yesterday)
+        #expect(withStreak.render(snapshot) == nil)
+        let image = try #require(withStreak.render(snapshot, streak: streak)?.image)
+        #expect(image.size == current.image.size)
+        #expect(visible != image.pngData())
+        let zero = CalorieCardSnapshot.StreakSummary(days: 0, color: streak.color)
+        let empty = try #require(withStreak.render(snapshot, streak: zero)?.image.pngData())
+        #expect(visible == empty)
         var older = sample
         older.date = now.subtractDays(30)
         let historical = try #require(CalorieCardSnapshotBuilder.build(sample: older, settings: .shared))
+        let historicalRequest = CalorieImageRequest(
+            date: historical.dayStart, today: snapshot.dayStart, mode: .now,
+            scheme: .light, locale: Locale(identifier: "en_US"), hidesGoalStatus: false, includesStreak: true
+        )
+        #expect(historicalRequest.streakDay == historical.dayStart)
         #expect(request(.now).render(historical) == nil)
         func past(_ mode: GraphMode) throws -> Data {
             let request = CalorieImageRequest(
@@ -39,6 +57,8 @@ struct SharingSnapshotTests {
             return try #require(request.render(historical)?.image.pngData())
         }
         let actual = try past(.now)
+        let milestone = try #require(historicalRequest.render(historical, streak: streak)?.image.pngData())
+        #expect(milestone != actual)
         let afterSwitchingDays = try past(.midnight)
         #expect(actual == afterSwitchingDays)
     }

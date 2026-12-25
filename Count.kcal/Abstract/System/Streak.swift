@@ -11,14 +11,16 @@ final class Streak {
 
     @ObservationIgnored private let repository: HealthRepository
     @ObservationIgnored private let settings: Settings
+    private let endingOn: Date?
     @ObservationIgnored private var requestID = 0
 
-    init(repository: HealthRepository? = nil, settings: Settings? = nil) {
+    init(repository: HealthRepository? = nil, settings: Settings? = nil, endingOn: Date? = nil) {
+        self.endingOn = endingOn
         self.repository = repository ?? .shared
         self.settings = settings ?? .shared
     }
 
-    /// Recounts completed goal days from yesterday until the first break.
+    /// Recounts completed goal days from the last included day until the first break.
     func updateStreaks() async {
 
         guard !Task.isCancelled else { return }
@@ -26,9 +28,9 @@ final class Streak {
         let currentRequest = requestID
         let key = inputKey
         let calendar = Calendar.current
-        let yesterday = calendar.date(byAdding: .day, value: -1, to: key.today)!
+        let lastDay = calendar.date(byAdding: .day, value: -1, to: key.endExclusive)!
         let history = try? await repository.fetchStreakEnergy(
-            endingOn: yesterday,
+            endingOn: lastDay,
             days: 200,
             source: key.source,
             energyUnit: key.energyUnit,
@@ -58,15 +60,15 @@ extension Streak {
 
     var hasLoadedCount: Bool { currentResult != nil }
 
-    /// Consecutive completed goal days ending yesterday.
+    /// Consecutive completed goal days ending yesterday or on the requested historical day.
     var streaks: Int { currentResult?.count ?? 0 }
 
-    /// Range from the oldest counted day up to the start of today.
+    /// Range from the oldest counted day up to the next day boundary.
     var currentRange: Range<Date>? {
         guard let result = currentResult else { return nil }
         let calendar = Calendar.current
-        let start = calendar.date(byAdding: .day, value: -result.count, to: result.key.today)!
-        return start..<result.key.today
+        let start = calendar.date(byAdding: .day, value: -result.count, to: result.key.endExclusive)!
+        return start..<result.key.endExclusive
     }
 
     /// Includes only completed days that contribute to the count.
@@ -88,9 +90,10 @@ extension Streak {
 extension Streak {
 
     private var inputKey: InputKey {
-        InputKey(
+        let today = Calendar.current.startOfDay(for: .now)
+        return InputKey(
             revision: repository.revision,
-            today: Calendar.current.startOfDay(for: .now),
+            endExclusive: endingOn.map { min(Calendar.current.startOfDay(for: $0).tomorrow, today) } ?? today,
             goal: settings.balanceGoal,
             isLoss: settings.weightGoal == .lose,
             source: settings.dataSource,
@@ -117,7 +120,7 @@ extension Streak {
     /// Day, data source, and goal settings used to validate a completed count.
     private struct InputKey: Equatable {
         let revision: String
-        let today: Date
+        let endExclusive: Date
         let goal: Int
         let isLoss: Bool
         let source: Settings.DataSources

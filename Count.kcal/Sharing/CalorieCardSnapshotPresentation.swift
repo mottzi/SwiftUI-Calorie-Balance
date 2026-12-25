@@ -10,7 +10,7 @@ extension CalorieCardSnapshot {
     }
 
     /// Localized sender date that cannot move into a different recipient day.
-    func dayTitle(now: Date = .now, locale: Locale = .current) -> LocalizedStringResource {
+    func dayTitle(now: Date = .now, locale: Locale = .current, forImage: Bool = false) -> LocalizedStringResource {
 
         let calendar = senderCalendar
         let format = Date.FormatStyle(
@@ -20,14 +20,14 @@ extension CalorieCardSnapshot {
             calendar: calendar,
             timeZone: calendar.timeZone
         )
-        let date = dayStart.formatted(format)
-        if calendar.isDate(dayStart, inSameDayAs: now) {
+        if !forImage, calendar.isDate(dayStart, inSameDayAs: now) {
             return LocalizedStringResource("Today", locale: locale)
         }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+        if !forImage, let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
            calendar.isDate(dayStart, inSameDayAs: yesterday) {
             return LocalizedStringResource("Yesterday", locale: locale)
         }
+        let date = dayStart.formatted(forImage ? format.weekday(.abbreviated) : format)
         return LocalizedStringResource("sharing.card.date", defaultValue: "\(date)", locale: locale)
     }
 

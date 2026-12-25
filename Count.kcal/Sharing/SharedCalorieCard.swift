@@ -55,6 +55,7 @@ struct SharedTodayCalorieCard: View {
     @State private var feedback = RecessedCardFeedback()
 
     let snapshot: CalorieCardSnapshot
+    var toolbarActivations = 0
 
     var body: some View {
         Button {
@@ -68,7 +69,7 @@ struct SharedTodayCalorieCard: View {
         .buttonStyle(RecessedCardStyle(
             background: snapshot.appearance.cardBackground.color(in: scheme),
             feedback: feedback,
-            pulse: 0
+            pulse: toolbarActivations
         ))
         .accessibilityLabel("Calories")
         .accessibilityValue(accessibilityValue)

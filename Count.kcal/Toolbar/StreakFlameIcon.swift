@@ -37,16 +37,14 @@ private struct AnimatedStreakFlame: View {
 
     var body: some View {
         Group {
-            if let clock {
-                flame(at: animates ? clock.time.truncatingRemainder(dividingBy: DiagonalShine.cycleDuration) : 0)
+            if !animates {
+                flame(at: 0)
+            } else if let clock {
+                flame(at: clock.time.truncatingRemainder(dividingBy: DiagonalShine.cycleDuration))
             } else {
-                TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animates)) { timeline in
-                    flame(
-                        at: animates
-                            ? timeline.date.timeIntervalSinceReferenceDate
-                                .truncatingRemainder(dividingBy: DiagonalShine.cycleDuration)
-                            : 0
-                    )
+                TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
+                    flame(at: timeline.date.timeIntervalSinceReferenceDate
+                        .truncatingRemainder(dividingBy: DiagonalShine.cycleDuration))
                 }
             }
         }
@@ -210,7 +208,7 @@ extension AnimatedStreakFlame {
                                 .offset(y: 1.5)
                         }
                     }
-                    CalendarToolbarButton(showCalendar: .constant(false), controlsDisabled: false, toggleCalendar: {})
+                    CalendarToolbarButton(controlsDisabled: false, toggleCalendar: {})
                     SettingsToolbarButton(showSettings: .constant(false))
                 }
             }

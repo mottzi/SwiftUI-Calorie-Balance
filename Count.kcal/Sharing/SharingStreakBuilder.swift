@@ -26,11 +26,11 @@ enum SharingStreakBuilder {
         return snapshot
     }
 
-    static func build(repository: HealthRepository, settings: Settings) async -> CalorieCardSnapshot.StreakSummary? {
+    static func build(repository: HealthRepository, settings: Settings, endingOn: Date? = nil) async -> CalorieCardSnapshot.StreakSummary? {
         let policy = HealthSnapshotPolicy(settings: settings)
         let revision = repository.revision
         let day = Calendar.current.startOfDay(for: .now)
-        let streak = Streak(repository: repository, settings: settings)
+        let streak = Streak(repository: repository, settings: settings, endingOn: endingOn)
         await streak.updateStreaks()
         guard !Task.isCancelled, streak.hasLoadedCount,
               policy == HealthSnapshotPolicy(settings: settings), repository.revision == revision,

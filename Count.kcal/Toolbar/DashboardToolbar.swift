@@ -102,7 +102,7 @@ struct DashboardToolbar<CalendarContent: View>: ToolbarContent {
 
     private var calendarButton: some View {
         CalendarToolbarButton(
-            showCalendar: $showCalendar,
+            showCalendar: showCalendar,
             controlsDisabled: controlsDisabled,
             toggleCalendar: toggleCalendar
         )
@@ -122,7 +122,7 @@ struct DashboardToolbar<CalendarContent: View>: ToolbarContent {
 
 }
 
-private extension ToolbarContent {
+extension ToolbarContent {
 
     @ToolbarContentBuilder
     func withoutGlassBackground() -> some ToolbarContent {
@@ -143,7 +143,7 @@ private extension ToolbarContent {
     }
 
     @ToolbarContentBuilder
-    func yieldToDateWhenConstrained() -> some ToolbarContent {
+    fileprivate func yieldToDateWhenConstrained() -> some ToolbarContent {
         if #available(iOS 27, *) {
             visibilityPriority(.low)
         } else {

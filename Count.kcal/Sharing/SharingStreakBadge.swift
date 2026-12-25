@@ -10,16 +10,26 @@ struct SharingStreakBadge: View {
     var placement = Placement.toolbar
 
     var body: some View {
-        HStack(spacing: 5) {
+        let color = streak.days > 0 ? streak.color.color(in: scheme) : Color.secondary
+        Group {
             if placement == .overview {
-                count
-                flame
+                HStack(spacing: 5) {
+                    Text(streak.days, format: .number)
+                        .foregroundStyle(.primary)
+                        .offset(y: countOffset)
+                    StreakFlameIcon(color: color, isAnimating: streak.days > 0)
+                }
             } else {
-                flame
-                count.font(.callout.bold())
+                StreakToolbarLabel(
+                    days: streak.days, color: color,
+                    isAnimating: placement != .image && streak.days > 0,
+                    inline: placement == .image
+                )
             }
         }
         .fixedSize()
+        // The flame extends into the image's top padding without moving the calorie card.
+        .frame(height: placement == .image ? 18 : nil)
         // Match the native horizontal content insets of the dashboard's toolbar button.
         .padding(.horizontal, placement == .toolbar ? 8 : 0)
         .accessibilityElement(children: .ignore)
@@ -27,24 +37,11 @@ struct SharingStreakBadge: View {
         .accessibilityValue(Text("\(streak.days) days"))
     }
 
-    /// Badge presentation in a toolbar or the people overview.
+    /// The exported badge keeps the height of the card header.
     enum Placement {
         case toolbar
         case overview
-    }
-
-}
-
-extension SharingStreakBadge {
-
-    private var count: some View {
-        Text(streak.days, format: .number)
-            .foregroundStyle(.primary)
-            .offset(y: countOffset)
-    }
-
-    private var flame: some View {
-        StreakFlameIcon(color: streak.days > 0 ? streak.color.color(in: scheme) : .secondary, isAnimating: streak.days > 0)
+        case image
     }
 
 }

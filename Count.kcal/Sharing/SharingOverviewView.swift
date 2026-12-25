@@ -604,7 +604,7 @@ private struct SharingMeDetail: View {
                 if let streak = card.streak { SharingStreakBadge(streak: streak) }
                 Button("Share as Image", systemImage: "square.and.arrow.up") {
                     guard let snapshot else { return }
-                    imageSelection = CalorieImageSelection(snapshot: snapshot, mode: mode)
+                    imageSelection = CalorieImageSelection(snapshot: snapshot, mode: mode, currentStreak: card.streak)
                 }
                 .labelStyle(.iconOnly)
                 .foregroundStyle(Color("TextColor"))

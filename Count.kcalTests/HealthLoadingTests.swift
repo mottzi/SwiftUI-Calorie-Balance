@@ -282,6 +282,8 @@ struct HealthLoadingTests {
         await streak.updateStreaks()
         #expect(page.sample.balanceNow == 500)
         #expect(streak.streaks == 3)
+        let historical = await SharingStreakBuilder.build(repository: repository, settings: settings, endingOn: dates[2])
+        #expect(historical?.days == 2)
         for date in dates.dropFirst() { #expect(streak.contains(date)) }
         #expect(!streak.contains(today))
         await settings.updateShow(repository: repository)

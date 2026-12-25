@@ -50,12 +50,13 @@ struct CardHeader: View {
 
     let title: LocalizedStringKey
     let secondaryTitle: String?
+    var inlineSecondaryTitle = false
 
     var body: some View {
         let isRoomy = dashboardWidth >= 500
         let layout = dynamicType.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-            : AnyLayout(HStackLayout(spacing: 0))
+            : AnyLayout(HStackLayout(spacing: inlineSecondaryTitle ? 8 : 0))
         layout {
             Text(title)
                 .font(isRoomy ? .headline.weight(.semibold) : .subheadline.weight(.medium))
@@ -63,7 +64,7 @@ struct CardHeader: View {
                 .accessibilityAddTraits(isRoomy ? .isHeader : [])
 
             if let secondaryTitle {
-                if !dynamicType.isAccessibilitySize { Spacer() }
+                if !dynamicType.isAccessibilitySize && !inlineSecondaryTitle { Spacer() }
                 Text(secondaryTitle.isEmpty ? " " : secondaryTitle)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Color("SecondaryTextColor"))

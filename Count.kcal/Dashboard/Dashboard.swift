@@ -170,6 +170,7 @@ struct DailyCardColumns: Layout {
 /// Daily calorie card and the Today mode control.
 private struct DashboardCalories: View {
 
+    @Environment(Streak.self) private var streak
     @Environment(HealthInterface.self) private var day
     @Environment(\.dailyCardMetrics) private var metrics
     @EnvironmentObject private var settings: Settings
@@ -205,7 +206,10 @@ private struct DashboardCalories: View {
                         guard let snapshot = CalorieCardSnapshotBuilder.build(sample: day.sample, settings: settings)
                         else { return }
                         let midnight = day.isTodayPage && todayPageMode.selection == .second
-                        imageSelection = CalorieImageSelection(snapshot: snapshot, mode: midnight ? .midnight : .now)
+                        imageSelection = CalorieImageSelection(
+                            snapshot: snapshot, mode: midnight ? .midnight : .now,
+                            currentStreak: SharingStreakBuilder.summary(streak, settings: settings)
+                        )
                     }
                 }
             }

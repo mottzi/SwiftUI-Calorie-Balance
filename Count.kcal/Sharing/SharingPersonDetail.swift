@@ -305,19 +305,30 @@ enum SharingPersonSheet: Identifiable {
     }
 }
 
-/// Use the same sender-relative day and mode in sharing details and exported images.
+/// Sharing details use relative days. Exported images keep their calendar date.
 struct SharingCardHeader: View {
     @Environment(\.locale) private var locale
     let snapshot: CalorieCardSnapshot
     let isToday: Bool
     let mode: GraphMode
-    var now: Date = .now
+    var forImage = false
+    var inlineMode = false
+
+    private var subtitle: String? {
+        guard isToday, snapshot.midnight != nil else { return nil }
+        if mode == .midnight { return String(localized: "Midnight", locale: locale) }
+        guard forImage else { return String(localized: "Now", locale: locale) }
+        let calendar = snapshot.senderCalendar
+        return snapshot.capturedAt.formatted(Date.FormatStyle(
+            date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone
+        ))
+    }
 
     var body: some View {
         CardHeader(
-            title: LocalizedStringKey(String(localized: snapshot.dayTitle(now: now, locale: locale))),
-            secondaryTitle: isToday && snapshot.midnight != nil
-                ? String(localized: mode == .now ? "Now" : "Midnight", locale: locale) : nil
+            title: LocalizedStringKey(String(localized: snapshot.dayTitle(locale: locale, forImage: forImage))),
+            secondaryTitle: subtitle,
+            inlineSecondaryTitle: inlineMode
         )
         .accessibilityAddTraits(.isHeader)
     }
