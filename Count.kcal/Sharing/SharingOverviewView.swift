@@ -612,7 +612,9 @@ private struct SharingMeDetail: View {
                 .disabled(snapshot == nil)
             }
         }
-        .sheet(isPresented: $showsNameEditor) { SharingSheet { SharingNameEditor(runtime: runtime) } }
+        .sheet(isPresented: $showsNameEditor) {
+            SharingSheet(size: .nameEditor) { SharingNameEditor(runtime: runtime) }
+        }
         .sheet(item: $imageSelection) { CalorieImageSheet(selection: $0) }
         .sheet(isPresented: $showsDisclosure) { SharingSheet { SharingDisclosureView() } }
         .task(id: scenePhase == .active) {

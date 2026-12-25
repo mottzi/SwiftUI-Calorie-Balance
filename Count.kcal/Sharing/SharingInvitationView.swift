@@ -27,7 +27,7 @@ struct SharingInvitationView: View {
 
     /// Retains scope choices after errors and lets the system choose the recipient.
     var body: some View {
-        SharingSheet {
+        SharingSheet(size: .invitation) {
             if runtime.hasDisplayName {
                 invitation
             } else {
@@ -86,6 +86,7 @@ extension SharingInvitationView {
                     }
                 }
                 .font(.footnote)
+                .lineLimit(3...)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 16)
             }
@@ -580,9 +581,28 @@ private struct SharingCompactSheetBody<Content: View, Actions: View>: View {
 
 /// One navigation host per sheet. Content changes never remeasure the detent.
 struct SharingSheet<Content: View>: View {
+    enum Size {
+        case standard, invitation, nameEditor
+    }
+
     @Environment(\.dynamicTypeSize) private var dynamicType
     @Environment(\.dismiss) private var dismiss
+    @ScaledMetric(relativeTo: .footnote) private var textScale: CGFloat = 1
+    var size: Size = .standard
     @ViewBuilder let content: Content
+
+    private var detents: Set<PresentationDetent> {
+        if dynamicType.isAccessibilitySize { return [.large] }
+        // Keep room for the fixed-height controls even at smaller text sizes.
+        let scale = max(1, textScale)
+        switch size {
+        case .standard: return [.fraction(0.7), .large]
+        case .invitation: return [.height(440 * scale), .large]
+        case .nameEditor:
+            // A second detent would let the keyboard expand this single field to full screen.
+            return [.height(180 * scale)]
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -597,7 +617,7 @@ struct SharingSheet<Content: View>: View {
                     }
                 }
         }
-        .presentationDetents(dynamicType.isAccessibilitySize ? [.large] : [.fraction(0.7), .large])
+        .presentationDetents(detents)
         .presentationDragIndicator(.visible)
     }
 }
